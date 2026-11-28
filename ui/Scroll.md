@@ -5,6 +5,7 @@
 
 Wrap children in a scrollable container with horizontal and/or vertical scrolling enabled.
 - With `cover`, it fills a layout's content slot, so each page in a `<RouteCache>` scrolls in its own box.
+- With `main`, it is the page's main scroll area: `scrollToTop()` scrolls it to the top, or `scrollToBottom()` to the bottom when `reverse`.
 
 A box that scrolls its content on one or both axes. Use it for a wide table on a small screen, or as the scroll box of each page in an app.
 
@@ -14,6 +15,7 @@ A box that scrolls its content on one or both axes. Use it for a wide table on a
 - Set `cover` to fill the nearest positioned ancestor (`position: absolute; inset: 0`). A layout's content slot is positioned, so `<Scroll vertical cover>` fills it.
 - A `cover` box pads its top by `--scroll-inset-top`, and the content scrolls up under that space. `<AppLayout>` and `<FixedLayout>` set it to the notch (the top safe-area inset). A `cover` box inside another one has no top inset.
 - Set `reverse` to start at the end and stay there when the content grows, for example a chat. Put the content in one child: only the scroll is reversed, so the child keeps its own order. No script is needed.
+- Set `main` on the main scroll area of a page. `scrollToTop()` scrolls it to the top, for example on a tap on the status bar or on the current tab. With `reverse`, it listens for `scrollToBottom()` instead, for example for a "go to the end" button in a chat. Only the visible page listens: a page hidden in a `<RouteCache>` stops its effects.
 - Overscroll stops at the box edge (`overscroll-behavior: none`), so a scroll inside the box never scrolls the page behind it.
 - When the box has keyboard focus, it shows a focus outline.
 
@@ -141,7 +143,7 @@ import { Card, Paragraph, Scroll } from "shelving/ui";
 ## Signatures
 
 ```ts
-Scroll({ children, ...props }: ScrollComponentProps): ReactElement
+Scroll({ children, main = false, ...props }: ScrollComponentProps): ReactElement
 ```
 
 ## Parameters
@@ -149,6 +151,7 @@ Scroll({ children, ...props }: ScrollComponentProps): ReactElement
 | Param | Type | Description |
 | --- | --- | --- |
 | `props` | `ScrollComponentProps` |  |
+| `.main` | `boolean \| undefined` | Mark the main scroll area of the page: it scrolls to the top on `scrollToTop()`, or to the bottom on `scrollToBottom()` when `reverse` (defaults to `false`). Optional. |
 
 ## Returns
 

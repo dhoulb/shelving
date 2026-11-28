@@ -1,0 +1,2 @@
+import{vt}from"./chunk-f3dm1ezj.js";import{Yr,Z}from"./chunk-k3w73zfv.js";import{rn}from"./chunk-da0wmkfq.js";import{r}from"./chunk-90kryzxh.js";function Fe(t,e,i=e){if(!t)return;if(vt(t))return t;if(typeof t!=="string")return;if(rn(t)&&!t.startsWith("//"))return Z(`.${t}`,i);return Yr(t,e??i)}function _r(t,e,i,m=_r){let n=Fe(t,e,i);if(!n)throw new r("Invalid link",{received:t,caller:m});return n}
+export{Fe,_r};

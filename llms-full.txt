@@ -21082,6 +21082,9 @@ The components below are listed in the index following this page; this is the sh
 - [useRefresh()](ui/useRefresh.md): Re-render a component automatically on a fixed interval.
 - [useScrollIntersect()](ui/useScrollIntersect.md): Fire callbacks when a referenced element enters or leaves the visible scrolling area.
 - [getMostVisibleObserverEntry()](ui/getMostVisibleObserverEntry.md): Find the most-visible entry in a list of IntersectionObserverEntry objects.
+- [scrollToTop()](ui/scrollToTop.md): Scroll the page to the top.
+- [scrollToBottom()](ui/scrollToBottom.md): Scroll the page to the bottom.
+- [useScrollToEvents()](ui/useScrollToEvents.md): Scroll a box to its top (or its bottom, when reverse) each time scrollToTop() (or scrollToBottom()) is called.
 - [useDebouncedState()](ui/useDebouncedState.md): Hold a piece of state that only updates after a debounce delay since the last set.
 - [useDebouncedCallback()](ui/useDebouncedCallback.md): Wrap a callback so it only runs after a debounce delay since the last invocation.
 
@@ -37841,7 +37844,7 @@ Props for `<StackButton>`: the `stack` it opens, plus the usual `Button` props e
 Button for one stack in a tab bar.
 - Tap another stack's button: go to the page you left in that stack. The page slides left or right by tab order.
 - Tap the current stack's button: go back to its root path.
-- Tap it again on the root path: scroll the page to the top.
+- Tap it again on the root path: scroll the page to the top (`scrollToTop()`).
 - It is selected while its stack is the current stack.
 - Without the browser Navigation API (and in a server render, and while it hydrates) it is a plain link to the stack's root.
 
@@ -37851,7 +37854,7 @@ A button for one stack in a tab bar. It acts like a tab button in a phone app.
 
 - Tap another stack's button: go to the page you left in that stack. The page slides left or right, by tab order.
 - Tap the current stack's button: go back to the root path of the stack. The page slides back. If the root is not in the history (for example after a deep link), it opens the root.
-- Tap it again on the root path: scroll the page to the top. It scrolls the window, and each visible `<main>` or `[data-scroll]` element.
+- Tap it again on the root path: scroll the page to the top with `scrollToTop()`. It scrolls the window, and the visible `<Scroll main>` box.
 - It is selected (`aria-current`) while its stack is the current stack. On a floating page (for example a deep link or a login page), no stack button is selected.
 - `stack` must be one of the `stacks` on `<Navigation>`.
 - It takes the usual `<Button>` props, except `href`, `onClick` and `selected`.
@@ -38923,8 +38926,16 @@ Props for the `Scroll` component — children plus scroll-axis variants.
 ## Signatures
 
 ```ts
-{}
+{
+	main?: boolean | undefined;
+}
 ```
+
+## Properties
+
+| Property | Type | Description |
+| --- | --- | --- |
+| `main` | `boolean \| undefined` | Mark the main scroll area of the page: it scrolls to the top on `scrollToTop()`, or to the bottom on `scrollToBottom()` when `reverse` (defaults to `false`). Optional. |
 
 
 ---
@@ -38936,6 +38947,7 @@ Props for the `Scroll` component — children plus scroll-axis variants.
 
 Wrap children in a scrollable container with horizontal and/or vertical scrolling enabled.
 - With `cover`, it fills a layout's content slot, so each page in a `<RouteCache>` scrolls in its own box.
+- With `main`, it is the page's main scroll area: `scrollToTop()` scrolls it to the top, or `scrollToBottom()` to the bottom when `reverse`.
 
 A box that scrolls its content on one or both axes. Use it for a wide table on a small screen, or as the scroll box of each page in an app.
 
@@ -38945,6 +38957,7 @@ A box that scrolls its content on one or both axes. Use it for a wide table on a
 - Set `cover` to fill the nearest positioned ancestor (`position: absolute; inset: 0`). A layout's content slot is positioned, so `<Scroll vertical cover>` fills it.
 - A `cover` box pads its top by `--scroll-inset-top`, and the content scrolls up under that space. `<AppLayout>` and `<FixedLayout>` set it to the notch (the top safe-area inset). A `cover` box inside another one has no top inset.
 - Set `reverse` to start at the end and stay there when the content grows, for example a chat. Put the content in one child: only the scroll is reversed, so the child keeps its own order. No script is needed.
+- Set `main` on the main scroll area of a page. `scrollToTop()` scrolls it to the top, for example on a tap on the status bar or on the current tab. With `reverse`, it listens for `scrollToBottom()` instead, for example for a "go to the end" button in a chat. Only the visible page listens: a page hidden in a `<RouteCache>` stops its effects.
 - Overscroll stops at the box edge (`overscroll-behavior: none`), so a scroll inside the box never scrolls the page behind it.
 - When the box has keyboard focus, it shows a focus outline.
 
@@ -39072,7 +39085,7 @@ import { Card, Paragraph, Scroll } from "shelving/ui";
 ## Signatures
 
 ```ts
-Scroll({ children, ...props }: ScrollComponentProps): ReactElement
+Scroll({ children, main = false, ...props }: ScrollComponentProps): ReactElement
 ```
 
 ## Parameters
@@ -39080,6 +39093,7 @@ Scroll({ children, ...props }: ScrollComponentProps): ReactElement
 | Param | Type | Description |
 | --- | --- | --- |
 | `props` | `ScrollComponentProps` |  |
+| `.main` | `boolean \| undefined` | Mark the main scroll area of the page: it scrolls to the top on `scrollToTop()`, or to the bottom on `scrollToBottom()` when `reverse` (defaults to `false`). Optional. |
 
 ## Returns
 
@@ -43877,6 +43891,80 @@ getMostVisibleObserverEntry(entries: IntersectionObserverEntry[]): IntersectionO
 ```ts
 getMostVisibleObserverEntry(entries)?.target;
 ```
+
+
+---
+
+# scrollToTop()
+
+- Kind: function
+- Import: `import { scrollToTop } from "shelving/ui";`
+
+Scroll the page to the top.
+- Scrolls the window, and sends an event that the visible `<Scroll main>` box listens for.
+- A `<Scroll main reverse>` box (for example a chat) ignores it, and listens for `scrollToBottom()` instead.
+- Use it for a tap on the status bar, or a tap on the current tab.
+
+## Signatures
+
+```ts
+scrollToTop(): void
+```
+
+## Examples
+
+```ts
+window.addEventListener("statusTap", scrollToTop);
+```
+
+
+---
+
+# scrollToBottom()
+
+- Kind: function
+- Import: `import { scrollToBottom } from "shelving/ui";`
+
+Scroll the page to the bottom.
+- Sends an event that the visible `<Scroll main reverse>` box (for example a chat) listens for.
+- Use it for a "go to the end" button in a chat.
+
+## Signatures
+
+```ts
+scrollToBottom(): void
+```
+
+## Examples
+
+```ts
+<Button onClick={scrollToBottom}>Newest</Button>
+```
+
+
+---
+
+# useScrollToEvents()
+
+- Kind: function
+- Import: `import { useScrollToEvents } from "shelving/ui";`
+
+Scroll a box to its top (or its bottom, when `reverse`) each time `scrollToTop()` (or `scrollToBottom()`) is called.
+- The listener is an effect, so a page hidden in a `<RouteCache>` stops listening until it shows again.
+
+## Signatures
+
+```ts
+useScrollToEvents(ref: RefObject<HTMLElement | null>, listen = true, reverse = false): void
+```
+
+## Parameters
+
+| Param | Type | Description |
+| --- | --- | --- |
+| `ref` | `RefObject<HTMLElement \| null>` | The box to scroll. |
+| `listen` | `unknown` | Listen for the event (for example only for the main scroll area). Defaults to `true`. |
+| `reverse` | `unknown` | Listen for `scrollToBottom()` and scroll to the bottom, instead of `scrollToTop()` and the top. Defaults to `false`. |
 
 
 ---

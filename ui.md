@@ -326,6 +326,9 @@ The components below are listed in the index following this page; this is the sh
 - [useRefresh()](ui/useRefresh.md): Re-render a component automatically on a fixed interval.
 - [useScrollIntersect()](ui/useScrollIntersect.md): Fire callbacks when a referenced element enters or leaves the visible scrolling area.
 - [getMostVisibleObserverEntry()](ui/getMostVisibleObserverEntry.md): Find the most-visible entry in a list of IntersectionObserverEntry objects.
+- [scrollToTop()](ui/scrollToTop.md): Scroll the page to the top.
+- [scrollToBottom()](ui/scrollToBottom.md): Scroll the page to the bottom.
+- [useScrollToEvents()](ui/useScrollToEvents.md): Scroll a box to its top (or its bottom, when reverse) each time scrollToTop() (or scrollToBottom()) is called.
 - [useDebouncedState()](ui/useDebouncedState.md): Hold a piece of state that only updates after a debounce delay since the last set.
 - [useDebouncedCallback()](ui/useDebouncedCallback.md): Wrap a callback so it only runs after a debounce delay since the last invocation.
 
