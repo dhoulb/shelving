@@ -1,4 +1,5 @@
 export * from "./Code.js";
+export * from "./Count.js";
 export * from "./Deleted.js";
 export * from "./Emphasis.js";
 export * from "./Inserted.js";
