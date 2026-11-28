@@ -1,6 +1,7 @@
-import type { ReactElement } from "react";
+import { type ReactElement, useRef } from "react";
 import { getClass, getModuleClass } from "../util/css.js";
 import type { ChildProps } from "../util/index.js";
+import { useScrollToEvents } from "../util/scroll.js";
 import SCROLLABLE_CSS from "./Scroll.module.css";
 
 const SCROLL_HORIZONTAL_CLASS = getModuleClass(SCROLLABLE_CSS, "horizontal");
@@ -45,16 +46,26 @@ export function getScrollClass({ horizontal, vertical, cover, reverse }: ScrollV
  *
  * @see https://shelving.cc/ui/ScrollComponentProps
  */
-export interface ScrollComponentProps extends ChildProps, ScrollVariants {}
+export interface ScrollComponentProps extends ChildProps, ScrollVariants {
+	/** Mark the main scroll area of the page: it scrolls to the top on `scrollToTop()`, or to the bottom on `scrollToBottom()` when `reverse` (defaults to `false`). */
+	main?: boolean | undefined;
+}
 
 /**
  * Wrap children in a scrollable container with horizontal and/or vertical scrolling enabled.
  * - With `cover`, it fills a layout's content slot, so each page in a `<RouteCache>` scrolls in its own box.
+ * - With `main`, it is the page's main scroll area: `scrollToTop()` scrolls it to the top, or `scrollToBottom()` to the bottom when `reverse`.
  *
  * @returns A `<div>` element with the computed scroll class.
  * @kind component
  * @see https://shelving.cc/ui/Scroll
  */
-export function Scroll({ children, ...props }: ScrollComponentProps): ReactElement {
-	return <div className={getScrollClass(props)}>{children}</div>;
+export function Scroll({ children, main = false, ...props }: ScrollComponentProps): ReactElement {
+	const ref = useRef<HTMLDivElement>(null);
+	useScrollToEvents(ref, main, props.reverse);
+	return (
+		<div ref={ref} className={getScrollClass(props)}>
+			{children}
+		</div>
+	);
 }
