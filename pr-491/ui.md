@@ -142,6 +142,10 @@ The components below are listed in the index following this page; this is the sh
 - [FormNotice](ui/FormNotice.md): Show the current form's "main" (unnamed) message as a <Notice>, or render nothing when there is no message.
 - [Progress](ui/Progress.md): Show progress as a single continuous horizontal bar, filled to value within the min–max range (matches getPercent() and formatPercent()).
 - [Code](ui/Code.md): Inline code span — renders a <code> element.
+- [Count](ui/Count.md): A number that pops each time its value changes, formatted with formatNumber().
+- [CountUnit](ui/CountUnit.md): An amount of a unit, e.g. 12 km, that pops each time its value changes, formatted with Unit.format() or formatUnit().
+- [CountPercent](ui/CountPercent.md): A percentage that pops each time its value changes, formatted with formatPercent().
+- [CountCurrency](ui/CountCurrency.md): An amount of money that pops each time its value changes, formatted with formatCurrency().
 - [Deleted](ui/Deleted.md): Deleted text — renders a <del> element to mark content removed from a document.
 - [Emphasis](ui/Emphasis.md): Emphasised text — renders an <em> element for stress emphasis (typically italic).
 - [Inserted](ui/Inserted.md): Inserted text — renders an <ins> element to mark content added to a document.
@@ -403,6 +407,10 @@ The components below are listed in the index following this page; this is the sh
 - [FormInputProps](ui/FormInputProps.md): Props for FormInput, a bare SchemaInput bound to a named form field.
 - [ProgressProps](ui/ProgressProps.md): Props for Progress, a continuous horizontal progress bar.
 - [CodeProps](ui/CodeProps.md): Props for Code — colour and typography variants, optional children, plus a plain toggle.
+- [CountProps](ui/CountProps.md): Props for <Count>: the value, and formatNumber() options straight on the props.
+- [CountUnitProps](ui/CountUnitProps.md): Props for <CountUnit>: the value, the unit, and formatUnit() options straight on the props.
+- [CountPercentProps](ui/CountPercentProps.md): Props for <CountPercent>: the value, the total it is a part of, and formatPercent() options straight on the props.
+- [CountCurrencyProps](ui/CountCurrencyProps.md): Props for <CountCurrency>: the value, the currency code, and formatCurrency() options straight on the props.
 - [DeletedProps](ui/DeletedProps.md): Props for Deleted — colour and typography variants, plus optional children.
 - [EmphasisProps](ui/EmphasisProps.md): Props for Emphasis — optional children.
 - [InsertedProps](ui/InsertedProps.md): Props for Inserted — colour and typography variants, plus optional children.

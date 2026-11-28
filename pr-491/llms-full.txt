@@ -20898,6 +20898,10 @@ The components below are listed in the index following this page; this is the sh
 - [FormNotice](ui/FormNotice.md): Show the current form's "main" (unnamed) message as a <Notice>, or render nothing when there is no message.
 - [Progress](ui/Progress.md): Show progress as a single continuous horizontal bar, filled to value within the min–max range (matches getPercent() and formatPercent()).
 - [Code](ui/Code.md): Inline code span — renders a <code> element.
+- [Count](ui/Count.md): A number that pops each time its value changes, formatted with formatNumber().
+- [CountUnit](ui/CountUnit.md): An amount of a unit, e.g. 12 km, that pops each time its value changes, formatted with Unit.format() or formatUnit().
+- [CountPercent](ui/CountPercent.md): A percentage that pops each time its value changes, formatted with formatPercent().
+- [CountCurrency](ui/CountCurrency.md): An amount of money that pops each time its value changes, formatted with formatCurrency().
 - [Deleted](ui/Deleted.md): Deleted text — renders a <del> element to mark content removed from a document.
 - [Emphasis](ui/Emphasis.md): Emphasised text — renders an <em> element for stress emphasis (typically italic).
 - [Inserted](ui/Inserted.md): Inserted text — renders an <ins> element to mark content added to a document.
@@ -21159,6 +21163,10 @@ The components below are listed in the index following this page; this is the sh
 - [FormInputProps](ui/FormInputProps.md): Props for FormInput, a bare SchemaInput bound to a named form field.
 - [ProgressProps](ui/ProgressProps.md): Props for Progress, a continuous horizontal progress bar.
 - [CodeProps](ui/CodeProps.md): Props for Code — colour and typography variants, optional children, plus a plain toggle.
+- [CountProps](ui/CountProps.md): Props for <Count>: the value, and formatNumber() options straight on the props.
+- [CountUnitProps](ui/CountUnitProps.md): Props for <CountUnit>: the value, the unit, and formatUnit() options straight on the props.
+- [CountPercentProps](ui/CountPercentProps.md): Props for <CountPercent>: the value, the total it is a part of, and formatPercent() options straight on the props.
+- [CountCurrencyProps](ui/CountCurrencyProps.md): Props for <CountCurrency>: the value, the currency code, and formatCurrency() options straight on the props.
 - [DeletedProps](ui/DeletedProps.md): Props for Deleted — colour and typography variants, plus optional children.
 - [EmphasisProps](ui/EmphasisProps.md): Props for Emphasis — optional children.
 - [InsertedProps](ui/InsertedProps.md): Props for Inserted — colour and typography variants, plus optional children.
@@ -29180,6 +29188,304 @@ Code({ children, plain, className, ...props }: CodeProps): ReactElement
 | Type | Description |
 | --- | --- |
 | `ReactElement` |  |
+
+
+---
+
+# CountProps
+
+- Kind: interface
+- Import: `import { CountProps } from "shelving/ui";`
+- Extends: `NumberFormatOptions`
+
+Props for `<Count>`: the `value`, and `formatNumber()` options straight on the props.
+
+## Signatures
+
+```ts
+{
+	value: number;
+}
+```
+
+## Properties
+
+| Property | Type | Description |
+| --- | --- | --- |
+| `value` | `number` | The number to show. |
+
+
+---
+
+# Count
+
+- Kind: component
+- Import: `import { Count } from "shelving/ui";`
+
+A number that pops each time its value changes, formatted with `formatNumber()`.
+
+A number that pops each time its value changes. Use it for a score, a total or a counter that people watch go up.
+
+There is one component for each number formatter, and they all pop the same way:
+
+- `<Count>` uses `formatNumber()`.
+- `<CountUnit>` uses `Unit.format()` for a `Unit`, or `formatUnit()` for a unit reference like `"kilometer"`.
+- `<CountPercent>` uses `formatPercent()`.
+- `<CountCurrency>` uses `formatCurrency()`.
+
+**Things to know:**
+
+- Format options go straight on the props: `notation="compact"` shows `1.3K` and `1.2M`.
+- Plays one short pop on each new value. It does not pop on the first render.
+- It has no clock of its own. To count up in steps (for example in time with sounds), set each step's value in turn from your own timeline.
+- Renders a `<data>` element that carries the exact value, so a compact number stays readable to machines.
+- With `prefers-reduced-motion`, the number changes with no pop.
+- Put it inside a `<Tag>` to show a count in a tag.
+
+## Usage
+
+```tsx live
+import { Count, CountCurrency, CountPercent, CountUnit, Tag } from "shelving/ui";
+
+<Count value={1250} />
+<Count value={1250000} notation="compact" />
+<CountUnit value={12.5} unit="kilometer" />
+<CountPercent value={3} total={4} />
+<CountCurrency value={3.99} currency="GBP" />
+<Tag color="yellow" light><Count value={45} /></Tag>
+```
+
+## Styling
+
+Override these hooks at `:root`.
+
+| Variable           | Styles                                 | Default                          |
+| ------------------ | -------------------------------------- | -------------------------------- |
+| `--count-duration` | Length of the pop on each change       | `var(--duration-normal)` (300ms) |
+| `--count-scale`    | How big the number starts when it pops | `1.25`                           |
+
+**Global tokens it reads** — `--duration-normal`.
+
+
+## Signatures
+
+```ts
+Count({ value, className, ...options }: CountProps): ReactElement
+```
+
+## Parameters
+
+| Param | Type | Description |
+| --- | --- | --- |
+| `options` | `CountProps` |  |
+| `.value` | `number` | The number to show. |
+
+## Returns
+
+| Type | Description |
+| --- | --- |
+| `ReactElement` |  |
+
+## Examples
+
+```ts
+<Count value={1250} notation="compact" />
+```
+
+
+---
+
+# CountUnitProps
+
+- Kind: interface
+- Import: `import { CountUnitProps } from "shelving/ui";`
+- Extends: `UnitFormatOptions`
+
+Props for `<CountUnit>`: the `value`, the `unit`, and `formatUnit()` options straight on the props.
+
+## Signatures
+
+```ts
+{
+	value: number;
+	unit: Unit<string> | string;
+}
+```
+
+## Properties
+
+| Property | Type | Description |
+| --- | --- | --- |
+| `value` | `number` | The amount to show. |
+| `unit` | `Unit<string> \| string` | The unit, as a `Unit` (its own options apply, as `Unit.format()` does) or a unit reference like `"kilometer"` (as `formatUnit()` takes it). |
+
+
+---
+
+# CountUnit
+
+- Kind: component
+- Import: `import { CountUnit } from "shelving/ui";`
+
+An amount of a unit, e.g. `12 km`, that pops each time its value changes, formatted with `Unit.format()` or `formatUnit()`.
+
+## Signatures
+
+```ts
+CountUnit({ value, unit, className, ...options }: CountUnitProps): ReactElement
+```
+
+## Parameters
+
+| Param | Type | Description |
+| --- | --- | --- |
+| `options` | `CountUnitProps` |  |
+| `.value` | `number` | The amount to show. |
+| `.unit` | `Unit<string> \| string` | The unit, as a `Unit` (its own options apply, as `Unit.format()` does) or a unit reference like `"kilometer"` (as `formatUnit()` takes it). |
+
+## Returns
+
+| Type | Description |
+| --- | --- |
+| `ReactElement` |  |
+
+## Examples
+
+```ts
+<CountUnit value={12} unit="kilometer" />
+```
+
+
+---
+
+# CountPercentProps
+
+- Kind: interface
+- Import: `import { CountPercentProps } from "shelving/ui";`
+- Extends: `PercentFormatOptions`
+
+Props for `<CountPercent>`: the `value`, the `total` it is a part of, and `formatPercent()` options straight on the props.
+
+## Signatures
+
+```ts
+{
+	value: number;
+	total?: number | undefined;
+}
+```
+
+## Properties
+
+| Property | Type | Description |
+| --- | --- | --- |
+| `value` | `number` | The amount of progress, e.g. `50`. |
+| `total` | `number \| undefined` | The whole amount. Defaults to `100`. |
+
+
+---
+
+# CountPercent
+
+- Kind: component
+- Import: `import { CountPercent } from "shelving/ui";`
+
+A percentage that pops each time its value changes, formatted with `formatPercent()`.
+
+## Signatures
+
+```ts
+CountPercent({ value, total, className, ...options }: CountPercentProps): ReactElement
+```
+
+## Parameters
+
+| Param | Type | Description |
+| --- | --- | --- |
+| `options` | `CountPercentProps` |  |
+| `.value` | `number` | The amount of progress, e.g. `50`. |
+| `.total` | `number \| undefined` | The whole amount. Defaults to `100`. |
+
+## Returns
+
+| Type | Description |
+| --- | --- |
+| `ReactElement` |  |
+
+## Examples
+
+```ts
+<CountPercent value={3} total={4} />
+```
+
+
+---
+
+# CountCurrencyProps
+
+- Kind: interface
+- Import: `import { CountCurrencyProps } from "shelving/ui";`
+- Extends: `CurrencyFormatOptions`
+
+Props for `<CountCurrency>`: the `value`, the `currency` code, and `formatCurrency()` options straight on the props.
+
+## Signatures
+
+```ts
+{
+	value: number;
+	currency: string;
+}
+```
+
+## Properties
+
+| Property | Type | Description |
+| --- | --- | --- |
+| `value` | `number` | The amount of money. |
+| `currency` | `string` | ISO 4217 currency code, e.g. `"GBP"`. |
+
+
+---
+
+# CountCurrency
+
+- Kind: component
+- Import: `import { CountCurrency } from "shelving/ui";`
+
+An amount of money that pops each time its value changes, formatted with `formatCurrency()`.
+
+## Signatures
+
+```ts
+CountCurrency({ value, currency, className, ...options }: CountCurrencyProps): ReactElement
+```
+
+## Parameters
+
+| Param | Type | Description |
+| --- | --- | --- |
+| `options` | `CountCurrencyProps` |  |
+| `.value` | `number` | The amount of money. |
+| `.currency` | `string` | ISO 4217 currency code, e.g. `"GBP"`. |
+
+## Returns
+
+| Type | Description |
+| --- | --- |
+| `ReactElement` |  |
+
+## Throws
+
+| Type | Description |
+| --- | --- |
+| `RequiredError` | If `currency` is not a valid currency code. |
+
+## Examples
+
+```ts
+<CountCurrency value={3.99} currency="GBP" />
+```
 
 
 ---
