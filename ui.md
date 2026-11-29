@@ -333,6 +333,7 @@ The components below are listed in the index following this page; this is the sh
 - [scrollToTop()](ui/scrollToTop.md): Scroll the page to the top.
 - [scrollToBottom()](ui/scrollToBottom.md): Scroll the page to the bottom.
 - [useScrollToEvents()](ui/useScrollToEvents.md): Scroll a box to its top (or its bottom, when reverse) each time scrollToTop() (or scrollToBottom()) is called.
+- [useSecondary()](ui/useSecondary.md): Get a ref that calls onSecondary when a person right-clicks the element, or presses and holds it, so every element does its second action the same way.
 - [useDebouncedState()](ui/useDebouncedState.md): Hold a piece of state that only updates after a debounce delay since the last set.
 - [useDebouncedCallback()](ui/useDebouncedCallback.md): Wrap a callback so it only runs after a debounce delay since the last invocation.
 
@@ -582,6 +583,7 @@ The components below are listed in the index following this page; this is the sh
 - [PossibleMetaAssets](ui/PossibleMetaAssets.md): Set of input linked assets in (href)[] format, before hrefs are resolved.
 - [MetaCSP](ui/MetaCSP.md): Type for a meta Content-Security-Policy tag in { resource: string[] } format.
 - [NoticeCallback](ui/NoticeCallback.md): Callback that can return or throw a value, triggering a success or error notice accordingly.
+- [SecondaryCallback](ui/SecondaryCallback.md): Handler for an onSecondary action: a right click, a long press, or the keyboard's menu key.
 
 ## Constants
 
@@ -612,3 +614,4 @@ The components below are listed in the index following this page; this is the sh
 - [TreeContext](ui/TreeContext.md): React context holding a flattened key → element map of the surrounding tree(s).
 - [TREE_CODE_RULE](ui/TREE_CODE_RULE.md): Markup rule that renders an inline code span as a tree-resolved <TreeLink> instead of a plain <code>.
 - [TREE_MARKUP_RULES](ui/TREE_MARKUP_RULES.md): Default markup rules with the inline-code rule swapped for TREE_CODE_RULE — every backtick span auto-links to its documented token.
+- [SECONDARY_DELAY](ui/SECONDARY_DELAY.md): How long a press must last to count as a long press, in milliseconds.

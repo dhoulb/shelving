@@ -17,6 +17,7 @@ ButtonClickable({
 	selected,
 	children = "Click",
 	className,
+	onSecondary,
 }: StylableClickableProps): ReactElement
 ```
 
