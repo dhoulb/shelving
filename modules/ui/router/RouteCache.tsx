@@ -3,10 +3,12 @@ import type { AbsolutePath } from "../../util/path.js";
 import { MetaContext, requireMetaURL } from "../misc/MetaContext.js";
 import { mergeMeta } from "../util/meta.js";
 
-/** A cached page: the rendered node, where it is in its stack, and a `used` tick for least-recently-used eviction. */
+/** A cached page: the rendered node, its URL, where it is in its stack, a `used` tick for least-recently-used eviction, and a `mount` number that remounts it when it changes. */
 interface _CacheEntry {
 	node: ReactNode;
 	used: number;
+	href: string;
+	mount: number;
 	readonly stack: AbsolutePath | null;
 	readonly ordinal: number;
 }
@@ -37,6 +39,7 @@ export interface RouteCacheProps {
  * - Put a page transition around it, and a `<Scroll vertical cover>` inside it, so each kept page scrolls in its own box.
  * - Keeps each page mounted but hidden (with React's `<Activity>`), so going back to a page, or switching back to a tab, shows it exactly as you left it.
  * - Each page is keyed by the `stack` and `ordinal` in `Meta`, not by its URL. So `NavigationSequence.replace()` (a canonical URL, an in-page tab) keeps the same page mounted, and the same URL open in two tabs is two separate pages.
+ * - When you arrive at a cached position from another page with a different URL (back to the stack, then forward to another page), the old page there is dropped and a new one mounts, at the top. Only a URL change on the page you are already on (a replace) keeps it.
  * - It knows nothing about history. It only drops pages when it has more than `maxCached`: first the pages deeper than the current page in its stack (pages you went back from), then the least recently used. So after a back, a forward shows the page as you left it, and a cancelled swipe-back still has the page it started from.
  * - The root page and the last page you saw in each listed stack are never dropped. Floating pages (stack `null`) get no such protection.
  * - When the current page is deeper than its stack's root and the root page is not cached (for example after a deep link), the root page is rendered hidden, so a swipe-back can show it.
@@ -53,6 +56,7 @@ export function RouteCache({ maxCached = 10, children }: RouteCacheProps): React
 	const { stack = null, ordinal } = meta;
 	const mapRef = useRef<Map<string, _CacheEntry>>(undefined);
 	const usedRef = useRef(0);
+	const keyRef = useRef<string>(undefined);
 
 	// Caching turned off: render the page directly, so it unmounts as soon as you leave it.
 	if (maxCached <= 0) return <MetaContext value={meta}>{children}</MetaContext>;
@@ -69,8 +73,15 @@ export function RouteCache({ maxCached = 10, children }: RouteCacheProps): React
 	// Find (or make) the entry for the current page.
 	const map = (mapRef.current ??= new Map());
 	const key = `${stack} ${ordinal}`;
-	const entry = map.get(key) ?? { node: null, used: 0, stack, ordinal };
+	const href = meta.url.href;
+	const entry = map.get(key) ?? { node: null, used: 0, href, mount: 0, stack, ordinal };
 	map.set(key, entry);
+
+	// Arriving from another page at a cached position with a different URL is a new page: mount it again, so it starts fresh (scroll, state).
+	// A different URL on the page that is already showing is a replace, which keeps the page.
+	if (entry.href !== href && keyRef.current !== key) entry.mount++;
+	entry.href = href;
+	keyRef.current = key;
 
 	// Snapshot the children under the live meta (frozen), so each kept page keeps rendering for the URL it last had.
 	entry.node = <MetaContext value={meta}>{children}</MetaContext>;
@@ -80,7 +91,14 @@ export function RouteCache({ maxCached = 10, children }: RouteCacheProps): React
 	const rootKey = `${stack} 0`;
 	if (stack !== null && ordinal > 0 && !map.has(rootKey)) {
 		const rootMeta = { ...mergeMeta(meta, { url: stack, stack, ordinal: 0 }, RouteCache), path: stack, params: {} };
-		map.set(rootKey, { node: <MetaContext value={rootMeta}>{children}</MetaContext>, used: 0, stack, ordinal: 0 });
+		map.set(rootKey, {
+			node: <MetaContext value={rootMeta}>{children}</MetaContext>,
+			used: 0,
+			href: rootMeta.url?.href ?? "",
+			mount: 0,
+			stack,
+			ordinal: 0,
+		});
 	}
 
 	// Past the limit, drop pages: never the current page, a stack's root, or the last page seen in each listed stack.
@@ -97,7 +115,7 @@ export function RouteCache({ maxCached = 10, children }: RouteCacheProps): React
 
 	// Render every cached page; only the current one is visible, the rest are kept alive but hidden.
 	return Array.from(map, ([k, cached]) => (
-		<Activity key={k} mode={k === key ? "visible" : "hidden"}>
+		<Activity key={`${k} ${cached.mount}`} mode={k === key ? "visible" : "hidden"}>
 			{cached.node}
 		</Activity>
 	));
