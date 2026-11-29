@@ -5,6 +5,7 @@ export * from "./focus.js";
 export * from "./keyboard.js";
 export * from "./meta.js";
 export * from "./notice.js";
+export * from "./press.js";
 export * from "./props.js";
 export * from "./refresh.js";
 export * from "./scroll.js";

@@ -5,6 +5,7 @@ import { getShadowClass, type ShadowVariants } from "../style/Shadow.js";
 import { getStatusClass, type StatusVariants } from "../style/Status.js";
 import { getTrimClass } from "../style/Trim.js";
 import { getClass, getModuleClass } from "../util/css.js";
+import { useContextPress } from "../util/press.js";
 import type { ClassProps } from "../util/props.js";
 import type { BlockElement } from "./Block.js";
 import CARD_CSS from "./Card.module.css";
@@ -27,6 +28,7 @@ export interface CardProps extends ClickableProps, StatusVariants, BlockVariants
  * - Rendered as `<article>`  since each card represents a self-contained piece of content (override with `props.as`).
  * - When `href` or `onClick` is set the card becomes navigable: a stretched overlay `<a>` / `<button>` covers the entire card while the children render normally inside.
  * - Real interactive elements inside the card (e.g. inline `<a>` links) stay clickable thanks to `position: relative; z-index: 2` rules in the stylesheet.
+ * - When `onContext` is set, a right click or a long press anywhere on the card calls it (for example to open the card's menu), and a short tap still opens the card. An element inside with its own `onContext` runs in place of the card's.
  * - Accepts a `status` colour and raw `ColorProps` — the card styles the box; lay out its contents however the use case needs.
  * - Trims the outer margins of its first and last children, so its padding is not doubled. Set `trim={false}` to keep them.
  * - Has no drop shadow by default — set `shadow="small"`, `shadow="normal"` or `shadow="large"` to raise a card.
@@ -34,12 +36,24 @@ export interface CardProps extends ClickableProps, StatusVariants, BlockVariants
  * @kind component
  * @see https://shelving.cc/ui/Card
  */
-export function Card({ as: Element = "article", children, href, onClick, title = "Open", className, ...props }: CardProps): ReactElement {
+export function Card({
+	as: Element = "article",
+	children,
+	href,
+	onClick,
+	onContext,
+	title = "Open",
+	className,
+	...props
+}: CardProps): ReactElement {
+	// `onContext` goes on the whole card, not the overlay, so a long press on the card's content counts too.
+	const press = useContextPress(props.disabled ? undefined : onContext);
 	const overlay = (href || onClick) && (
 		<Clickable title={title} href={href} onClick={onClick} {...props} className={getModuleClass(CARD_CSS, "overlay")} />
 	);
 	return (
 		<Element
+			{...press}
 			className={getClass(
 				getModuleClass(CARD_CSS, "card"), //
 				getStatusClass(props),

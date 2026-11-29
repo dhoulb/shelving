@@ -283,6 +283,17 @@ import { Button, notifySuccess, Notices } from "shelving/ui";
 <Notices />
 ```
 
+### Context menu
+
+`onContext` runs on a right click or a long press, for example to open a menu. A short tap still runs `onClick`. It works the same as `useContextPress()`.
+
+```tsx live
+import { Button, notifySuccess, Notices } from "shelving/ui";
+
+<Button onClick={() => notifySuccess("Tap")} onContext={() => notifySuccess("Menu")}>Tap or hold me</Button>
+<Notices />
+```
+
 ### Spacing and size
 
 ```tsx live

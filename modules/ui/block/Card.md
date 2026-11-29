@@ -5,6 +5,7 @@ A boxed surface that groups a self-contained piece of content. Rendered as an `<
 **Things to know:**
 
 - Set `href` or `onClick` to make the whole card navigable — a stretched, visually-hidden overlay `<a>` / `<button>` covers the card while the children render normally inside. Real interactive elements inside the card (inline links, buttons) stay clickable and keyboard-focusable.
+- Set `onContext` to open a menu for the card: a right click or a long press anywhere on the card calls it, and a short tap still opens the card. It works the same as `useContextPress()`.
 - Trims the outer margins of its first and last children, so its padding is not doubled. Set `trim={false}` to keep them.
 - It is `display: flow-root`, so the margins of its children stay inside it, also with `padding="none"`.
 - The overlay comes first in the card and has no `z-index`. Links and buttons inside the card are `position: relative`, so they paint above it and stay clickable. The rest of the content has `pointer-events: none`, so a tap on it (even on positioned content) reaches the overlay. Links, buttons and form fields take taps again. To put your own absolute layer over the card's content, put it after the content, with no `z-index` and no lasting `transform`. A `transform` makes the layer a stacking context, and a `z-index` can make iOS WebKit drop the layer for one frame when a page view transition starts. Only a keyboard-focused overlay gets a `z-index`, so its focus ring shows above the content.
@@ -36,6 +37,19 @@ import { Card, Subheading, Paragraph } from "shelving/ui";
 	<Subheading>Shelving</Subheading>
 	<Paragraph>TypeScript data toolkit.</Paragraph>
 </Card>;
+```
+
+### Card with a menu
+
+```tsx live
+import { Card, Subheading, Paragraph, notifySuccess, Notices } from "shelving/ui";
+
+// A tap opens the card. A right click or a long press opens its menu.
+<Card href="/projects/shelving" title="Open Shelving" onContext={() => notifySuccess("Menu")}>
+	<Subheading>Shelving</Subheading>
+	<Paragraph>Right click or long press this card.</Paragraph>
+</Card>
+<Notices />
 ```
 
 ### Status and colour

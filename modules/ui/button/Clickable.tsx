@@ -10,6 +10,7 @@ import { LOADING } from "../misc/Icon.js";
 import { requireMeta } from "../misc/MetaContext.js";
 import { getClass } from "../util/css.js";
 import { callNotifiedElement } from "../util/notice.js";
+import { type ContextCallback, useContextPress } from "../util/press.js";
 import type { ClassProps, OptionalChildProps } from "../util/props.js";
 
 /**
@@ -35,6 +36,8 @@ export interface ClickableProps extends OptionalChildProps {
 	href?: ImmutableURI | Path | URIString | undefined;
 	/** If present then render this element as a `<button>` */
 	onClick?: ClickableCallback | undefined;
+	/** If present then call this on a right click or a long press, for example to open a menu (see `useContextPress()`). A short tap or click still runs `onClick` or follows `href`. */
+	onContext?: ContextCallback | undefined;
 	/** Target, e.g. `_blank` */
 	target?: string | undefined;
 	/** If `href` is present then this is the suggested filename for downloading. */
@@ -57,6 +60,7 @@ export interface StylableClickableProps extends ClickableProps, ClassProps {}
  * - `href` renders a `LinkClickable`; `onClick` or `disabled` renders a `ButtonClickable`; neither renders a `SpanClickable`.
  * - `disabled` with no `onClick` is a disabled `<button>`, e.g. a "Locked" button that can never be pressed.
  * - Dispatches on defined values (not key presence) so wrappers can always spread `href={href}` through, even when it's `undefined`.
+ * - `onContext` runs on a right click or a long press (see `useContextPress()`), on any of the three elements.
  *
  * @kind component
  * @example <Clickable href="/about">About</Clickable>
@@ -90,7 +94,9 @@ export function LinkClickable({
 	selected,
 	children = "Go",
 	className,
+	onContext,
 }: StylableClickableProps): ReactElement {
+	const press = useContextPress(disabled ? undefined : onContext);
 	// Resolve `href` against the current page URL and site root so site-absolute paths (`/foo`) honour the base subfolder.
 	const { url, root } = requireMeta();
 	const link = disabled ? undefined : getLink(href, url, root);
@@ -100,6 +106,7 @@ export function LinkClickable({
 
 	return (
 		<a //
+			{...press}
 			href={link?.href}
 			title={title}
 			download={download}
@@ -127,7 +134,10 @@ export function ButtonClickable({
 	selected,
 	children = "Click",
 	className,
+	onContext,
 }: StylableClickableProps): ReactElement {
+	const press = useContextPress(disabled ? undefined : onContext);
+
 	// Create a `BusyStore<undefined>` to keep track of the `onClick` call and any thrown errors.
 	const store = useInstance(BusyStore, undefined);
 
@@ -136,6 +146,7 @@ export function ButtonClickable({
 
 	return (
 		<button //
+			{...press}
 			type="button"
 			title={title}
 			aria-pressed={selected}
@@ -167,9 +178,12 @@ export function SpanClickable({
 	title,
 	children = "Click", //
 	className,
+	onContext,
 }: StylableClickableProps): ReactElement {
+	const press = useContextPress(onContext);
 	return (
 		<span //
+			{...press}
 			title={title}
 			className={getClass(className) || undefined}
 		>
