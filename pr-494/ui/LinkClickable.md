@@ -19,7 +19,7 @@ LinkClickable({
 	selected,
 	children = "Go",
 	className,
-	onContext,
+	onSecondary,
 }: StylableClickableProps): ReactElement
 ```
 

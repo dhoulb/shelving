@@ -327,13 +327,13 @@ The components below are listed in the index following this page; this is the sh
 - [awaitNotified()](ui/awaitNotified.md): Await a pending value and dispatch a success or error notice to the window based on its resolution.
 - [callNotifiedElement()](ui/callNotifiedElement.md): Run a callback and dispatch a success or error notice to a specific element based on its return or throw.
 - [awaitNotifiedElement()](ui/awaitNotifiedElement.md): Await a pending value and dispatch a success or error notice to a specific element based on its resolution.
-- [useContextPress()](ui/useContextPress.md): Call onContext when a person right-clicks an element, or presses and holds it, so every element opens its menu the same way.
 - [useRefresh()](ui/useRefresh.md): Re-render a component automatically on a fixed interval.
 - [useScrollIntersect()](ui/useScrollIntersect.md): Fire callbacks when a referenced element enters or leaves the visible scrolling area.
 - [getMostVisibleObserverEntry()](ui/getMostVisibleObserverEntry.md): Find the most-visible entry in a list of IntersectionObserverEntry objects.
 - [scrollToTop()](ui/scrollToTop.md): Scroll the page to the top.
 - [scrollToBottom()](ui/scrollToBottom.md): Scroll the page to the bottom.
 - [useScrollToEvents()](ui/useScrollToEvents.md): Scroll a box to its top (or its bottom, when reverse) each time scrollToTop() (or scrollToBottom()) is called.
+- [useSecondary()](ui/useSecondary.md): Get a ref that calls onSecondary when a person right-clicks the element, or presses and holds it, so every element does its second action the same way.
 - [useDebouncedState()](ui/useDebouncedState.md): Hold a piece of state that only updates after a debounce delay since the last set.
 - [useDebouncedCallback()](ui/useDebouncedCallback.md): Wrap a callback so it only runs after a debounce delay since the last invocation.
 
@@ -534,7 +534,6 @@ The components below are listed in the index following this page; this is the sh
 - [Variants](ui/Variants.md): Dictionary of boolean variant flags whose true-valued keys become class names.
 - [Meta](ui/Meta.md): Combined meta data for a website page — title, URLs, description, CSP, tags, links, and assets.
 - [PossibleMeta](ui/PossibleMeta.md): Input metadata that can be parsed and converted to a fully-resolved Meta.
-- [ContextPressProps](ui/ContextPressProps.md): Props that useContextPress() returns, to spread on an element.
 - [ChildProps](ui/ChildProps.md): Props for a component that requires children.
 - [OptionalChildProps](ui/OptionalChildProps.md): Props for a component that optionally accepts children.
 - [ClassProps](ui/ClassProps.md): Props for a component that accepts an additional className, merged after the classes the component computes for itself.
@@ -584,7 +583,7 @@ The components below are listed in the index following this page; this is the sh
 - [PossibleMetaAssets](ui/PossibleMetaAssets.md): Set of input linked assets in (href)[] format, before hrefs are resolved.
 - [MetaCSP](ui/MetaCSP.md): Type for a meta Content-Security-Policy tag in { resource: string[] } format.
 - [NoticeCallback](ui/NoticeCallback.md): Callback that can return or throw a value, triggering a success or error notice accordingly.
-- [ContextCallback](ui/ContextCallback.md): Handler for an onContext event: a right click, a long press, or the keyboard's menu key.
+- [SecondaryCallback](ui/SecondaryCallback.md): Handler for an onSecondary action: a right click, a long press, or the keyboard's menu key.
 
 ## Constants
 
@@ -615,4 +614,4 @@ The components below are listed in the index following this page; this is the sh
 - [TreeContext](ui/TreeContext.md): React context holding a flattened key → element map of the surrounding tree(s).
 - [TREE_CODE_RULE](ui/TREE_CODE_RULE.md): Markup rule that renders an inline code span as a tree-resolved <TreeLink> instead of a plain <code>.
 - [TREE_MARKUP_RULES](ui/TREE_MARKUP_RULES.md): Default markup rules with the inline-code rule swapped for TREE_CODE_RULE — every backtick span auto-links to its documented token.
-- [CONTEXT_PRESS_DELAY](ui/CONTEXT_PRESS_DELAY.md): How long a press must last to count as a long press, in milliseconds.
+- [SECONDARY_DELAY](ui/SECONDARY_DELAY.md): How long a press must last to count as a long press, in milliseconds.

@@ -21083,13 +21083,13 @@ The components below are listed in the index following this page; this is the sh
 - [awaitNotified()](ui/awaitNotified.md): Await a pending value and dispatch a success or error notice to the window based on its resolution.
 - [callNotifiedElement()](ui/callNotifiedElement.md): Run a callback and dispatch a success or error notice to a specific element based on its return or throw.
 - [awaitNotifiedElement()](ui/awaitNotifiedElement.md): Await a pending value and dispatch a success or error notice to a specific element based on its resolution.
-- [useContextPress()](ui/useContextPress.md): Call onContext when a person right-clicks an element, or presses and holds it, so every element opens its menu the same way.
 - [useRefresh()](ui/useRefresh.md): Re-render a component automatically on a fixed interval.
 - [useScrollIntersect()](ui/useScrollIntersect.md): Fire callbacks when a referenced element enters or leaves the visible scrolling area.
 - [getMostVisibleObserverEntry()](ui/getMostVisibleObserverEntry.md): Find the most-visible entry in a list of IntersectionObserverEntry objects.
 - [scrollToTop()](ui/scrollToTop.md): Scroll the page to the top.
 - [scrollToBottom()](ui/scrollToBottom.md): Scroll the page to the bottom.
 - [useScrollToEvents()](ui/useScrollToEvents.md): Scroll a box to its top (or its bottom, when reverse) each time scrollToTop() (or scrollToBottom()) is called.
+- [useSecondary()](ui/useSecondary.md): Get a ref that calls onSecondary when a person right-clicks the element, or presses and holds it, so every element does its second action the same way.
 - [useDebouncedState()](ui/useDebouncedState.md): Hold a piece of state that only updates after a debounce delay since the last set.
 - [useDebouncedCallback()](ui/useDebouncedCallback.md): Wrap a callback so it only runs after a debounce delay since the last invocation.
 
@@ -21290,7 +21290,6 @@ The components below are listed in the index following this page; this is the sh
 - [Variants](ui/Variants.md): Dictionary of boolean variant flags whose true-valued keys become class names.
 - [Meta](ui/Meta.md): Combined meta data for a website page — title, URLs, description, CSP, tags, links, and assets.
 - [PossibleMeta](ui/PossibleMeta.md): Input metadata that can be parsed and converted to a fully-resolved Meta.
-- [ContextPressProps](ui/ContextPressProps.md): Props that useContextPress() returns, to spread on an element.
 - [ChildProps](ui/ChildProps.md): Props for a component that requires children.
 - [OptionalChildProps](ui/OptionalChildProps.md): Props for a component that optionally accepts children.
 - [ClassProps](ui/ClassProps.md): Props for a component that accepts an additional className, merged after the classes the component computes for itself.
@@ -21340,7 +21339,7 @@ The components below are listed in the index following this page; this is the sh
 - [PossibleMetaAssets](ui/PossibleMetaAssets.md): Set of input linked assets in (href)[] format, before hrefs are resolved.
 - [MetaCSP](ui/MetaCSP.md): Type for a meta Content-Security-Policy tag in { resource: string[] } format.
 - [NoticeCallback](ui/NoticeCallback.md): Callback that can return or throw a value, triggering a success or error notice accordingly.
-- [ContextCallback](ui/ContextCallback.md): Handler for an onContext event: a right click, a long press, or the keyboard's menu key.
+- [SecondaryCallback](ui/SecondaryCallback.md): Handler for an onSecondary action: a right click, a long press, or the keyboard's menu key.
 
 ## Constants
 
@@ -21371,7 +21370,7 @@ The components below are listed in the index following this page; this is the sh
 - [TreeContext](ui/TreeContext.md): React context holding a flattened key → element map of the surrounding tree(s).
 - [TREE_CODE_RULE](ui/TREE_CODE_RULE.md): Markup rule that renders an inline code span as a tree-resolved <TreeLink> instead of a plain <code>.
 - [TREE_MARKUP_RULES](ui/TREE_MARKUP_RULES.md): Default markup rules with the inline-code rule swapped for TREE_CODE_RULE — every backtick span auto-links to its documented token.
-- [CONTEXT_PRESS_DELAY](ui/CONTEXT_PRESS_DELAY.md): How long a press must last to count as a long press, in milliseconds.
+- [SECONDARY_DELAY](ui/SECONDARY_DELAY.md): How long a press must last to count as a long press, in milliseconds.
 
 
 ---
@@ -22056,7 +22055,7 @@ Cards are boxed areas for content to sit within.
 - Rendered as `<article>`  since each card represents a self-contained piece of content (override with `props.as`).
 - When `href` or `onClick` is set the card becomes navigable: a stretched overlay `<a>` / `<button>` covers the entire card while the children render normally inside.
 - Real interactive elements inside the card (e.g. inline `<a>` links) stay clickable thanks to `position: relative; z-index: 2` rules in the stylesheet.
-- When `onContext` is set, a right click or a long press anywhere on the card calls it (for example to open the card's menu), and a short tap still opens the card. An element inside with its own `onContext` runs in place of the card's.
+- When `onSecondary` is set, a right click or a long press anywhere on the card calls it (for example to open the card's menu), and a short tap still opens the card. An element inside with its own `onSecondary` runs in place of the card's.
 - Accepts a `status` colour and raw `ColorProps` — the card styles the box; lay out its contents however the use case needs.
 - Trims the outer margins of its first and last children, so its padding is not doubled. Set `trim={false}` to keep them.
 - Has no drop shadow by default — set `shadow="small"`, `shadow="normal"` or `shadow="large"` to raise a card.
@@ -22066,7 +22065,7 @@ A boxed surface that groups a self-contained piece of content. Rendered as an `<
 **Things to know:**
 
 - Set `href` or `onClick` to make the whole card navigable — a stretched, visually-hidden overlay `<a>` / `<button>` covers the card while the children render normally inside. Real interactive elements inside the card (inline links, buttons) stay clickable and keyboard-focusable.
-- Set `onContext` to open a menu for the card: a right click or a long press anywhere on the card calls it, and a short tap still opens the card. It works the same as `useContextPress()`.
+- Set `onSecondary` to open a menu for the card: a right click or a long press anywhere on the card calls it, and a short tap still opens the card. It works the same as `useSecondary()`.
 - Trims the outer margins of its first and last children, so its padding is not doubled. Set `trim={false}` to keep them.
 - It is `display: flow-root`, so the margins of its children stay inside it, also with `padding="none"`.
 - The overlay comes first in the card and has no `z-index`. Links and buttons inside the card are `position: relative`, so they paint above it and stay clickable. The rest of the content has `pointer-events: none`, so a tap on it (even on positioned content) reaches the overlay. Links, buttons and form fields take taps again. To put your own absolute layer over the card's content, put it after the content, with no `z-index` and no lasting `transform`. A `transform` makes the layer a stacking context, and a `z-index` can make iOS WebKit drop the layer for one frame when a page view transition starts. Only a keyboard-focused overlay gets a `z-index`, so its focus ring shows above the content.
@@ -22106,7 +22105,7 @@ import { Card, Subheading, Paragraph } from "shelving/ui";
 import { Card, Subheading, Paragraph, notifySuccess, Notices } from "shelving/ui";
 
 // A tap opens the card. A right click or a long press opens its menu.
-<Card href="/projects/shelving" title="Open Shelving" onContext={() => notifySuccess("Menu")}>
+<Card href="/projects/shelving" title="Open Shelving" onSecondary={() => notifySuccess("Menu")}>
 	<Subheading>Shelving</Subheading>
 	<Paragraph>Right click or long press this card.</Paragraph>
 </Card>
@@ -22177,7 +22176,7 @@ Card({
 	children,
 	href,
 	onClick,
-	onContext,
+	onSecondary,
 	title = "Open",
 	className,
 	...props
@@ -24850,12 +24849,12 @@ import { Button, notifySuccess, Notices } from "shelving/ui";
 
 ### Context menu
 
-`onContext` runs on a right click or a long press, for example to open a menu. A short tap still runs `onClick`. It works the same as `useContextPress()`.
+`onSecondary` runs on a right click or a long press, for example to open a menu. A short tap still runs `onClick`. It works the same as `useSecondary()`.
 
 ```tsx live
 import { Button, notifySuccess, Notices } from "shelving/ui";
 
-<Button onClick={() => notifySuccess("Tap")} onContext={() => notifySuccess("Menu")}>Tap or hold me</Button>
+<Button onClick={() => notifySuccess("Tap")} onSecondary={() => notifySuccess("Menu")}>Tap or hold me</Button>
 <Notices />
 ```
 
@@ -25101,7 +25100,7 @@ Props for a thing that can be clicked — either has a string `href` link or an 
 	disabled?: boolean | undefined;
 	href?: ImmutableURI | Path | URIString | undefined;
 	onClick?: ClickableCallback | undefined;
-	onContext?: ContextCallback | undefined;
+	onSecondary?: SecondaryCallback | undefined;
 	target?: string | undefined;
 	download?: string | undefined;
 	title?: string | undefined;
@@ -25116,7 +25115,7 @@ Props for a thing that can be clicked — either has a string `href` link or an 
 | `disabled` | `boolean \| undefined` | Whether the clickable is currently disabled. Optional. |
 | `href` | `ImmutableURI \| Path \| URIString \| undefined` | If present then render this element as an `<a>` link (takes precidence over `onClick`). Optional. |
 | `onClick` | `ClickableCallback \| undefined` | If present then render this element as a `<button>` Optional. |
-| `onContext` | `ContextCallback \| undefined` | If present then call this on a right click or a long press, for example to open a menu (see `useContextPress()`). A short tap or click still runs `onClick` or follows `href`. Optional. |
+| `onSecondary` | `SecondaryCallback \| undefined` | If present then call this on a right click or a long press, for example to open a menu (see `useSecondary()`). A short tap or click still runs `onClick` or follows `href`. Optional. |
 | `target` | `string \| undefined` | Target, e.g. `_blank` Optional. |
 | `download` | `string \| undefined` | If `href` is present then this is the suggested filename for downloading. Optional. |
 | `title` | `string \| undefined` | Title shown on hover. Optional. |
@@ -25151,7 +25150,7 @@ Render an `<a href="">`, a `<button>`, or a plain `<span>`, from the `href`, `on
 - `href` renders a `LinkClickable`; `onClick` or `disabled` renders a `ButtonClickable`; neither renders a `SpanClickable`.
 - `disabled` with no `onClick` is a disabled `<button>`, e.g. a "Locked" button that can never be pressed.
 - Dispatches on defined values (not key presence) so wrappers can always spread `href={href}` through, even when it's `undefined`.
-- `onContext` runs on a right click or a long press (see `useContextPress()`), on any of the three elements.
+- `onSecondary` runs on a right click or a long press (see `useSecondary()`), on any of the three elements.
 
 ## Signatures
 
@@ -25204,7 +25203,7 @@ LinkClickable({
 	selected,
 	children = "Go",
 	className,
-	onContext,
+	onSecondary,
 }: StylableClickableProps): ReactElement
 ```
 
@@ -25248,7 +25247,7 @@ ButtonClickable({
 	selected,
 	children = "Click",
 	className,
-	onContext,
+	onSecondary,
 }: StylableClickableProps): ReactElement
 ```
 
@@ -25287,7 +25286,7 @@ SpanClickable({
 	title,
 	children = "Click", //
 	className,
-	onContext,
+	onSecondary,
 }: StylableClickableProps): ReactElement
 ```
 
@@ -44029,133 +44028,6 @@ await awaitNotifiedElement(formEl, save());
 
 ---
 
-# CONTEXT_PRESS_DELAY
-
-- Kind: constant
-- Import: `import { CONTEXT_PRESS_DELAY } from "shelving/ui";`
-
-How long a press must last to count as a long press, in milliseconds.
-
-
----
-
-# ContextCallback
-
-- Kind: type
-- Import: `import { ContextCallback } from "shelving/ui";`
-
-Handler for an `onContext` event: a right click, a long press, or the keyboard's menu key.
-- Use it to open a menu for the element, in place of a "More" button.
-
-## Signatures
-
-```ts
-() => void
-```
-
-
----
-
-# ContextPressProps
-
-- Kind: interface
-- Import: `import { ContextPressProps } from "shelving/ui";`
-
-Props that `useContextPress()` returns, to spread on an element.
-
-## Signatures
-
-```ts
-{
-	readonly onPointerDown?: ((event: PointerEvent) => void) | undefined;
-	readonly onPointerMove?: ((event: PointerEvent) => void) | undefined;
-	readonly onPointerUp?: (() => void) | undefined;
-	readonly onPointerCancel?: (() => void) | undefined;
-	readonly onPointerLeave?: (() => void) | undefined;
-	readonly onContextMenu?: ((event: MouseEvent) => void) | undefined;
-	readonly onClickCapture?: ((event: MouseEvent) => void) | undefined;
-	readonly style?: CSSProperties | undefined;
-}
-```
-
-## Properties
-
-| Property | Type | Description |
-| --- | --- | --- |
-| `onPointerDown` | `((event: PointerEvent) => void) \| undefined` | Read only. Optional. |
-| `onPointerMove` | `((event: PointerEvent) => void) \| undefined` | Read only. Optional. |
-| `onPointerUp` | `(() => void) \| undefined` | Read only. Optional. |
-| `onPointerCancel` | `(() => void) \| undefined` | Read only. Optional. |
-| `onPointerLeave` | `(() => void) \| undefined` | Read only. Optional. |
-| `onContextMenu` | `((event: MouseEvent) => void) \| undefined` | Read only. Optional. |
-| `onClickCapture` | `((event: MouseEvent) => void) \| undefined` | Read only. Optional. |
-| `style` | `CSSProperties \| undefined` | Read only. Optional. |
-
-
----
-
-# useContextPress()
-
-- Kind: function
-- Import: `import { useContextPress } from "shelving/ui";`
-
-Call `onContext` when a person right-clicks an element, or presses and holds it, so every element opens its menu the same way.
-- Spread the result on the element: `<div {...useContextPress(open)}>`. `<Button>`, `<Card>` and `<Clickable>` do this for their `onContext` prop.
-- A right click (or the keyboard's menu key) runs `onContext` at once, and the browser's own menu does not show.
-- A press that lasts `CONTEXT_PRESS_DELAY` (500ms) runs `onContext`. A press that moves (a scroll or a drag) does not count.
-- The click that ends a long press is stopped, so the element's `onClick` (a short tap) does not run as well.
-- Nested elements: only the innermost element with an `onContext` runs.
-- The returned `style` stops text selection and the iOS link callout. Merge it if the element has a `style` of its own.
-- With no `onContext`, it returns no props, and the browser's menu shows as normal.
-
-Call a handler when a person right-clicks an element, or presses and holds it. Use it to open a menu for the element, in place of a "More" button. `<Button>`, `<Card>` and `<Clickable>` use it for their `onContext` prop, so a custom component that uses this hook works in the same way.
-
-## Things to know
-
-- A right click (or the keyboard's menu key) calls the handler at once. The browser's own menu does not show.
-- A press that lasts `CONTEXT_PRESS_DELAY` (500ms) calls the handler. A press that moves more than 10px (a scroll or a drag) does not count.
-- The click that ends a long press is stopped, so the element's own `onClick` (a short tap) does not run as well.
-- Nested elements: only the innermost element with a handler runs. A button with its own menu inside a card with a menu opens only the button's menu.
-- The returned `style` stops text selection and the iOS link callout during a long press. If the element has a `style` of its own, merge the two.
-- With no handler, the hook returns no props, and the browser's menu shows as normal.
-
-## Usage
-
-```tsx
-import { useContextPress } from "shelving/ui";
-
-function Comment({ text, onOpen, onMenu }: CommentProps) {
-	const press = useContextPress(onMenu);
-	return (
-		<div {...press} onClick={onOpen}>
-			{text}
-		</div>
-	);
-}
-```
-
-
-## Signatures
-
-```ts
-useContextPress(onContext: ContextCallback | undefined): ContextPressProps
-```
-
-## Parameters
-
-| Param | Type | Description |
-| --- | --- | --- |
-| `onContext` | `ContextCallback \| undefined` | The handler to call, or `undefined` for none. |
-
-## Returns
-
-| Type | Description |
-| --- | --- |
-| `ContextPressProps` | The props to spread on the element. |
-
-
----
-
 # ChildProps
 
 - Kind: interface
@@ -44462,6 +44334,95 @@ useScrollToEvents(ref: RefObject<HTMLElement | null>, listen = true, reverse = f
 | `ref` | `RefObject<HTMLElement \| null>` | The box to scroll. |
 | `listen` | `unknown` | Listen for the event (for example only for the main scroll area). Defaults to `true`. |
 | `reverse` | `unknown` | Listen for `scrollToBottom()` and scroll to the bottom, instead of `scrollToTop()` and the top. Defaults to `false`. |
+
+
+---
+
+# SECONDARY_DELAY
+
+- Kind: constant
+- Import: `import { SECONDARY_DELAY } from "shelving/ui";`
+
+How long a press must last to count as a long press, in milliseconds.
+
+
+---
+
+# SecondaryCallback
+
+- Kind: type
+- Import: `import { SecondaryCallback } from "shelving/ui";`
+
+Handler for an `onSecondary` action: a right click, a long press, or the keyboard's menu key.
+- Use it for the element's second action, for example to open its menu or to edit its title.
+
+## Signatures
+
+```ts
+() => void
+```
+
+
+---
+
+# useSecondary()
+
+- Kind: function
+- Import: `import { useSecondary } from "shelving/ui";`
+
+Get a ref that calls `onSecondary` when a person right-clicks the element, or presses and holds it, so every element does its second action the same way.
+- Put the ref on the element: `<div ref={useSecondary(openMenu)} onClick={open}>`. `<Button>`, `<Card>` and `<Clickable>` do this for their `onSecondary` prop.
+- A right click (or the keyboard's menu key) calls it at once, and the browser's own menu does not show.
+- A press that lasts `SECONDARY_DELAY` (500ms) calls it. A press that moves (a scroll or a drag) does not count.
+- The click that ends a long press is stopped, so the element's `onClick` (a short tap) does not run as well.
+- Nested elements: only the innermost element with an `onSecondary` runs.
+- While set, the element's text cannot be selected and iOS shows no link callout, so a long press does not select or preview.
+- With no `onSecondary`, it does nothing, and the browser's menu shows as normal.
+
+Get a ref that calls a handler when a person right-clicks an element, or presses and holds it. Use it for the element's second action: open its menu in place of a "More" button, or edit its title. `<Button>`, `<Card>` and `<Clickable>` use it for their `onSecondary` prop, so a custom element that uses this hook works in the same way.
+
+## Things to know
+
+- A right click (or the keyboard's menu key) calls the handler at once. The browser's own menu does not show.
+- A press that lasts `SECONDARY_DELAY` (500ms) calls the handler. A press that moves more than 10px (a scroll or a drag) does not count.
+- The click that ends a long press is stopped, so the element's own `onClick` (a short tap) does not run as well.
+- Nested elements: only the innermost element with a handler runs. A button with its own menu inside a card with a menu opens only the button's menu.
+- While a handler is set, the element's text cannot be selected and iOS shows no link callout, so a long press does not select text or preview a link.
+- With no handler, the ref does nothing, and the browser's menu shows as normal.
+- The ref adds its own listeners to the element. If the element needs another ref too, join the two in one callback ref.
+
+## Usage
+
+```tsx
+import { useSecondary } from "shelving/ui";
+
+function Comment({ text, onOpen, onMenu }: CommentProps) {
+	return (
+		<div ref={useSecondary(onMenu)} onClick={onOpen}>
+			{text}
+		</div>
+	);
+}
+```
+
+
+## Signatures
+
+```ts
+useSecondary(onSecondary: SecondaryCallback | undefined): (element: HTMLElement | null) => (() => void) | undefined
+```
+
+## Parameters
+
+| Param | Type | Description |
+| --- | --- | --- |
+| `onSecondary` | `SecondaryCallback \| undefined` | The handler to call, or `undefined` for none. |
+
+## Returns
+
+| Type | Description |
+| --- | --- |
+| `(element: HTMLElement \| null) => (() => void) \| undefined` | A callback ref to put on the element. |
 
 
 ---

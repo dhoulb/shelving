@@ -12,7 +12,7 @@ SpanClickable({
 	title,
 	children = "Click", //
 	className,
-	onContext,
+	onSecondary,
 }: StylableClickableProps): ReactElement
 ```
 
