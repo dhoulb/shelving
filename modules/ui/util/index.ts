@@ -8,4 +8,5 @@ export * from "./notice.js";
 export * from "./props.js";
 export * from "./refresh.js";
 export * from "./scroll.js";
+export * from "./secondary.js";
 export * from "./state.js";
