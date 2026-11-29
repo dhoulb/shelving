@@ -1,0 +1,38 @@
+@import url("../style/layers.css");
+@import url("../style/Duration.module.css");
+
+@layer defaults {
+	/* Every hook the rules below read. Override any of them at `:root`. */
+	:root {
+		--count-duration: var(--duration-normal);
+		--count-scale: 1.25;
+	}
+}
+
+@layer components {
+	.count {
+		/* Box */
+		display: inline-block;
+
+		/* Text: digits of equal width, so the number does not shift as it changes. */
+		font-variant-numeric: tabular-nums;
+	}
+
+	/* The number pops each time the value changes. React gives the element a new key on each change, so the animation plays again. */
+	.change {
+		display: inline-block;
+		animation: count-pop var(--count-duration) ease-out;
+	}
+}
+
+@keyframes count-pop {
+	from {
+		transform: scale(var(--count-scale));
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.change {
+		animation: none;
+	}
+}

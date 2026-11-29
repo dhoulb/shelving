@@ -7,18 +7,24 @@ import type { ClassProps } from "../util/props.js";
 import TAG_CSS from "./Tag.module.css";
 
 const TAG_CLASS = getModuleClass(TAG_CSS, "tag");
+const TAG_LIGHT_CLASS = getModuleClass(TAG_CSS, "light");
 
 /**
  * Styling variants accepted by `<Tag>` — status, colour, and typography options.
  *
  * @see https://shelving.cc/ui/TagVariants
  */
-export interface TagVariants extends StatusVariants, TypographyVariants {}
+export interface TagVariants extends StatusVariants, TypographyVariants {
+	/** Light styling: a pale fill with dark text, like the default `<Button>`. Use it for a quiet tag, such as a count with an icon. */
+	light?: boolean | undefined;
+}
 
 /**
  * Build the combined `className` string for a `<Tag>` from its styling variants.
  *
- * @param variants The status, colour, and typography variants to apply.
+ * - Put this class on your own element to style it as a tag without `<Tag>` (for example an animated element).
+ *
+ * @param variants The status, colour, typography, and `light` variants to apply.
  * @returns The merged tag `className` string.
  * @example getTagClass({ success: true }) // "tag … status-success"
  * @see https://shelving.cc/ui/getTagClass
@@ -26,6 +32,7 @@ export interface TagVariants extends StatusVariants, TypographyVariants {}
 export function getTagClass(variants: TagVariants) {
 	return getClass(
 		TAG_CLASS, //
+		variants.light && TAG_LIGHT_CLASS,
 		getStatusClass(variants),
 		getTypographyClass(variants),
 	);

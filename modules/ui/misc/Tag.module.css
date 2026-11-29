@@ -28,6 +28,9 @@
 		--tag-background: var(--tint-50);
 		--tag-color: var(--tint-100);
 		--tag-hover-background: var(--tint-55);
+		--tag-light-background: var(--tint-90);
+		--tag-light-color: var(--tint-00);
+		--tag-light-hover-background: var(--tint-85);
 	}
 }
 
@@ -68,6 +71,16 @@
 		&:enabled:hover,
 		&:any-link:hover {
 			background: var(--tag-hover-background);
+		}
+
+		&.light {
+			background: var(--tag-light-background);
+			color: var(--tag-light-color);
+
+			&:enabled:hover,
+			&:any-link:hover {
+				background: var(--tag-light-hover-background);
+			}
 		}
 
 		&:not(:focus-visible) {
