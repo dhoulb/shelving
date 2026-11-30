@@ -19,7 +19,7 @@ A button for one stack in a tab bar. It acts like a tab button in a phone app.
 import { Navigation, StackButton } from "shelving/ui";
 import { HomeIcon, SearchIcon, UserIcon } from "./icons.js";
 
-<Navigation stacks={["/home", "/discover", "/profile"]}>
+<Navigation stacks={["/home", "/discover", "/profile"]} scope={undefined}>
 	{/* … */}
 	<nav className="tab-bar">
 		<StackButton stack="/home" title="Home">

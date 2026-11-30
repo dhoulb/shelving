@@ -42,7 +42,7 @@ import { App, Navigation, Router } from "shelving/ui";
 
 ### App with a tab bar
 
-List the root path of each stack in tab order. Put a `<StackButton>` for each stack in the tab bar.
+List the root path of each stack in tab order. Put a `<StackButton>` for each stack in the tab bar. Pass the signed-in account as the `scope` (or `undefined` for an app with no accounts).
 
 ```tsx
 import { App, AppLayout, HorizontalTransition, Navigation, PageLoader, RouteCache, Router, Scroll, StackButton } from "shelving/ui";
@@ -58,7 +58,7 @@ const TABS = (
 );
 
 <App root="https://example.com/">
-	<Navigation stacks={STACKS}>
+	<Navigation stacks={STACKS} scope={session?.id}>
 		<AppLayout nav={TABS}>
 			<HorizontalTransition default="none">
 				<RouteCache>
@@ -82,12 +82,23 @@ To select a tab when the app starts, pass the starting `stack`. The app decides 
 const path = window.location.pathname;
 const stack = STACKS.find(s => path === s || path.startsWith(`${s}/`));
 
-<Navigation stacks={STACKS} stack={stack}>
+<Navigation stacks={STACKS} stack={stack} scope={session?.id}>
 ```
 
 Put the transition **outside** `<RouteCache>`, around the whole cache, with no `key`. A page change is an update of the transition, and it slides by type. Set `default="none"`, so a change with no type (a replace) does not animate. Safari (iOS 18) loses the exit animation when each page has its own `<ViewTransition>`. The app also works with no `<RouteCache>`: put the transition around the `<Router>`.
 
 The app opens in the `stack` you set on `<Navigation>` (or on the surrounding `<Meta>`, like `url` and `root`), else the page **floats**: its stack is `null`. A floating page, such as a deep link or a login page, is outside every tab: no tab is selected, and links from it stay floating until you tap a tab or name a stack (for example `nav.replace("/home", "/home")` after a login). `/` is a normal stack root, so a Home tab at `/` is never mixed up with floating pages. See `NavigationSequence`.
+
+### Tabs start again after a session change or a long break
+
+The stacks are read from the browser history, which outlives a log out and a reload. So each history entry saves the `scope` and the time it was last on screen, and the stacks use only the entries that fit:
+
+- **Another scope.** After a log out, or a log in as another account, each tab opens at its root. It never opens a page (or a `?q=` search) the account before saw. Remount the app on a session change (a `key` on `<App>`), so `<Navigation>` gets the new scope.
+- **A long break.** After the app is away (hidden or closed) longer than `expires` (one hour by default), each tab opens at its root. The page on screen stays as it is.
+- **A reload** within that time, or iOS dropping the page from memory, keeps the tabs.
+- The browser's own back button can still go to an older entry. That page opens with fresh data, outside its old stack.
+
+`scope` is required whenever you pass `stacks`, so an app with tabs cannot forget it.
 
 Each link pushes a new page onto the current stack, wherever it points. So a link from `/home` to `/profile/settings` opens the settings page in the Home tab, and the Profile tab stays where it was. Tap a `<StackButton>` to change tab.
 

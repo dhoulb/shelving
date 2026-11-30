@@ -27,7 +27,23 @@ export interface NavigationProps extends PossibleMeta, OptionalChildProps {
 	 * - Used only when the opening history entry has no saved stack. A reload keeps the stack it had.
 	 */
 	readonly stack?: AbsolutePath | null | undefined;
+	/**
+	 * Scope saved on each history entry (`NavigationSequence.scope`), for example the signed-in account's id, or `undefined` for none.
+	 * - Required with `stacks`, so an app with tabs cannot forget it.
+	 * - The stacks use only the history entries with the same scope. So after a log out, or a log in as another account, each tab starts again at its root, and never opens a page the old account saw.
+	 * - The browser keeps its history, so its own back button can still go to an older entry.
+	 */
+	readonly scope?: string | undefined;
+	/**
+	 * How long the app can be away (hidden or closed), in ms, before each tab starts again at its root (`NavigationSequence.expires`).
+	 *
+	 * @default HOUR
+	 */
+	readonly expires?: number | undefined;
 }
+
+/** `scope` is required when `stacks` is set. */
+type _NavigationScope = { readonly stacks?: undefined } | { readonly stacks: readonly AbsolutePath[]; readonly scope: string | undefined };
 
 /**
  * Top-level navigation provider, with one stack of pages for each tab.
@@ -36,6 +52,7 @@ export interface NavigationProps extends PossibleMeta, OptionalChildProps {
  * - Holds the page it shows in its own state, and publishes its `url`, `stack` and `ordinal` into `Meta`. Read the current page from `Meta`.
  * - Each move lowers the on-screen keyboard before it changes the history: see `NavigationSequence.forward()`.
  * - Takes each `NavigationEvent` with `useSequenceTransition()`. A move is set inside `startTransition()` with its `"forward"` or `"back"` type, so a `<Transition>` around the routes runs a view transition. A replace has no transition. An event for the page already shown is skipped.
+ * - Each tab starts again at its root after a session change (`scope`), or after the app is away longer than `expires`.
  * - Uses the browser Navigation API. Without it (older browsers, server renders) there are no stacks and no transitions.
  *
  * Exactly one `<Navigation>` per app. Nested routers share its sequence.
@@ -43,9 +60,10 @@ export interface NavigationProps extends PossibleMeta, OptionalChildProps {
  * @kind component
  * @see https://shelving.cc/ui/Navigation
  */
-export function Navigation({ children, stacks = [], ...meta }: NavigationProps): ReactElement {
+export function Navigation({ children, stacks = [], scope, expires, ...meta }: NavigationProps & _NavigationScope): ReactElement {
 	const current = requireMeta(meta);
-	const nav = useInstance(NavigationSequence, current.url, current.root, current.stack ?? null, ...stacks);
+	const nav = useInstance(NavigationSequence, current.url, current.root, current.stack ?? null, scope, ...stacks);
+	if (expires !== undefined) nav.expires = expires;
 
 	// Keep the page shown in state, set inside a transition for each move.
 	const page = useSequenceTransition(nav, {

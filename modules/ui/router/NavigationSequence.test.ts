@@ -99,7 +99,7 @@ function setup(path = "/home", stack: string | null = (STACKS as readonly string
 		addEventListener: () => undefined,
 		removeEventListener: () => undefined,
 	};
-	const nav = new TestSequence(`${ORIGIN}${path}`, `${ORIGIN}/`, stack as `/${string}` | null, ...STACKS);
+	const nav = new TestSequence(`${ORIGIN}${path}`, `${ORIGIN}/`, stack as `/${string}` | null, undefined, ...STACKS);
 	nav.listen();
 	return nav;
 }
@@ -123,7 +123,7 @@ afterEach(() => {
 
 describe("NavigationSequence", () => {
 	test("has no history without the Navigation API", () => {
-		const nav = new TestSequence(`${ORIGIN}/home`, `${ORIGIN}/`, "/home", ...STACKS);
+		const nav = new TestSequence(`${ORIGIN}/home`, `${ORIGIN}/`, "/home", undefined, ...STACKS);
 		expect(nav.stack).toBe("/home");
 		expect(nav.history("/home")).toEqual([]);
 		expect(nav.current().ordinal).toBe(undefined);
@@ -144,7 +144,7 @@ describe("NavigationSequence", () => {
 			location: { href: `${ORIGIN}/home` },
 			history: { pushState: () => undefined, replaceState: () => undefined },
 		};
-		const nav = new TestSequence(`${ORIGIN}/home`, `${ORIGIN}/`, "/home", ...STACKS);
+		const nav = new TestSequence(`${ORIGIN}/home`, `${ORIGIN}/`, "/home", undefined, ...STACKS);
 		nav.forward("/profile/settings");
 		nav.back("/discover");
 		expect(nav.stack).toBe("/home");
@@ -174,7 +174,7 @@ describe("NavigationSequence", () => {
 		fake = new FakeNavigation(`${ORIGIN}/a/b`);
 		globals.navigation = fake;
 		globals.window = { location: { href: `${ORIGIN}/a/b` } };
-		const nav = new TestSequence(`${ORIGIN}/a/b`, `${ORIGIN}/`, "/", "/");
+		const nav = new TestSequence(`${ORIGIN}/a/b`, `${ORIGIN}/`, "/", undefined, "/");
 		expect(nav.history()).toEqual(["/", "/a/b"]);
 	});
 
@@ -182,7 +182,7 @@ describe("NavigationSequence", () => {
 		fake = new FakeNavigation(`${ORIGIN}/post/1`);
 		globals.navigation = fake;
 		globals.window = { location: { href: `${ORIGIN}/post/1` } };
-		const nav = new TestSequence(`${ORIGIN}/post/1`, `${ORIGIN}/`, null, "/", "/discover");
+		const nav = new TestSequence(`${ORIGIN}/post/1`, `${ORIGIN}/`, null, undefined, "/", "/discover");
 		expect(nav.stack).toBe(null);
 		expect(nav.history("/")).toEqual([]);
 	});
@@ -203,8 +203,155 @@ describe("NavigationSequence", () => {
 		(fake.list[0] as FakeEntry).state = { stack: "/home", ordinal: 1 };
 		globals.navigation = fake;
 		globals.window = { location: { href: `${ORIGIN}/home/post/1` } };
-		const nav = new TestSequence(`${ORIGIN}/home/post/1`, `${ORIGIN}/`, "/profile", ...STACKS);
+		const nav = new TestSequence(`${ORIGIN}/home/post/1`, `${ORIGIN}/`, "/profile", undefined, ...STACKS);
 		expect(nav.stack).toBe("/home");
+	});
+
+	// The scenarios from the log-out leak (Trajectory "Clear old account state on log out"). Each test is one scenario.
+	describe("session and expiry scenarios", () => {
+		const HOURS = 60 * 60 * 1000;
+
+		/** Open a new sequence on the same history, as an app does when it mounts again (a session change) or reloads. */
+		function mount(scope: string | undefined): TestSequence {
+			const nav = new TestSequence(fake.currentEntry.url, `${ORIGIN}/`, "/home", scope, ...STACKS);
+			nav.listen();
+			return nav;
+		}
+
+		/** Ada searches Discover for "secret", then goes back to Home (where a log out lands). */
+		function adaSearches(): TestSequence {
+			setup("/home");
+			const ada = mount("ada");
+			ada.forward("/discover", "/discover");
+			ada.forward("/discover?q=secret");
+			ada.forward("/home", "/home");
+			return ada;
+		}
+
+		/** Make every history entry look as if it was last on screen `ago` ms ago. */
+		function age(ago: number): void {
+			for (const entry of fake.list) entry.state = { ...(entry.state as object), time: Date.now() - ago };
+		}
+
+		test("saves the scope and the time on each entry", () => {
+			adaSearches();
+			for (const entry of fake.list) expect(entry.state).toMatchObject({ scope: "ada", time: expect.any(Number) });
+		});
+
+		test("log out, then tap Discover: it opens at its root", () => {
+			adaSearches();
+			const out = mount("signed-out");
+			expect(out.history("/discover")).toEqual([]);
+			out.forward("/discover", "/discover");
+			expect(fake.currentEntry.url).toBe(`${ORIGIN}/discover`);
+		});
+
+		test("log in as another account: no tab opens the old account's pages", () => {
+			adaSearches();
+			const bob = mount("bob");
+			for (const stack of STACKS) expect(bob.history(stack).some(path => path.includes("secret"))).toBe(false);
+			expect(bob.current()).toMatchObject({ stack: "/home", ordinal: 0 });
+		});
+
+		test("same person logs in again within the hour: their tabs come back", () => {
+			adaSearches();
+			mount("signed-out");
+			fake.push(`${ORIGIN}/home`); // The log-in page sends them home.
+			const again = mount("ada");
+			expect(again.history("/discover")).toEqual(["/discover", "/discover?q=secret"]);
+		});
+
+		test("reload, or iOS drops the page, within the hour: the tabs stay", () => {
+			adaSearches();
+			age(30 * 60 * 1000);
+			expect(mount("ada").history("/discover")).toEqual(["/discover", "/discover?q=secret"]);
+		});
+
+		test("back after 5 days: the page stays, and each other tab opens at its root", () => {
+			adaSearches();
+			age(5 * 24 * HOURS);
+			const later = mount("ada");
+			expect(later.current()).toMatchObject({ stack: "/home", ordinal: 0 });
+			expect(later.history("/discover")).toEqual([]);
+		});
+
+		test("hidden for over an hour, then shown with no reload: each other tab opens at its root", () => {
+			setup("/home");
+			const listeners = new Map<string, () => void>();
+			const doc = { visibilityState: "visible" };
+			(globals.window as { addEventListener: unknown }).addEventListener = (type: string, listener: () => void) =>
+				listeners.set(type, listener);
+			const ada = mount("ada");
+			ada.forward("/discover", "/discover");
+			ada.forward("/discover?q=secret");
+			ada.forward("/home", "/home");
+			// Only now, so the moves above do not look for an on-screen keyboard in the fake document.
+			(globalThis as { document?: unknown }).document = doc;
+			try {
+				doc.visibilityState = "hidden";
+				listeners.get("visibilitychange")?.();
+				ada.expires = -1; // Any time away is too long.
+				doc.visibilityState = "visible";
+				listeners.get("visibilitychange")?.();
+				expect(ada.history("/discover")).toEqual([]);
+				expect(ada.history("/home")).toEqual(["/home"]);
+			} finally {
+				delete (globalThis as { document?: unknown }).document;
+			}
+		});
+
+		test("hidden for a short time: the tabs stay", () => {
+			setup("/home");
+			const listeners = new Map<string, () => void>();
+			const doc = { visibilityState: "visible" };
+			(globals.window as { addEventListener: unknown }).addEventListener = (type: string, listener: () => void) =>
+				listeners.set(type, listener);
+			const ada = mount("ada");
+			ada.forward("/discover", "/discover");
+			ada.forward("/discover?q=mine");
+			ada.forward("/home", "/home");
+			(globalThis as { document?: unknown }).document = doc;
+			try {
+				doc.visibilityState = "hidden";
+				listeners.get("visibilitychange")?.();
+				doc.visibilityState = "visible";
+				listeners.get("visibilitychange")?.();
+				expect(ada.history("/discover")).toEqual(["/discover", "/discover?q=mine"]);
+			} finally {
+				delete (globalThis as { document?: unknown }).document;
+			}
+		});
+
+		test("log out in another browser tab, then reload this one: every tab starts again", () => {
+			adaSearches();
+			// The reload reads the new session from storage, so the app mounts with the signed-out scope.
+			const reloaded = mount("signed-out");
+			expect(reloaded.history("/discover")).toEqual([]);
+		});
+
+		test("browser back to an old account's page: it opens as a blank page, with no old stack", () => {
+			adaSearches();
+			const bob = mount("bob");
+			fake.go(-1); // The browser back button, to Ada's search.
+			expect(fake.currentEntry.url).toBe(`${ORIGIN}/discover?q=secret`);
+			expect(bob.stack).toBe("/home");
+			expect(bob.history("/discover")).toEqual([]);
+		});
+
+		test("app back button or swipe-back: it stays in the current stacks and stops at the tab's root", () => {
+			adaSearches();
+			const bob = mount("bob");
+			bob.forward("/discover", "/discover");
+			bob.forward("/discover/hiking");
+			bob.back("/discover");
+			expect(fake.currentEntry.url).toBe(`${ORIGIN}/discover`);
+			expect(bob.history("/discover")).toEqual(["/discover"]);
+		});
+
+		test("no scope ignores entries that have one", () => {
+			adaSearches();
+			expect(mount(undefined).history("/discover")).toEqual([]);
+		});
 	});
 
 	describe("floating pages", () => {

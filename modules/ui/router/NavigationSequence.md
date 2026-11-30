@@ -123,7 +123,7 @@ Make a sequence by hand only in tests:
 ```tsx
 import { NavigationSequence } from "shelving/ui";
 
-// URL, root, starting stack, then the stacks in tab order.
-const nav = new NavigationSequence("https://example.com/home", "https://example.com/", "/home", "/home", "/profile");
+// URL, root, starting stack, scope (or `undefined`), then the stacks in tab order.
+const nav = new NavigationSequence("https://example.com/home", "https://example.com/", "/home", undefined, "/home", "/profile");
 nav.forward("/home/post/1");
 ```
