@@ -15,6 +15,8 @@ export interface NavigationEntryState {
 	readonly stack: AbsolutePath | null;
 	/** Position of this page in its stack, where `0` is the root. */
 	readonly ordinal: number;
+	/** Scope of the sequence that saved this entry (`NavigationSequence.scope`), or `undefined` for none. */
+	readonly scope?: string | undefined;
 }
 
 /**
@@ -65,6 +67,7 @@ type _Navigation = Pick<
  * - With the browser Navigation API, each history entry saves a `NavigationEntryState`, and each stack is read from `navigation.entries()` when it is needed. Nothing else is kept.
  * - A page outside the listed stacks is floating: its stack is `null`. The floating stack has no root page and no tab.
  * - In a listed stack, ordinal `0` is always the stack's root path.
+ * - With a `scope`, it uses only the history entries saved with the same scope. Entries from another scope (for example another account, before a log out) are never part of a stack.
  * - Without the Navigation API (older browsers and server renders) there are no stacks: `stack` stays the starting stack, `history()` is empty, and `stack` arguments are ignored.
  * - Owned by `<Navigation>`. Read it with `requireNavigation()`.
  *
@@ -95,6 +98,15 @@ export class NavigationSequence extends DeferredSequence<NavigationEvent> {
 	/** `true` while the store changes history itself, so it ignores the events that causes. */
 	private _busy = false;
 
+	/**
+	 * Scope saved on each history entry, or `undefined` for none.
+	 * - Only entries with the same scope are part of a stack. Entries from another scope are ignored, as if they had no saved state.
+	 * - For example, give the signed-in account, so a tab never opens a page that the account before a log out saw.
+	 *
+	 * @see https://shelving.cc/ui/NavigationSequence/scope
+	 */
+	readonly scope: string | undefined;
+
 	/** Stack of the page the app opens at, when its history entry has no saved stack. */
 	private readonly _start: AbsolutePath | null;
 
@@ -102,12 +114,14 @@ export class NavigationSequence extends DeferredSequence<NavigationEvent> {
 		url: PossibleURL = typeof window === "undefined" ? "/" : window.location.href,
 		base?: PossibleURL,
 		stack: AbsolutePath | null = null,
+		scope?: string | undefined,
 		...stacks: AbsolutePath[]
 	) {
 		super();
 		this.base = getURL(base);
 		this._url = requireURL(url, this.base, NavigationSequence);
 		this.stacks = stacks;
+		this.scope = scope;
 		this._start = stack !== null && stacks.includes(stack) ? stack : null;
 		this._navigation = _getNavigation();
 		this._stack = this._navigation ? this._getState(this._navigation.currentEntry).stack : this._start;
@@ -179,7 +193,7 @@ export class NavigationSequence extends DeferredSequence<NavigationEvent> {
 
 	/**
 	 * Start listening to the browser (back, forward and swipe).
-	 * - Saves the current stack and ordinal on the current history entry, if it has none.
+	 * - Saves the current stack and ordinal on the current history entry, if it has none (or has one from another scope).
 	 * - `<Navigation>` calls it once, when it mounts.
 	 *
 	 * @returns A function that stops listening.
@@ -196,7 +210,7 @@ export class NavigationSequence extends DeferredSequence<NavigationEvent> {
 
 		// Save the state of the entry the app opened at.
 		const { currentEntry } = navigation;
-		if (currentEntry && !_isEntryState(currentEntry.getState())) this._update(this._getState(currentEntry));
+		if (currentEntry && !this._isOwnState(currentEntry.getState())) this._update(this._getState(currentEntry));
 
 		const onNavigate = (e: NavigateEvent) => {
 			const info = e.info;
@@ -337,7 +351,7 @@ export class NavigationSequence extends DeferredSequence<NavigationEvent> {
 	replace(possible: PossibleURL, stack: AbsolutePath | null = this._stack): void {
 		const url = requireURL(possible, this.base, this.replace);
 		const saved = this._navigation?.currentEntry?.getState();
-		let state = _isEntryState(saved) ? saved : undefined;
+		let state = this._isOwnState(saved) ? saved : undefined;
 		if (state && stack !== state.stack) {
 			const top = this._getPages(stack)
 				.filter(p => p.index !== this._navigation?.currentEntry?.index)
@@ -365,11 +379,12 @@ export class NavigationSequence extends DeferredSequence<NavigationEvent> {
 		}
 	}
 
-	/** Save a state on the current entry. */
-	private _update(state: NavigationEntryState): void {
+	/** Save a state on the current entry, with this sequence's scope. */
+	private _update({ stack, ordinal }: NavigationEntryState): void {
 		const busy = this._busy;
 		this._busy = true;
 		try {
+			const state: NavigationEntryState = { stack, ordinal, scope: this.scope };
 			this._navigation?.updateCurrentEntry({ state });
 		} finally {
 			this._busy = busy;
@@ -395,7 +410,7 @@ export class NavigationSequence extends DeferredSequence<NavigationEvent> {
 			const entry = entries[i];
 			// The current entry may not have its state saved yet (before `listen()`), so use its default.
 			const state = i === current && entry ? this._getState(entry) : entry?.getState();
-			if (!entry?.url || !_isEntryState(state) || state.stack !== stack || state.ordinal >= ordinal) continue;
+			if (!entry?.url || !this._isOwnState(state) || state.stack !== stack || state.ordinal >= ordinal) continue;
 			const url = requireURL(entry.url, undefined, this._getPages);
 			const path = this._getPath(url);
 			if (!path) continue;
@@ -405,12 +420,17 @@ export class NavigationSequence extends DeferredSequence<NavigationEvent> {
 		return pages;
 	}
 
-	/** Get the saved state of an entry, or for an entry with none (for example the page the app opened at), the starting stack at its bottom ordinal. */
+	/** Get the saved state of an entry, or for an entry with none of this scope (for example the page the app opened at), the starting stack at its bottom ordinal. */
 	private _getState(entry: NavigationHistoryEntry | null): NavigationEntryState {
 		const state = entry?.getState();
-		if (_isEntryState(state) && this._getStacks().includes(state.stack)) return state;
+		if (this._isOwnState(state) && this._getStacks().includes(state.stack)) return state;
 		const url = entry?.url ? requireURL(entry.url, undefined, this._getState) : undefined;
 		return { stack: this._start, ordinal: url ? this._getBottomOrdinal(url, this._start) : 0 };
+	}
+
+	/** Is a value a `NavigationEntryState` saved with this sequence's scope? */
+	private _isOwnState(state: unknown): state is NavigationEntryState {
+		return _isEntryState(state) && state.scope === this.scope;
 	}
 
 	/** Get the ordinal of a URL that is the first page of a stack: `0` for the stack's root path or for the floating stack, else `1` so the root stays below it. */
@@ -481,7 +501,8 @@ function _isEntryState(state: unknown): state is NavigationEntryState {
 		"stack" in state &&
 		(typeof state.stack === "string" || state.stack === null) &&
 		"ordinal" in state &&
-		typeof state.ordinal === "number"
+		typeof state.ordinal === "number" &&
+		(!("scope" in state) || state.scope === undefined || typeof state.scope === "string")
 	);
 }
 

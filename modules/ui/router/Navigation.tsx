@@ -27,6 +27,12 @@ export interface NavigationProps extends PossibleMeta, OptionalChildProps {
 	 * - Used only when the opening history entry has no saved stack. A reload keeps the stack it had.
 	 */
 	readonly stack?: AbsolutePath | null | undefined;
+	/**
+	 * Scope saved on each history entry (`NavigationSequence.scope`), for example the signed-in account.
+	 * - The stacks use only the history entries with the same scope. So after a log out, or a log in as another account, each tab starts again at its root, and never opens a page the old account saw.
+	 * - The browser keeps its history, so its own back button can still go to an older entry.
+	 */
+	readonly scope?: string | undefined;
 }
 
 /**
@@ -43,9 +49,9 @@ export interface NavigationProps extends PossibleMeta, OptionalChildProps {
  * @kind component
  * @see https://shelving.cc/ui/Navigation
  */
-export function Navigation({ children, stacks = [], ...meta }: NavigationProps): ReactElement {
+export function Navigation({ children, stacks = [], scope, ...meta }: NavigationProps): ReactElement {
 	const current = requireMeta(meta);
-	const nav = useInstance(NavigationSequence, current.url, current.root, current.stack ?? null, ...stacks);
+	const nav = useInstance(NavigationSequence, current.url, current.root, current.stack ?? null, scope, ...stacks);
 
 	// Keep the page shown in state, set inside a transition for each move.
 	const page = useSequenceTransition(nav, {

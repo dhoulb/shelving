@@ -99,7 +99,7 @@ function setup(path = "/home", stack: string | null = (STACKS as readonly string
 		addEventListener: () => undefined,
 		removeEventListener: () => undefined,
 	};
-	const nav = new TestSequence(`${ORIGIN}${path}`, `${ORIGIN}/`, stack as `/${string}` | null, ...STACKS);
+	const nav = new TestSequence(`${ORIGIN}${path}`, `${ORIGIN}/`, stack as `/${string}` | null, undefined, ...STACKS);
 	nav.listen();
 	return nav;
 }
@@ -123,7 +123,7 @@ afterEach(() => {
 
 describe("NavigationSequence", () => {
 	test("has no history without the Navigation API", () => {
-		const nav = new TestSequence(`${ORIGIN}/home`, `${ORIGIN}/`, "/home", ...STACKS);
+		const nav = new TestSequence(`${ORIGIN}/home`, `${ORIGIN}/`, "/home", undefined, ...STACKS);
 		expect(nav.stack).toBe("/home");
 		expect(nav.history("/home")).toEqual([]);
 		expect(nav.current().ordinal).toBe(undefined);
@@ -144,7 +144,7 @@ describe("NavigationSequence", () => {
 			location: { href: `${ORIGIN}/home` },
 			history: { pushState: () => undefined, replaceState: () => undefined },
 		};
-		const nav = new TestSequence(`${ORIGIN}/home`, `${ORIGIN}/`, "/home", ...STACKS);
+		const nav = new TestSequence(`${ORIGIN}/home`, `${ORIGIN}/`, "/home", undefined, ...STACKS);
 		nav.forward("/profile/settings");
 		nav.back("/discover");
 		expect(nav.stack).toBe("/home");
@@ -174,7 +174,7 @@ describe("NavigationSequence", () => {
 		fake = new FakeNavigation(`${ORIGIN}/a/b`);
 		globals.navigation = fake;
 		globals.window = { location: { href: `${ORIGIN}/a/b` } };
-		const nav = new TestSequence(`${ORIGIN}/a/b`, `${ORIGIN}/`, "/", "/");
+		const nav = new TestSequence(`${ORIGIN}/a/b`, `${ORIGIN}/`, "/", undefined, "/");
 		expect(nav.history()).toEqual(["/", "/a/b"]);
 	});
 
@@ -182,7 +182,7 @@ describe("NavigationSequence", () => {
 		fake = new FakeNavigation(`${ORIGIN}/post/1`);
 		globals.navigation = fake;
 		globals.window = { location: { href: `${ORIGIN}/post/1` } };
-		const nav = new TestSequence(`${ORIGIN}/post/1`, `${ORIGIN}/`, null, "/", "/discover");
+		const nav = new TestSequence(`${ORIGIN}/post/1`, `${ORIGIN}/`, null, undefined, "/", "/discover");
 		expect(nav.stack).toBe(null);
 		expect(nav.history("/")).toEqual([]);
 	});
@@ -203,8 +203,55 @@ describe("NavigationSequence", () => {
 		(fake.list[0] as FakeEntry).state = { stack: "/home", ordinal: 1 };
 		globals.navigation = fake;
 		globals.window = { location: { href: `${ORIGIN}/home/post/1` } };
-		const nav = new TestSequence(`${ORIGIN}/home/post/1`, `${ORIGIN}/`, "/profile", ...STACKS);
+		const nav = new TestSequence(`${ORIGIN}/home/post/1`, `${ORIGIN}/`, "/profile", undefined, ...STACKS);
 		expect(nav.stack).toBe("/home");
+	});
+
+	describe("scope", () => {
+		/** Open a new sequence on the same history, as the app does when it mounts again for another account. */
+		function remount(scope: string | undefined): TestSequence {
+			const nav = new TestSequence(fake.currentEntry.url, `${ORIGIN}/`, "/home", scope, ...STACKS);
+			nav.listen();
+			return nav;
+		}
+
+		test("saves the scope on each entry", () => {
+			setup("/home");
+			const nav = remount("ada");
+			nav.forward("/discover?q=secret", "/discover");
+			expect(fake.list.map(e => (e.state as { scope?: string }).scope)).toEqual(["ada", "ada"]);
+		});
+
+		test("ignores the stacks of another scope", () => {
+			setup("/home");
+			const ada = remount("ada");
+			ada.forward("/discover", "/discover");
+			ada.forward("/discover?q=secret");
+			ada.forward("/home", "/home");
+			expect(ada.history("/discover")).toEqual(["/discover", "/discover?q=secret"]);
+			const bob = remount("bob");
+			expect(bob.history("/discover")).toEqual([]);
+			expect(bob.current()).toMatchObject({ stack: "/home", ordinal: 0 });
+			bob.forward("/discover", "/discover");
+			expect(fake.currentEntry.url).toBe(`${ORIGIN}/discover`);
+		});
+
+		test("keeps the stacks of the same scope after a reload", () => {
+			setup("/home");
+			const ada = remount("ada");
+			ada.forward("/discover", "/discover");
+			ada.forward("/discover?q=mine");
+			ada.forward("/home", "/home");
+			expect(remount("ada").history("/discover")).toEqual(["/discover", "/discover?q=mine"]);
+		});
+
+		test("ignores entries with a scope when it has none", () => {
+			setup("/home");
+			const ada = remount("ada");
+			ada.forward("/discover?q=secret", "/discover");
+			ada.forward("/home", "/home");
+			expect(remount(undefined).history("/discover")).toEqual([]);
+		});
 	});
 
 	describe("floating pages", () => {
