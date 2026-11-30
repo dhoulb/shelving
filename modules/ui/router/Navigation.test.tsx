@@ -29,7 +29,7 @@ describe("Navigation", () => {
 
 	test("renders a back button as a link to its href with a back class", () => {
 		const html = renderToStaticMarkup(
-			<Navigation url="http://x.com/home/post/1" stacks={["/home", "/profile"]}>
+			<Navigation url="http://x.com/home/post/1" stacks={["/home", "/profile"]} scope={undefined}>
 				<BackButton href="/home">Back</BackButton>
 			</Navigation>,
 		);
@@ -39,7 +39,7 @@ describe("Navigation", () => {
 
 	test("renders no back button without an href when the stack has no page before this one", () => {
 		const html = renderToStaticMarkup(
-			<Navigation url="http://x.com/home" stacks={["/home", "/profile"]}>
+			<Navigation url="http://x.com/home" stacks={["/home", "/profile"]} scope={undefined}>
 				<BackButton>Back</BackButton>
 			</Navigation>,
 		);
@@ -48,7 +48,7 @@ describe("Navigation", () => {
 
 	test("renders a stack button as a link to its root, selected in the starting stack", () => {
 		const html = renderToStaticMarkup(
-			<Navigation url="http://x.com/profile/settings" stacks={["/home", "/profile"]} stack="/profile">
+			<Navigation url="http://x.com/profile/settings" stacks={["/home", "/profile"]} scope={undefined} stack="/profile">
 				<StackButton stack="/home">Home</StackButton>
 				<StackButton stack="/profile">Profile</StackButton>
 			</Navigation>,
@@ -59,7 +59,7 @@ describe("Navigation", () => {
 
 	test("selects no stack button on a floating page", () => {
 		const html = renderToStaticMarkup(
-			<Navigation url="http://x.com/settings" stacks={["/home", "/profile"]}>
+			<Navigation url="http://x.com/settings" stacks={["/home", "/profile"]} scope={undefined}>
 				<StackButton stack="/home">Home</StackButton>
 				<StackButton stack="/profile">Profile</StackButton>
 			</Navigation>,
@@ -69,7 +69,7 @@ describe("Navigation", () => {
 
 	test("selects no stack button on a floating page when / is a stack", () => {
 		const html = renderToStaticMarkup(
-			<Navigation url="http://x.com/post/1" stacks={["/", "/profile"]}>
+			<Navigation url="http://x.com/post/1" stacks={["/", "/profile"]} scope={undefined}>
 				<StackButton stack="/">Home</StackButton>
 				<StackButton stack="/profile">Profile</StackButton>
 			</Navigation>,
@@ -77,3 +77,12 @@ describe("Navigation", () => {
 		expect(html).not.toContain("aria-current");
 	});
 });
+
+// An app with tabs that forgets `scope` does not compile. An app with no tabs needs none.
+function _scopeTypes(): void {
+	// @ts-expect-error `scope` is required with `stacks`.
+	void (<Navigation stacks={["/home"]} />);
+	void (<Navigation stacks={["/home"]} scope="ada" />);
+	void (<Navigation />);
+}
+void _scopeTypes;
