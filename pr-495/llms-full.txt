@@ -21510,7 +21510,7 @@ export function MyApp() {
 	const session = useStore(SESSION).value;
 	return (
 		<App key={session?.id ?? "out"} app="My app" root="https://example.com/">
-			<Navigation stacks={STACKS} stack="/home">
+			<Navigation stacks={STACKS} stack="/home" scope={session?.id}>
 				<DialogsContext>
 					<Catcher as={AppError}>
 						<Shell signedIn={!!session} />
@@ -37078,6 +37078,7 @@ Props for `<Navigation>`: the initial `Meta` (url, root and stack), the `stacks`
 	readonly stacks?: readonly AbsolutePath[] | undefined;
 	readonly stack?: AbsolutePath | null | undefined;
 	readonly scope?: string | undefined;
+	readonly expires?: number | undefined;
 }
 ```
 
@@ -37087,7 +37088,8 @@ Props for `<Navigation>`: the initial `Meta` (url, root and stack), the `stacks`
 | --- | --- | --- |
 | `stacks` | `readonly AbsolutePath[] \| undefined` | Root path of each stack, in tab order, for an app with a tab bar (for example `["/home", "/discover", "/profile"]`). - Each stack keeps its own pages, so each tab remembers where you left it, and a back button goes back within its tab. - A page outside these stacks is floating: its stack is `null`, and no tab is selected. - With no stacks, every page floats. Read only. Optional. |
 | `stack` | `AbsolutePath \| null \| undefined` | Stack of the page the app opens at (for example `"/home"`), like `url` and `root`. - Read from this prop, else from the surrounding `<Meta>`, else `null` (floating). - Used only when the opening history entry has no saved stack. A reload keeps the stack it had. Read only. Optional. |
-| `scope` | `string \| undefined` | Scope saved on each history entry (`NavigationSequence.scope`), for example the signed-in account. - The stacks use only the history entries with the same scope. So after a log out, or a log in as another account, each tab starts again at its root, and never opens a page the old account saw. - The browser keeps its history, so its own back button can still go to an older entry. Read only. Optional. |
+| `scope` | `string \| undefined` | Scope saved on each history entry (`NavigationSequence.scope`), for example the signed-in account's id, or `undefined` for none. - Required with `stacks`, so an app with tabs cannot forget it. - The stacks use only the history entries with the same scope. So after a log out, or a log in as another account, each tab starts again at its root, and never opens a page the old account saw. - The browser keeps its history, so its own back button can still go to an older entry. Read only. Optional. |
+| `expires` | `number \| undefined` | How long the app can be away (hidden or closed), in ms, before each tab starts again at its root (`NavigationSequence.expires`). Read only. Defaults to `HOUR`. |
 
 
 ---
@@ -37103,6 +37105,7 @@ Top-level navigation provider, with one stack of pages for each tab.
 - Holds the page it shows in its own state, and publishes its `url`, `stack` and `ordinal` into `Meta`. Read the current page from `Meta`.
 - Each move lowers the on-screen keyboard before it changes the history: see `NavigationSequence.forward()`.
 - Takes each `NavigationEvent` with `useSequenceTransition()`. A move is set inside `startTransition()` with its `"forward"` or `"back"` type, so a `<Transition>` around the routes runs a view transition. A replace has no transition. An event for the page already shown is skipped.
+- Each tab starts again at its root after a session change (`scope`), or after the app is away longer than `expires`.
 - Uses the browser Navigation API. Without it (older browsers, server renders) there are no stacks and no transitions.
 
 Exactly one `<Navigation>` per app. Nested routers share its sequence.
@@ -37149,7 +37152,7 @@ import { App, Navigation, Router } from "shelving/ui";
 
 ### App with a tab bar
 
-List the root path of each stack in tab order. Put a `<StackButton>` for each stack in the tab bar.
+List the root path of each stack in tab order. Put a `<StackButton>` for each stack in the tab bar. Pass the signed-in account as the `scope` (or `undefined` for an app with no accounts).
 
 ```tsx
 import { App, AppLayout, HorizontalTransition, Navigation, PageLoader, RouteCache, Router, Scroll, StackButton } from "shelving/ui";
@@ -37165,7 +37168,7 @@ const TABS = (
 );
 
 <App root="https://example.com/">
-	<Navigation stacks={STACKS}>
+	<Navigation stacks={STACKS} scope={session?.id}>
 		<AppLayout nav={TABS}>
 			<HorizontalTransition default="none">
 				<RouteCache>
@@ -37189,12 +37192,23 @@ To select a tab when the app starts, pass the starting `stack`. The app decides 
 const path = window.location.pathname;
 const stack = STACKS.find(s => path === s || path.startsWith(`${s}/`));
 
-<Navigation stacks={STACKS} stack={stack}>
+<Navigation stacks={STACKS} stack={stack} scope={session?.id}>
 ```
 
 Put the transition **outside** `<RouteCache>`, around the whole cache, with no `key`. A page change is an update of the transition, and it slides by type. Set `default="none"`, so a change with no type (a replace) does not animate. Safari (iOS 18) loses the exit animation when each page has its own `<ViewTransition>`. The app also works with no `<RouteCache>`: put the transition around the `<Router>`.
 
 The app opens in the `stack` you set on `<Navigation>` (or on the surrounding `<Meta>`, like `url` and `root`), else the page **floats**: its stack is `null`. A floating page, such as a deep link or a login page, is outside every tab: no tab is selected, and links from it stay floating until you tap a tab or name a stack (for example `nav.replace("/home", "/home")` after a login). `/` is a normal stack root, so a Home tab at `/` is never mixed up with floating pages. See `NavigationSequence`.
+
+### Tabs start again after a session change or a long break
+
+The stacks are read from the browser history, which outlives a log out and a reload. So each history entry saves the `scope` and the time it was last on screen, and the stacks use only the entries that fit:
+
+- **Another scope.** After a log out, or a log in as another account, each tab opens at its root. It never opens a page (or a `?q=` search) the account before saw. Remount the app on a session change (a `key` on `<App>`), so `<Navigation>` gets the new scope.
+- **A long break.** After the app is away (hidden or closed) longer than `expires` (one hour by default), each tab opens at its root. The page on screen stays as it is.
+- **A reload** within that time, or iOS dropping the page from memory, keeps the tabs.
+- The browser's own back button can still go to an older entry. That page opens with fresh data, outside its old stack.
+
+`scope` is required whenever you pass `stacks`, so an app with tabs cannot forget it.
 
 Each link pushes a new page onto the current stack, wherever it points. So a link from `/home` to `/profile/settings` opens the settings page in the Home tab, and the Profile tab stays where it was. Tap a `<StackButton>` to change tab.
 
@@ -37235,17 +37249,14 @@ See `NavigationSequence` for what each method does.
 ## Signatures
 
 ```ts
-Navigation({ children, stacks = [], scope, ...meta }: NavigationProps): ReactElement
+Navigation({ children, stacks = [], scope, expires, ...meta }: NavigationProps & _NavigationScope): ReactElement
 ```
 
 ## Parameters
 
 | Param | Type | Description |
 | --- | --- | --- |
-| `meta` | `NavigationProps` |  |
-| `.stacks` | `readonly AbsolutePath[] \| undefined` | Root path of each stack, in tab order, for an app with a tab bar (for example `["/home", "/discover", "/profile"]`). - Each stack keeps its own pages, so each tab remembers where you left it, and a back button goes back within its tab. - A page outside these stacks is floating: its stack is `null`, and no tab is selected. - With no stacks, every page floats. Read only. Optional. |
-| `.stack` | `AbsolutePath \| null \| undefined` | Stack of the page the app opens at (for example `"/home"`), like `url` and `root`. - Read from this prop, else from the surrounding `<Meta>`, else `null` (floating). - Used only when the opening history entry has no saved stack. A reload keeps the stack it had. Read only. Optional. |
-| `.scope` | `string \| undefined` | Scope saved on each history entry (`NavigationSequence.scope`), for example the signed-in account. - The stacks use only the history entries with the same scope. So after a log out, or a log in as another account, each tab starts again at its root, and never opens a page the old account saw. - The browser keeps its history, so its own back button can still go to an older entry. Read only. Optional. |
+| `meta` | `NavigationProps & _NavigationScope` |  |
 
 ## Returns
 
@@ -37314,6 +37325,7 @@ State that `NavigationSequence` saves on each browser history entry.
 	readonly stack: AbsolutePath | null;
 	readonly ordinal: number;
 	readonly scope?: string | undefined;
+	readonly time?: number | undefined;
 }
 ```
 
@@ -37324,6 +37336,7 @@ State that `NavigationSequence` saves on each browser history entry.
 | `stack` | `AbsolutePath \| null` | Root path of the stack this page is in, or `null` for a floating page. Read only. |
 | `ordinal` | `number` | Position of this page in its stack, where `0` is the root. Read only. |
 | `scope` | `string \| undefined` | Scope of the sequence that saved this entry (`NavigationSequence.scope`), or `undefined` for none. Read only. Optional. |
+| `time` | `number \| undefined` | When this entry was last saved or last on screen, in ms since the epoch. Read only. Optional. |
 
 
 ---
@@ -37391,6 +37404,7 @@ Sequence of navigation events that drives browser history and keeps a stack of p
 - A page outside the listed stacks is floating: its stack is `null`. The floating stack has no root page and no tab.
 - In a listed stack, ordinal `0` is always the stack's root path.
 - With a `scope`, it uses only the history entries saved with the same scope. Entries from another scope (for example another account, before a log out) are never part of a stack.
+- After the app is away (hidden or closed) for longer than `expires`, the stacks start again: each tab opens at its root, and the page on screen stays as it is.
 - Without the Navigation API (older browsers and server renders) there are no stacks: `stack` stays the starting stack, `history()` is empty, and `stack` arguments are ignored.
 - Owned by `<Navigation>`. Read it with `requireNavigation()`.
 
@@ -37552,6 +37566,7 @@ new NavigationSequence(url: PossibleURL = typeof window === "undefined" ? "/" : 
 | `stacks` | `readonly AbsolutePath[]` | Root path of each stack, in tab order. With none, every page floats. Read only. |
 | `base` | `ImmutableURL \| undefined` | Base URL of the app, used to resolve relative URLs and to work out paths. Read only. |
 | `scope` | `string \| undefined` | Scope saved on each history entry, or `undefined` for none. - Only entries with the same scope are part of a stack. Entries from another scope are ignored, as if they had no saved state. - For example, give the signed-in account, so a tab never opens a page that the account before a log out saw. Read only. |
+| `expires` | `unknown` | How long the app can be away (hidden or closed), in ms, before the stacks start again. Set it to `Infinity` to keep the stacks forever. - It is read when the app opens (`listen()`) and each time it comes back into view. Defaults to `HOUR`. |
 | `url` | `ImmutableURL` | URL the browser history is on now. Read only. |
 | `stack` | `AbsolutePath \| null` | Root path of the stack the browser history is on now, or `null` for a floating page. Read only. |
 | `path` | `AbsolutePath \| undefined` | Path of the current URL relative to the app root (without its `?query`), or `undefined` if the URL is outside the app. Read only. |
@@ -37629,6 +37644,7 @@ committed(): void
 
 Start listening to the browser (back, forward and swipe).
 - Saves the current stack and ordinal on the current history entry, if it has none (or has one from another scope).
+- Starts the stacks again when the current entry was last on screen longer than `expires` ago, and again each time the app comes back into view after longer than that.
 - `<Navigation>` calls it once, when it mounts.
 
 ## Signatures
@@ -38244,7 +38260,7 @@ A button for one stack in a tab bar. It acts like a tab button in a phone app.
 import { Navigation, StackButton } from "shelving/ui";
 import { HomeIcon, SearchIcon, UserIcon } from "./icons.js";
 
-<Navigation stacks={["/home", "/discover", "/profile"]}>
+<Navigation stacks={["/home", "/discover", "/profile"]} scope={undefined}>
 	{/* … */}
 	<nav className="tab-bar">
 		<StackButton stack="/home" title="Home">

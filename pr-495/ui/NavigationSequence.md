@@ -13,6 +13,7 @@ Sequence of navigation events that drives browser history and keeps a stack of p
 - A page outside the listed stacks is floating: its stack is `null`. The floating stack has no root page and no tab.
 - In a listed stack, ordinal `0` is always the stack's root path.
 - With a `scope`, it uses only the history entries saved with the same scope. Entries from another scope (for example another account, before a log out) are never part of a stack.
+- After the app is away (hidden or closed) for longer than `expires`, the stacks start again: each tab opens at its root, and the page on screen stays as it is.
 - Without the Navigation API (older browsers and server renders) there are no stacks: `stack` stays the starting stack, `history()` is empty, and `stack` arguments are ignored.
 - Owned by `<Navigation>`. Read it with `requireNavigation()`.
 
@@ -174,6 +175,7 @@ new NavigationSequence(url: PossibleURL = typeof window === "undefined" ? "/" : 
 | `stacks` | `readonly AbsolutePath[]` | Root path of each stack, in tab order. With none, every page floats. Read only. |
 | `base` | `ImmutableURL \| undefined` | Base URL of the app, used to resolve relative URLs and to work out paths. Read only. |
 | `scope` | `string \| undefined` | Scope saved on each history entry, or `undefined` for none. - Only entries with the same scope are part of a stack. Entries from another scope are ignored, as if they had no saved state. - For example, give the signed-in account, so a tab never opens a page that the account before a log out saw. Read only. |
+| `expires` | `unknown` | How long the app can be away (hidden or closed), in ms, before the stacks start again. Set it to `Infinity` to keep the stacks forever. - It is read when the app opens (`listen()`) and each time it comes back into view. Defaults to `HOUR`. |
 | `url` | `ImmutableURL` | URL the browser history is on now. Read only. |
 | `stack` | `AbsolutePath \| null` | Root path of the stack the browser history is on now, or `null` for a floating page. Read only. |
 | `path` | `AbsolutePath \| undefined` | Path of the current URL relative to the app root (without its `?query`), or `undefined` if the URL is outside the app. Read only. |

@@ -116,7 +116,7 @@ export function MyApp() {
 	const session = useStore(SESSION).value;
 	return (
 		<App key={session?.id ?? "out"} app="My app" root="https://example.com/">
-			<Navigation stacks={STACKS} stack="/home">
+			<Navigation stacks={STACKS} stack="/home" scope={session?.id}>
 				<DialogsContext>
 					<Catcher as={AppError}>
 						<Shell signedIn={!!session} />
