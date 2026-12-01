@@ -50,7 +50,7 @@ export interface DialogProps extends OptionalChildProps {
  * - With `onClose`, it is declarative: a close request calls `onClose()`, and the dialog stays open until it unmounts, so a view transition can capture it as it leaves.
  * - Children sit in one wrapper in normal block layout, `--dialog-width` wide and centred on the screen. Content taller than the screen scrolls from its top.
  * - Wraps content in `<Suspense>` so lazy children can stream in.
- * - With `onClose`, a `<Modal>` pinned to an edge can swipe it away. During the swipe the dialog is hidden in an `<Activity>`, not unmounted, so a cancelled swipe keeps its state.
+ * - With `onClose`, a `<Modal>` pinned to an edge can swipe it away. During the swipe the dialog is hidden in an `<Activity>`, not unmounted, so a cancelled swipe keeps its state. It also gets focus back: hiding the dialog blurs the focused element, so it is focused again.
  *
  * @kind component
  * @see https://shelving.cc/ui/Dialog
@@ -60,21 +60,30 @@ export const Dialog = memo(({ children, onClose, ...props }: DialogProps) => {
 	const hiddenRef = useRef(hidden);
 	hiddenRef.current = hidden;
 	const waiting = useRef<(() => void)[]>([]);
+	// The element that had focus when a swipe hid the dialog. Hiding it blurs that element, so `show()` gives focus back.
+	const focused = useRef<HTMLElement | null>(null);
 	const closeRef = useRef(onClose);
 	closeRef.current = onClose;
 	const ref = useCallback((dialog: HTMLDialogElement) => _listen(dialog, closeRef), []);
-	// Resolve `show()` calls once React has committed the shown dialog.
+	// Once React has committed the shown dialog, put focus back and resolve `show()` calls.
 	useLayoutEffect(() => {
-		if (!hidden) for (const resolve of waiting.current.splice(0)) resolve();
+		if (hidden) return;
+		const el = focused.current;
+		focused.current = null;
+		if (el?.isConnected && _isUnfocused()) el.focus({ preventScroll: true });
+		for (const resolve of waiting.current.splice(0)) resolve();
 	}, [hidden]);
 	const control = useMemo<DialogControl | undefined>(
 		() =>
 			onClose && {
-				hide: () =>
+				hide: () => {
+					const el = document.activeElement;
+					focused.current = el instanceof HTMLElement && el !== document.body ? el : null;
 					startTransition(() => {
 						addTransitionType("dialog");
 						setHidden(true);
-					}),
+					});
+				},
 				show: () =>
 					new Promise<void>(resolve => {
 						if (!hiddenRef.current) return resolve();
@@ -128,6 +137,12 @@ function _listen(dialog: HTMLDialogElement, closeRef: { readonly current: Dialog
 		dialog.removeEventListener("cancel", onCancel);
 		dialog.removeEventListener("close", onClose);
 	};
+}
+
+/** Does nothing on the page have focus (focus is on the body, for example after the focused element was hidden)? */
+function _isUnfocused(): boolean {
+	const el = document.activeElement;
+	return !el || el === document.body;
 }
 
 /** Links and `<nav>` buttons always close the dialog. */
