@@ -112,6 +112,7 @@ The components below are listed in the index following this page; this is the sh
 - [DialogCloseButton](ui/DialogCloseButton.md): Button that closes its wrapping <dialog>, showing an X icon by default.
 - [DialogsContext](ui/DialogsContext.md): Provider that creates a fresh DialogsStore and shares it with its subtree.
 - [Dialogs](ui/Dialogs.md): Render the open dialogs from the current DialogsContext.
+- [Handle](ui/Handle.md): Grab handle: a short rounded bar that is also a button.
 - [Modal](ui/Modal.md): Styled <section> panel for content inside a <Dialog>, with dark text on a light surface.
 - [DocumentationApp](ui/DocumentationApp.md): Documentation app.
 - [DocumentationButtons](ui/DocumentationButtons.md): Render a symbol's relational metadata as a <nav> column of labelled links.
@@ -386,6 +387,7 @@ The components below are listed in the index following this page; this is the sh
 - [DialogControl](ui/DialogControl.md): Controls for the nearest <Dialog>, so a <Modal> inside it can swipe it away.
 - [DialogsContextProps](ui/DialogsContextProps.md): Props for <DialogsContext> — the children subtree the dialogs store is provided to.
 - [DialogsProps](ui/DialogsProps.md): Props for <Dialogs> — takes no props (branded empty interface).
+- [HandleProps](ui/HandleProps.md): Props for <Handle> — the bar direction, the button's label, an optional onClick, and an optional className.
 - [ModalVariants](ui/ModalVariants.md): Variant props for <Modal> — pin the panel to one edge of the screen.
 - [ModalProps](ui/ModalProps.md): Props for <Modal> — edge, padding, indent, radius, and shadow variants, optional children content, and an optional className.
 - [DocumentationButtonsProps](ui/DocumentationButtonsProps.md): Props for DocumentationButtons — the relational metadata of a documented symbol (class, extends, implements), plus block-space and flex overrides.
