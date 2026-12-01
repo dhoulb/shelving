@@ -1,6 +1,5 @@
 @import url("../style/layers.css");
 @import url("../style/Color.module.css");
-@import url("../style/Stroke.module.css");
 @import url("../style/Tint.module.css");
 
 @layer defaults {
@@ -9,7 +8,7 @@
 		--handle-length: 108px;
 		--handle-thickness: 5px;
 		--handle-size: 24px;
-		--handle-focus-border: var(--color-focus);
+		--handle-focus-color: var(--color-focus);
 	}
 
 	/* Hooks that read the tint ladder. They resolve again in every tint scope, so override them at `:root, .tint`. */
@@ -37,12 +36,11 @@
 		background: none;
 		cursor: pointer;
 
-		/* The focus ring goes round the whole tap area, inside its edge, so a scrolling panel never clips it. It shows only for keyboard focus. */
-		outline: var(--stroke-focus) solid var(--handle-focus-border);
-		outline-offset: calc(0px - var(--stroke-focus));
+		/* No ring: keyboard focus turns the bar itself the focus colour. */
+		outline: none;
 
-		&:not(:focus-visible) {
-			outline-color: transparent;
+		&:focus-visible::before {
+			background: var(--handle-focus-color);
 		}
 
 		&::before {

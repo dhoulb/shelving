@@ -28,7 +28,7 @@ export interface HandleProps extends ClassProps {
  * - It shows that a panel can be swiped away, and gives a tap, the keyboard, or a screen reader the same action.
  * - By default a tap closes the `<dialog>` around it, through `requestDialogClose()`.
  * - It is 24px across, so it is easy to tap. The bar is centred in it.
- * - It shows a focus ring only when the keyboard focuses it.
+ * - When the keyboard focuses it, the bar turns the focus colour.
  * - Put it last in its panel, so a dialog gives first focus to the content.
  * - A swipeable pinned `<Modal>` adds one for you.
  *
