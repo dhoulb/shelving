@@ -20868,7 +20868,8 @@ The components below are listed in the index following this page; this is the sh
 - [DialogCloseButton](ui/DialogCloseButton.md): Button that closes its wrapping <dialog>, showing an X icon by default.
 - [DialogsContext](ui/DialogsContext.md): Provider that creates a fresh DialogsStore and shares it with its subtree.
 - [Dialogs](ui/Dialogs.md): Render the open dialogs from the current DialogsContext.
-- [Modal](ui/Modal.md): Styled <aside> panel for content inside a <Dialog>, with dark text on a light surface.
+- [Handle](ui/Handle.md): Grab handle: a short rounded bar that is also a button.
+- [Modal](ui/Modal.md): Styled <section> panel for content inside a <Dialog>, with dark text on a light surface.
 - [DocumentationApp](ui/DocumentationApp.md): Documentation app.
 - [DocumentationButtons](ui/DocumentationButtons.md): Render a symbol's relational metadata as a <nav> column of labelled links.
 - [DocumentationCard](ui/DocumentationCard.md): Card renderer for a tree-documentation element — a compact summary card linking to the symbol's detail page.
@@ -21142,6 +21143,7 @@ The components below are listed in the index following this page; this is the sh
 - [DialogControl](ui/DialogControl.md): Controls for the nearest <Dialog>, so a <Modal> inside it can swipe it away.
 - [DialogsContextProps](ui/DialogsContextProps.md): Props for <DialogsContext> — the children subtree the dialogs store is provided to.
 - [DialogsProps](ui/DialogsProps.md): Props for <Dialogs> — takes no props (branded empty interface).
+- [HandleProps](ui/HandleProps.md): Props for <Handle> — the bar direction, the button's label, an optional onClick, and an optional className.
 - [ModalVariants](ui/ModalVariants.md): Variant props for <Modal> — pin the panel to one edge of the screen.
 - [ModalProps](ui/ModalProps.md): Props for <Modal> — edge, padding, indent, radius, and shadow variants, optional children content, and an optional className.
 - [DocumentationButtonsProps](ui/DocumentationButtonsProps.md): Props for DocumentationButtons — the relational metadata of a documented symbol (class, extends, implements), plus block-space and flex overrides.
@@ -25545,7 +25547,7 @@ Modal `<dialog>` element that opens on mount.
 - With `onClose`, it is declarative: a close request calls `onClose()`, and the dialog stays open until it unmounts, so a view transition can capture it as it leaves.
 - Children sit in one wrapper in normal block layout, `--dialog-width` wide and centred on the screen. Content taller than the screen scrolls from its top.
 - Wraps content in `<Suspense>` so lazy children can stream in.
-- With `onClose`, a `<Modal>` pinned to an edge can swipe it away. During the swipe the dialog is hidden in an `<Activity>`, not unmounted, so a cancelled swipe keeps its state.
+- With `onClose`, a `<Modal>` pinned to an edge can swipe it away. During the swipe the dialog is hidden in an `<Activity>`, not unmounted, so a cancelled swipe keeps its state. It also gets focus back: hiding the dialog blurs the focused element, so it is focused again.
 
 A native `<dialog>` element opened in modal mode. It opens via `showModal()` when mounted, so it works equally well mounted declaratively in the tree or pushed imperatively through a `DialogsStore`.
 
@@ -25569,7 +25571,7 @@ A native `<dialog>` element opened in modal mode. It opens via `showModal()` whe
   - A `Dialog` you mount from a store read with `useStore()` never animates. `useStore()` applies each change at once, so `startTransition()` around the store write does not help.
 - To open a dialog from app code, use `requireDialogs()` and `DialogsStore.show()`. Pass the `DialogsStore` into any function that opens one.
 - A browser without view transitions shows and hides the dialog at once.
-- With `onClose`, a pinned `<Modal>` inside can swipe the dialog away. During the swipe, the dialog is hidden in a React `<Activity>`, not unmounted, so a swipe that goes back shows it again with its state (typed text, scroll place).
+- With `onClose`, a pinned `<Modal>` inside can swipe the dialog away. During the swipe, the dialog is hidden in a React `<Activity>`, not unmounted, so a swipe that goes back shows it again with its state (typed text, scroll place) and its focus.
 - Pair with `DialogsStore`, `<DialogsContext>`, and `<Dialogs>` to open dialogs imperatively from anywhere in the app.
 
 ## Usage
@@ -25975,6 +25977,111 @@ Dialogs(): ReactNode
 
 ---
 
+# HandleProps
+
+- Kind: interface
+- Import: `import { HandleProps } from "shelving/ui";`
+- Extends: `ClassProps`
+
+Props for `<Handle>` — the bar direction, the button's label, an optional `onClick`, and an optional `className`.
+
+## Signatures
+
+```ts
+{
+	vertical?: boolean | undefined;
+	label?: string | undefined;
+	onClick?: ((e: MouseEvent<HTMLButtonElement>) => void) | undefined;
+}
+```
+
+## Properties
+
+| Property | Type | Description |
+| --- | --- | --- |
+| `vertical` | `boolean \| undefined` | Draw the bar up and down, for a panel on the left or right edge. Optional. |
+| `label` | `string \| undefined` | Name of the button for screen readers. Defaults to `"Close"`. |
+| `onClick` | `((e: MouseEvent<HTMLButtonElement>) => void) \| undefined` | Called on a tap or a key press. Leave it out to close the `<dialog>` around the handle, the same way as the Escape key. Optional. |
+
+
+---
+
+# Handle
+
+- Kind: component
+- Import: `import { Handle } from "shelving/ui";`
+
+Grab handle: a short rounded bar that is also a button.
+
+- It shows that a panel can be swiped away, and gives a tap, the keyboard, or a screen reader the same action.
+- By default a tap closes the `<dialog>` around it, through `requestDialogClose()`.
+- It is 24px across, so it is easy to tap. The bar is centred in it.
+- When the keyboard focuses it, the bar turns the focus colour.
+- Put it last in its panel, so a dialog gives first focus to the content.
+- A swipeable pinned `<Modal>` adds one for you.
+
+A grab handle: a short rounded bar that is also a button. It shows that a panel can be swiped away, and a tap on it does the same thing.
+
+**Things to know:**
+
+- A swipeable pinned `<Modal>` adds a `Handle` for you. Use `Handle` yourself only for a panel of your own.
+- By default a tap closes the `<dialog>` around it, through `requestDialogClose()`, the same way as the Escape key. Pass `onClick` to do something else.
+- It is a real `<button>` with the label "Close", so the keyboard and screen readers can use it. Pass `label` to change the name.
+- The tap area is 24px across. The bar is centred in it.
+- When the keyboard focuses it, the bar turns the focus colour (`--color-focus`).
+- Put it last in its panel. A dialog gives first focus to the first input or button inside it, so the handle then does not take focus from your content.
+- Set `vertical` for a panel on the left or right edge, so the bar goes up and down.
+
+## Usage
+
+```tsx live
+import { Handle, Row } from "shelving/ui";
+
+<Row gap="large">
+	<Handle onClick={() => {}} />
+	<Handle vertical onClick={() => {}} />
+</Row>;
+```
+
+## Styling
+
+Override these hooks at `:root`. The tint hook (`--handle-color`) is declared again in every tint scope, so override it at `:root, .tint`.
+
+| Variable               | Styles                                            | Default              |
+| ---------------------- | ------------------------------------------------- | -------------------- |
+| `--handle-length`      | Length of the bar and the tap area (one length)   | `108px`              |
+| `--handle-thickness`   | Thickness of the bar (one length)                 | `5px`                |
+| `--handle-size`        | Width of the tap area across the bar (one length) | `24px`               |
+| `--handle-color`       | Colour of the bar                                 | `var(--tint-80)`     |
+| `--handle-focus-color` | Colour of the bar when the keyboard focuses it    | `var(--color-focus)` |
+
+**Global tokens it reads** — move these to retheme broadly: the tint ladder `--tint-80`, plus `--color-focus`.
+
+
+## Signatures
+
+```ts
+Handle({ vertical, label = "Close", onClick = _close, className }: HandleProps): ReactElement
+```
+
+## Parameters
+
+| Param | Type | Description |
+| --- | --- | --- |
+| `props` | `HandleProps` |  |
+| `.vertical` | `boolean \| undefined` | Draw the bar up and down, for a panel on the left or right edge. Optional. |
+| `.label` | `string \| undefined` | Name of the button for screen readers. Defaults to `"Close"`. |
+| `.onClick` | `((e: MouseEvent<HTMLButtonElement>) => void) \| undefined` | Called on a tap or a key press. Leave it out to close the `<dialog>` around the handle, the same way as the Escape key. Optional. |
+
+## Returns
+
+| Type | Description |
+| --- | --- |
+| `ReactElement` |  |
+
+
+---
+
 # ModalVariants
 
 - Kind: interface
@@ -26030,12 +26137,13 @@ Props for `<Modal>` — edge, padding, indent, radius, and shadow variants, opti
 - Kind: component
 - Import: `import { Modal } from "shelving/ui";`
 
-Styled `<aside>` panel for content inside a `<Dialog>`, with dark text on a light surface.
+Styled `<section>` panel for content inside a `<Dialog>`, with dark text on a light surface.
 
 - Centred by default. It fades in and out with its `<Dialog>`.
 - Has a `--shadow-large` drop shadow by default. Set `shadow="none"`, `shadow="small"` or `shadow="normal"` to change it.
 - `top`, `right`, `bottom`, or `left` pins it to that edge. It then takes its own layer in the `<Dialog>` view transition, and slides in from that edge and out to it.
-- A pinned panel in a `<Dialog>` with `onClose` can be swiped toward its edge to close the dialog. The swipe scrubs the same slide, and shows a grab handle on the inner side. A swipe that goes back closes nothing, and the dialog keeps its state.
+- A pinned panel in a `<Dialog>` with `onClose` can be swiped toward its edge to close the dialog. The swipe scrubs the same slide. A swipe that goes back closes nothing, and the dialog keeps its state.
+- A swipeable panel shows a `<Handle>` on the inner side. The handle is a "Close" button, so a tap, the keyboard, or a screen reader can also close the dialog.
 
 The panel inside a `<Dialog>`. `<Dialog>` dims the page; `Modal` gives the content a shadowed surface with dark text on a light fill.
 
@@ -26053,7 +26161,9 @@ The panel inside a `<Dialog>`. `<Dialog>` dims the page; `Modal` gives the conte
 - Set `top`, `right`, `bottom`, or `left` to pin the panel to that edge of the screen. A top or bottom panel is full width up to `--modal-width`, and centred on a wider screen. A left or right panel is full height. Use these for mobile menus, bottom sheets, and side menus.
 - A centred panel fades in and out with its `<Dialog>`. A pinned panel slides in from its edge and out to it, in its own view-transition layer. With reduced motion, a pinned panel fades in place. `Modal` has no transition of its own: it animates only when its `<Dialog>` does (see `Dialog`).
 - In a `<Dialog>` with `onClose` (every dialog from `DialogsStore.show()`), a pinned panel can be swiped toward its edge to close the dialog: down for `bottom`, up for `top`, and so on. The swipe scrubs the same slide-out with the finger, through `useSwipe()`. Release past about a third, or flick, to close. Otherwise the panel slides back, and the dialog keeps its state.
-- A swipeable panel shows a grab handle: a rounded bar on the side away from its edge. That side gets `--space-small` extra padding, so the handle does not sit on the content.
+- A swipeable panel shows a `<Handle>`: a rounded bar on the side away from its edge. That side gets `--space-small` extra padding, so the handle does not sit on the content.
+- The handle is a "Close" button. A tap on it, the keyboard, or a screen reader can close the dialog without the swipe. It comes last in the panel, so the dialog still gives first focus to your inputs and buttons. Style it with the `<Handle>` hooks.
+- `Modal` is a `<section>`. The `<Dialog>` around it is already announced as a dialog.
 
 ## Usage
 
@@ -26207,7 +26317,7 @@ function EdgeButtons() {
 
 `Modal` paints a shadowed surface with no border. Set `--modal-stroke` (for example `var(--stroke-normal)`) to show the themed border, or `--modal-border` to replace it. A pinned panel then has no visible border on the side that touches the screen edge. That side has a transparent border as wide as the screen's safe area (notch, rounded corners, home bar), so the content stays clear of it and the background fills it. On a pinned panel, only the corners that do not touch a screen edge are round. Override these hooks at `:root` (or any ancestor scope) to retheme.
 
-Override these hooks at `:root`. The tint hooks (`--modal-border`, `--modal-background`, `--modal-color`, `--modal-handle-color`) are declared again in every tint scope, so override them at `:root, .tint`.
+Override these hooks at `:root`. The tint hooks (`--modal-border`, `--modal-background`, `--modal-color`) are declared again in every tint scope, so override them at `:root, .tint`.
 
 | Variable                      | Styles                                                                                                                                            | Default                        |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
@@ -26222,9 +26332,8 @@ Override these hooks at `:root`. The tint hooks (`--modal-border`, `--modal-back
 | `--modal-max-height`          | Maximum height of a `top` or `bottom` panel (it scrolls past this)                                                                                | `100%`                         |
 | `--modal-transition-duration` | Length of the slide for a pinned panel. Keep it the same as `--fade-transition-duration`, so the panel and the `<Dialog>` overlay finish together | `var(--duration-fast)` (150ms) |
 | `--modal-shadow`              | Drop shadow (the `shadow` variant wins over it)                                                                                                   | `var(--shadow-large)`          |
-| `--modal-handle-color`        | Colour of the grab handle on a swipeable pinned panel                                                                                             | `var(--tint-80)`               |
 
-**Global tokens it reads** — move these to retheme broadly: the tint ladder `--tint-00` / `--tint-80` / `--tint-100`, plus `--width-narrow`, `--space-xsmall`, `--space-normal`, `--radius-normal`, `--shadow-large`, and `--duration-fast`.
+**Global tokens it reads** — move these to retheme broadly: the tint ladder `--tint-00` / `--tint-80` / `--tint-100`, plus `--width-narrow`, `--space-small`, `--space-normal`, `--radius-normal`, `--shadow-large`, and `--duration-fast`.
 
 
 ## Signatures

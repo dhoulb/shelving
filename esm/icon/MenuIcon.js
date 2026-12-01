@@ -1,1 +1,1 @@
-import{ss}from"../chunk-e7w3kv1b.js";export{ss as MenuIcon};
+import{Sp}from"../chunk-nnqcvje8.js";export{Sp as MenuIcon};

@@ -3,12 +3,13 @@
 - Kind: component
 - Import: `import { Modal } from "shelving/ui";`
 
-Styled `<aside>` panel for content inside a `<Dialog>`, with dark text on a light surface.
+Styled `<section>` panel for content inside a `<Dialog>`, with dark text on a light surface.
 
 - Centred by default. It fades in and out with its `<Dialog>`.
 - Has a `--shadow-large` drop shadow by default. Set `shadow="none"`, `shadow="small"` or `shadow="normal"` to change it.
 - `top`, `right`, `bottom`, or `left` pins it to that edge. It then takes its own layer in the `<Dialog>` view transition, and slides in from that edge and out to it.
-- A pinned panel in a `<Dialog>` with `onClose` can be swiped toward its edge to close the dialog. The swipe scrubs the same slide, and shows a grab handle on the inner side. A swipe that goes back closes nothing, and the dialog keeps its state.
+- A pinned panel in a `<Dialog>` with `onClose` can be swiped toward its edge to close the dialog. The swipe scrubs the same slide. A swipe that goes back closes nothing, and the dialog keeps its state.
+- A swipeable panel shows a `<Handle>` on the inner side. The handle is a "Close" button, so a tap, the keyboard, or a screen reader can also close the dialog.
 
 The panel inside a `<Dialog>`. `<Dialog>` dims the page; `Modal` gives the content a shadowed surface with dark text on a light fill.
 
@@ -26,7 +27,9 @@ The panel inside a `<Dialog>`. `<Dialog>` dims the page; `Modal` gives the conte
 - Set `top`, `right`, `bottom`, or `left` to pin the panel to that edge of the screen. A top or bottom panel is full width up to `--modal-width`, and centred on a wider screen. A left or right panel is full height. Use these for mobile menus, bottom sheets, and side menus.
 - A centred panel fades in and out with its `<Dialog>`. A pinned panel slides in from its edge and out to it, in its own view-transition layer. With reduced motion, a pinned panel fades in place. `Modal` has no transition of its own: it animates only when its `<Dialog>` does (see `Dialog`).
 - In a `<Dialog>` with `onClose` (every dialog from `DialogsStore.show()`), a pinned panel can be swiped toward its edge to close the dialog: down for `bottom`, up for `top`, and so on. The swipe scrubs the same slide-out with the finger, through `useSwipe()`. Release past about a third, or flick, to close. Otherwise the panel slides back, and the dialog keeps its state.
-- A swipeable panel shows a grab handle: a rounded bar on the side away from its edge. That side gets `--space-small` extra padding, so the handle does not sit on the content.
+- A swipeable panel shows a `<Handle>`: a rounded bar on the side away from its edge. That side gets `--space-small` extra padding, so the handle does not sit on the content.
+- The handle is a "Close" button. A tap on it, the keyboard, or a screen reader can close the dialog without the swipe. It comes last in the panel, so the dialog still gives first focus to your inputs and buttons. Style it with the `<Handle>` hooks.
+- `Modal` is a `<section>`. The `<Dialog>` around it is already announced as a dialog.
 
 ## Usage
 
@@ -180,7 +183,7 @@ function EdgeButtons() {
 
 `Modal` paints a shadowed surface with no border. Set `--modal-stroke` (for example `var(--stroke-normal)`) to show the themed border, or `--modal-border` to replace it. A pinned panel then has no visible border on the side that touches the screen edge. That side has a transparent border as wide as the screen's safe area (notch, rounded corners, home bar), so the content stays clear of it and the background fills it. On a pinned panel, only the corners that do not touch a screen edge are round. Override these hooks at `:root` (or any ancestor scope) to retheme.
 
-Override these hooks at `:root`. The tint hooks (`--modal-border`, `--modal-background`, `--modal-color`, `--modal-handle-color`) are declared again in every tint scope, so override them at `:root, .tint`.
+Override these hooks at `:root`. The tint hooks (`--modal-border`, `--modal-background`, `--modal-color`) are declared again in every tint scope, so override them at `:root, .tint`.
 
 | Variable                      | Styles                                                                                                                                            | Default                        |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
@@ -195,9 +198,8 @@ Override these hooks at `:root`. The tint hooks (`--modal-border`, `--modal-back
 | `--modal-max-height`          | Maximum height of a `top` or `bottom` panel (it scrolls past this)                                                                                | `100%`                         |
 | `--modal-transition-duration` | Length of the slide for a pinned panel. Keep it the same as `--fade-transition-duration`, so the panel and the `<Dialog>` overlay finish together | `var(--duration-fast)` (150ms) |
 | `--modal-shadow`              | Drop shadow (the `shadow` variant wins over it)                                                                                                   | `var(--shadow-large)`          |
-| `--modal-handle-color`        | Colour of the grab handle on a swipeable pinned panel                                                                                             | `var(--tint-80)`               |
 
-**Global tokens it reads** — move these to retheme broadly: the tint ladder `--tint-00` / `--tint-80` / `--tint-100`, plus `--width-narrow`, `--space-xsmall`, `--space-normal`, `--radius-normal`, `--shadow-large`, and `--duration-fast`.
+**Global tokens it reads** — move these to retheme broadly: the tint ladder `--tint-00` / `--tint-80` / `--tint-100`, plus `--width-narrow`, `--space-small`, `--space-normal`, `--radius-normal`, `--shadow-large`, and `--duration-fast`.
 
 
 ## Signatures
