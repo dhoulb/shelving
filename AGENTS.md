@@ -89,6 +89,7 @@ bun run build
 ## Tooling
 
 - **Biome** — linting and formatting (`biome.json`)
+- **Modern Web Guidance** — Google's web best-practice skill. `npx modern-web-guidance@latest install` put it in `.agents/skills/modern-web-guidance`, with a symlink from `.claude/skills` and the source commit in `skills-lock.json`. Update it with `npx modern-web-guidance@latest update`. Do not edit these files by hand; Biome skips them
 - **TypeScript** — strict mode with `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, etc. (`tsconfig.json`)
 - **Bun** — runtime, package manager and test runner (`bun test`). The project needs **Bun 1.4.3 or later**;
   earlier versions do not hash `animation-name` to match its `@keyframes`, and do not hash a class inside `::view-transition-*()` to match its export, so `bun run test` fails.
