@@ -16,8 +16,8 @@ The panel inside a `<Dialog>`. `<Dialog>` dims the page; `Modal` gives the conte
 - Set `top`, `right`, `bottom`, or `left` to pin the panel to that edge of the screen. A top or bottom panel is full width up to `--modal-width`, and centred on a wider screen. A left or right panel is full height. Use these for mobile menus, bottom sheets, and side menus.
 - A centred panel fades in and out with its `<Dialog>`. A pinned panel slides in from its edge and out to it, in its own view-transition layer. With reduced motion, a pinned panel fades in place. `Modal` has no transition of its own: it animates only when its `<Dialog>` does (see `Dialog`).
 - In a `<Dialog>` with `onClose` (every dialog from `DialogsStore.show()`), a pinned panel can be swiped toward its edge to close the dialog: down for `bottom`, up for `top`, and so on. The swipe scrubs the same slide-out with the finger, through `useSwipe()`. Release past about a third, or flick, to close. Otherwise the panel slides back, and the dialog keeps its state.
-- A swipeable panel shows a grab handle: a rounded bar on the side away from its edge. That side gets `--space-small` extra padding, so the handle does not sit on the content.
-- The grab handle is a "Close" button. A tap on it, the keyboard, or a screen reader can close the dialog without the swipe. It comes last in the panel, so the dialog still gives first focus to your content.
+- A swipeable panel shows a `<Handle>`: a rounded bar on the side away from its edge. That side gets `--space-small` extra padding, so the handle does not sit on the content.
+- The handle is a "Close" button. A tap on it, the keyboard, or a screen reader can close the dialog without the swipe. It comes last in the panel, so the dialog still gives first focus to your inputs and buttons. Style it with the `<Handle>` hooks.
 - `Modal` is a `<section>`. The `<Dialog>` around it is already announced as a dialog.
 
 ## Usage
@@ -172,7 +172,7 @@ function EdgeButtons() {
 
 `Modal` paints a shadowed surface with no border. Set `--modal-stroke` (for example `var(--stroke-normal)`) to show the themed border, or `--modal-border` to replace it. A pinned panel then has no visible border on the side that touches the screen edge. That side has a transparent border as wide as the screen's safe area (notch, rounded corners, home bar), so the content stays clear of it and the background fills it. On a pinned panel, only the corners that do not touch a screen edge are round. Override these hooks at `:root` (or any ancestor scope) to retheme.
 
-Override these hooks at `:root`. The tint hooks (`--modal-border`, `--modal-background`, `--modal-color`, `--modal-handle-color`) are declared again in every tint scope, so override them at `:root, .tint`.
+Override these hooks at `:root`. The tint hooks (`--modal-border`, `--modal-background`, `--modal-color`) are declared again in every tint scope, so override them at `:root, .tint`.
 
 | Variable                      | Styles                                                                                                                                            | Default                        |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------ |
@@ -187,7 +187,5 @@ Override these hooks at `:root`. The tint hooks (`--modal-border`, `--modal-back
 | `--modal-max-height`          | Maximum height of a `top` or `bottom` panel (it scrolls past this)                                                                                | `100%`                         |
 | `--modal-transition-duration` | Length of the slide for a pinned panel. Keep it the same as `--fade-transition-duration`, so the panel and the `<Dialog>` overlay finish together | `var(--duration-fast)` (150ms) |
 | `--modal-shadow`              | Drop shadow (the `shadow` variant wins over it)                                                                                                   | `var(--shadow-large)`          |
-| `--modal-handle-color`        | Colour of the grab handle on a swipeable pinned panel                                                                                             | `var(--tint-80)`               |
-| `--modal-focus-border`        | Colour of the focus ring on the grab handle (width is `--stroke-focus`)                                                                           | `var(--color-focus)`           |
 
-**Global tokens it reads** — move these to retheme broadly: the tint ladder `--tint-00` / `--tint-80` / `--tint-100`, plus `--width-narrow`, `--space-xsmall`, `--space-small`, `--space-normal`, `--radius-normal`, `--shadow-large`, `--stroke-focus`, `--color-focus`, and `--duration-fast`.
+**Global tokens it reads** — move these to retheme broadly: the tint ladder `--tint-00` / `--tint-80` / `--tint-100`, plus `--width-narrow`, `--space-small`, `--space-normal`, `--radius-normal`, `--shadow-large`, and `--duration-fast`.

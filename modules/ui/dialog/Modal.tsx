@@ -1,4 +1,4 @@
-import { type MouseEvent, type ReactElement, use, useRef } from "react";
+import { type ReactElement, use, useRef } from "react";
 import { getIndentClass, type IndentVariants } from "../style/Indent.js";
 import { getPaddingClass, type PaddingVariants } from "../style/Padding.js";
 import { getRadiusClass, type RadiusVariants } from "../style/Radius.js";
@@ -7,8 +7,8 @@ import { getTrimClass } from "../style/Trim.js";
 import { type SwipeDirection, useSwipe } from "../transition/useSwipe.js";
 import { getClass, getModuleClass } from "../util/css.js";
 import type { ClassProps, OptionalChildProps } from "../util/props.js";
-import { requestDialogClose } from "./Dialog.js";
 import { DialogControlContext } from "./DialogControl.js";
+import { Handle } from "./Handle.js";
 import styles from "./Modal.module.css";
 
 /**
@@ -51,7 +51,7 @@ export interface ModalProps
  * - Has a `--shadow-large` drop shadow by default. Set `shadow="none"`, `shadow="small"` or `shadow="normal"` to change it.
  * - `top`, `right`, `bottom`, or `left` pins it to that edge. It then takes its own layer in the `<Dialog>` view transition, and slides in from that edge and out to it.
  * - A pinned panel in a `<Dialog>` with `onClose` can be swiped toward its edge to close the dialog. The swipe scrubs the same slide. A swipe that goes back closes nothing, and the dialog keeps its state.
- * - A swipeable panel shows a grab handle on the inner side. The handle is a "Close" button, so a tap, the keyboard, or a screen reader can also close the dialog.
+ * - A swipeable panel shows a `<Handle>` on the inner side. The handle is a "Close" button, so a tap, the keyboard, or a screen reader can also close the dialog.
  *
  * @kind component
  * @see https://shelving.cc/ui/Modal
@@ -85,15 +85,9 @@ export function Modal({ children, className, ...props }: ModalProps): ReactEleme
 		>
 			{children}
 			{/* Last in the DOM, so the dialog still gives first focus to the content. */}
-			{swipe && <button type="button" aria-label="Close" className={getModuleClass(styles, "handle")} onClick={_close} />}
+			{swipe && <Handle vertical={side === "left" || side === "right"} className={getModuleClass(styles, "handle")} />}
 		</section>
 	);
-}
-
-/** Close the `<dialog>` around the handle, the same way as the Escape key. */
-function _close({ currentTarget }: MouseEvent<HTMLButtonElement>): void {
-	const dialog = currentTarget.closest("dialog");
-	if (dialog) requestDialogClose(dialog);
 }
 
 /** Which way the finger moves to swipe a pinned panel away. */
