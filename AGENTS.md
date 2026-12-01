@@ -125,6 +125,7 @@ Before writing new code, find what already exists. The codebase exposes shared p
 
 ## Pull Requests
 
+- PRs merge by squash only. The PR title becomes the commit message on `main`, so write every PR title as a Conventional Commit (for example `fix: handle undefined schema value`). semantic-release reads it.
 - Every PR that resolves a tracked issue links it in the PR description with a [closing keyword](https://docs.github.com/articles/closing-issues-using-keywords) — `Closes #123` / `Fixes #123` — one per issue, so GitHub closes each issue when the PR merges.
 - **Open a PR proactively** once a change is in a reviewable state — don't wait to be asked. This especially matters for **documentation-site changes**: the `docs.yaml` workflow builds a live preview for every PR at `https://shelving.cc/pr-<number>/` (and comments the link on the PR), which is the only way to eyeball the rendered docs. Any change touching `modules/ui/**`, `modules/extract/**`, `modules/markup/**`, the per-symbol `.md` pages, or docblocks should go up as a PR so the preview is built.
 
