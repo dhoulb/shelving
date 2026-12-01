@@ -1,1 +1,1 @@
-import{gr,He}from"../chunk-d5kjvdas.js";import"../chunk-0z72nrew.js";import"../chunk-k2rkxmzr.js";import"../chunk-vzyav68y.js";import"../chunk-e4vz83jz.js";import"../chunk-7nwc2qbk.js";import"../chunk-yerjy910.js";export{gr as getUpdates,He as updateData};
+import{gr,He}from"../chunk-zpxp64vx.js";import"../chunk-f3rvyf62.js";import"../chunk-h51m89j9.js";import"../chunk-pww7dgzf.js";import"../chunk-9zcmcr55.js";import"../chunk-5rnt8zd1.js";import"../chunk-2fzqt51y.js";export{gr as getUpdates,He as updateData};
