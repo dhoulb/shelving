@@ -1,8 +1,10 @@
 @import url("../style/layers.css");
+@import url("../style/Color.module.css");
 @import url("../style/Duration.module.css");
 @import url("../style/Radius.module.css");
 @import url("../style/Shadow.module.css");
 @import url("../style/Space.module.css");
+@import url("../style/Stroke.module.css");
 @import url("../style/Tint.module.css");
 @import url("../style/Width.module.css");
 
@@ -17,6 +19,7 @@
 		--modal-width: var(--width-narrow);
 		--modal-max-height: 100%;
 		--modal-transition-duration: var(--duration-fast);
+		--modal-focus-border: var(--color-focus);
 	}
 
 	/* Hooks that read the tint ladder. They resolve again in every tint scope, so override them at `:root, .tint`. */
@@ -112,21 +115,91 @@
 	}
 }
 
-/* A grab handle on a panel that can be swiped away: a short rounded bar on the side away from its edge. */
+/*
+ * A grab handle on a panel that can be swiped away: a "Close" button on the side away from its edge.
+ * - The button is 24px across, so it is easy to tap. It draws the visible bar, a short rounded line, with `::before`.
+ * - It shows a focus ring only when the keyboard focuses it.
+ */
 @layer components {
-	.modal.swipe::before {
-		content: "";
+	.handle {
 		position: absolute;
+		box-sizing: border-box;
+		margin: 0;
+		border: 0;
 		border-radius: 999px;
-		background: var(--modal-handle-color);
+		background: none;
+		padding: 0;
+		outline: var(--stroke-focus) solid var(--modal-focus-border);
+		outline-offset: 0;
+
+		&:not(:focus-visible) {
+			outline-color: transparent;
+		}
+
+		&::before {
+			content: "";
+			position: absolute;
+			border-radius: 999px;
+			background: var(--modal-handle-color);
+		}
 	}
 
-	.modal.swipe.top::before,
-	.modal.swipe.bottom::before {
+	.modal.top > .handle,
+	.modal.bottom > .handle {
 		left: 50%;
 		width: 108px;
-		height: 5px;
+		height: 24px;
 		translate: -50% 0;
+
+		&::before {
+			inset-inline: 0;
+			height: 5px;
+		}
+	}
+
+	.modal.left > .handle,
+	.modal.right > .handle {
+		top: 50%;
+		width: 24px;
+		height: 108px;
+		translate: 0 -50%;
+
+		&::before {
+			inset-block: 0;
+			width: 5px;
+		}
+	}
+
+	.modal.bottom > .handle {
+		top: 0;
+
+		&::before {
+			top: var(--space-xsmall);
+		}
+	}
+
+	.modal.top > .handle {
+		bottom: 0;
+
+		&::before {
+			bottom: var(--space-xsmall);
+		}
+	}
+
+	.modal.right > .handle {
+		left: 0;
+
+		&::before {
+			left: var(--space-xsmall);
+		}
+	}
+
+	.modal.left > .handle {
+		right: 0;
+
+		&::before {
+			right: var(--space-xsmall);
+		}
 	}
 
 	/* The side with the handle gets extra padding, so the handle does not sit right on the content. */
@@ -144,30 +217,6 @@
 
 	.modal.swipe.left {
 		padding-right: calc(var(--modal-indent) + var(--space-small));
-	}
-
-	.modal.swipe.bottom::before {
-		top: var(--space-xsmall);
-	}
-
-	.modal.swipe.top::before {
-		bottom: var(--space-xsmall);
-	}
-
-	.modal.swipe.left::before,
-	.modal.swipe.right::before {
-		top: 50%;
-		width: 5px;
-		height: 108px;
-		translate: 0 -50%;
-	}
-
-	.modal.swipe.right::before {
-		left: var(--space-xsmall);
-	}
-
-	.modal.swipe.left::before {
-		right: var(--space-xsmall);
 	}
 }
 
