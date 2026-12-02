@@ -276,12 +276,23 @@ export type RequestParams = ImmutableDictionary<string>;
 
 /**
  * Configurable options for endpoint requests.
+ * - Set `priority: "low"` for background requests (analytics, prefetch) so they do not slow down requests the user waits for. Browsers without fetch priority ignore it.
  *
  * @see https://shelving.cc/util/http/RequestOptions
  */
 export type RequestOptions = Pick<
 	RequestInit,
-	"cache" | "credentials" | "headers" | "integrity" | "keepalive" | "mode" | "redirect" | "referrer" | "referrerPolicy" | "signal"
+	| "cache"
+	| "credentials"
+	| "headers"
+	| "integrity"
+	| "keepalive"
+	| "mode"
+	| "priority"
+	| "redirect"
+	| "referrer"
+	| "referrerPolicy"
+	| "signal"
 >;
 
 /**

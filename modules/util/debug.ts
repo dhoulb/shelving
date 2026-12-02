@@ -61,16 +61,20 @@ const ESCAPE_LIST: { [key: string]: string } = {
 };
 const _escapeChar = (char: string): string => ESCAPE_LIST[char] || `\\x${char.charCodeAt(0).toString(16).padStart(2, "00")}`;
 
+/** Header names whose values hold secrets, so debug output hides them. */
+const _SECRET_HEADERS = ["authorization", "proxy-authorization", "cookie", "set-cookie"];
+
 /**
  * Convert a set of `Headers` into a debug string.
  * - One `key: value` pair per line.
+ * - Hides the values of `Authorization`, `Proxy-Authorization`, `Cookie`, and `Set-Cookie` as `[redacted]`, so tokens and session IDs do not go into logs.
  *
  * @param headers The `Headers` object to debug.
  * @returns A newline-separated string of `key: value` pairs.
  * @see https://shelving.cc/util/debug/debugHeaders
  */
 export function debugHeaders(headers: Headers): string {
-	return Array.from(headers, ([key, value]) => `${key}: ${value}`).join("\n");
+	return Array.from(headers, ([key, value]) => `${key}: ${_SECRET_HEADERS.includes(key) ? "[redacted]" : value}`).join("\n");
 }
 
 /**
