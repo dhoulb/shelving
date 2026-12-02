@@ -27,6 +27,28 @@
 }
 
 @layer components {
+	/* A wide raw `<table>` in `<Prose>` (for example from Markdown) scrolls sideways in its wrapper `<div>`, as a `<table>` can't scroll.
+	 * Only a `<div>` with no class that holds only a `<table>` with no class matches, so `<Table>`, `<Scroll>` and app wrappers don't change.
+	 * The wrapper takes the table's outer margin, because a scrolling box stops the table's margin from merging with its neighbours.
+	 * A focused element in the table draws its focus ring inside its own box, so the scrolling box does not clip it in the outer cells.
+	 * A browser without `:has()` skips this rule and shows the table as before. */
+	.prose div:not([class]):has(> table:not([class]):only-child) {
+		/* Box */
+		margin-block: var(--table-space);
+
+		/* Scrolling */
+		overflow-x: auto;
+		overscroll-behavior-x: none;
+
+		> table {
+			margin-block: 0;
+		}
+
+		:focus-visible {
+			outline-offset: calc(0px - var(--stroke-focus));
+		}
+	}
+
 	.table,
 	.prose table {
 		/* Box */
