@@ -38,4 +38,8 @@ describe("<DocumentationLive>", () => {
 		expect(html).toContain('src="frame.html#code=PEJ1dHRvbj5IaTwvQnV0dG9uPg"');
 		expect(html).toContain('href="playground#code=PEJ1dHRvbj5IaTwvQnV0dG9uPg"');
 	});
+	test("sandboxes the frame so it has an opaque origin", () => {
+		const html = renderToString(<DocumentationLive code="<Button>Hi</Button>" />);
+		expect(html).toContain('sandbox="allow-scripts"');
+	});
 });
