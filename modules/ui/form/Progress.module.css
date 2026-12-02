@@ -80,6 +80,11 @@
 		animation-duration: var(--progress-duration);
 		animation-timing-function: linear;
 		animation-iteration-count: infinite;
+
+		/* Reduced motion: the block slides four times slower. It does not stop, because the movement is the only sign that the task runs. */
+		@media (prefers-reduced-motion: reduce) {
+			animation-duration: calc(var(--progress-duration) * 4);
+		}
 	}
 
 	/* The native track/fill pseudo-elements would paint over the sliding block, so make them transparent and let the element's own background show through. */
@@ -94,6 +99,4 @@
 	.prose progress:indeterminate::-moz-progress-bar {
 		background: transparent;
 	}
-
-	/* No `prefers-reduced-motion` override — movement is the indeterminate bar's only signal, so freezing it reads as a stalled determinate bar rather than "working". The animation is a small element-sized loop, not a large vestibular-trigger transition. */
 }

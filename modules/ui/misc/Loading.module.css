@@ -30,4 +30,25 @@
 		stroke-linecap: round;
 		stroke-dasharray: var(--loading-length);
 	}
+
+	/* The group that holds the indicator turns around the centre of the track. */
+	.spinner {
+		transform-box: fill-box;
+		transform-origin: center;
+		animation-name: loading-spin;
+		animation-duration: 0.5s;
+		animation-timing-function: linear;
+		animation-iteration-count: infinite;
+
+		/* Reduced motion: the arc turns six times slower. It does not stop, because the movement is the only sign that the task runs. */
+		@media (prefers-reduced-motion: reduce) {
+			animation-duration: 3s;
+		}
+	}
+}
+
+@keyframes loading-spin {
+	to {
+		rotate: 1turn;
+	}
 }
