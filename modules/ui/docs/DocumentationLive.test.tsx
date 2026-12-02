@@ -40,6 +40,6 @@ describe("<DocumentationLive>", () => {
 	});
 	test("sandboxes the frame so it has an opaque origin", () => {
 		const html = renderToString(<DocumentationLive code="<Button>Hi</Button>" />);
-		expect(html).toContain('sandbox="allow-scripts"');
+		expect(html).toContain('sandbox="allow-scripts allow-forms"');
 	});
 });

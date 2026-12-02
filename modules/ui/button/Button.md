@@ -274,7 +274,7 @@ const click = () => {};
 
 `onClick` makes a `<button>`, and `href` makes a link. A button with neither shows as text.
 
-```tsx live
+```tsx
 import { Button, notifySuccess, Notices } from "shelving/ui";
 
 <Button onClick={() => notifySuccess("Saved")} solid color="primary">Save</Button>

@@ -26,7 +26,7 @@ export interface DocumentationFrameProps extends PlaygroundCode, ClassProps {
  * - The code and CSS go in the frame URL hash, so a change runs again without a reload.
  * - The frame grows to fit its content: the frame page posts its height to this component.
  * - The frame loads lazily, when it scrolls near the screen.
- * - The frame is sandboxed with `allow-scripts` only, so it has an opaque origin. Code in the hash cannot read or change the docs site, its storage, or its cookies.
+ * - The frame is sandboxed with `allow-scripts` and `allow-forms` only, so it has an opaque origin. Code in the hash cannot read or change the docs site, its storage, or its cookies.
  *
  * @kind component
  * @see https://shelving.cc/ui/DocumentationFrame
@@ -55,7 +55,7 @@ export function DocumentationFrame({ code, css, title = "Preview", className }: 
 			title={title}
 			height={height}
 			loading="lazy"
-			sandbox="allow-scripts"
+			sandbox="allow-scripts allow-forms"
 		/>
 	);
 }
