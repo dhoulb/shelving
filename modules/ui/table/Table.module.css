@@ -27,6 +27,22 @@
 }
 
 @layer components {
+	/* A wide raw `<table>` in `<Prose>` (for example from Markdown) scrolls sideways in its wrapper `<div>`, as a `<table>` can't scroll.
+	 * The wrapper takes the table's outer margin, because a scrolling box stops the table's margin from merging with its neighbours.
+	 * A browser without `:has()` skips this rule and shows the table as before. */
+	.prose div:has(> table:only-child) {
+		/* Box */
+		margin-block: var(--table-space);
+
+		/* Scrolling */
+		overflow-x: auto;
+		overscroll-behavior-x: none;
+
+		> table {
+			margin-block: 0;
+		}
+	}
+
 	.table,
 	.prose table {
 		/* Box */

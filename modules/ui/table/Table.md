@@ -13,6 +13,7 @@ A data table — renders a `<table>`. Compose the usual `<thead>` / `<tbody>` / 
 - Set cell padding for the whole table with the `padding` (top and bottom) and `indent` (left and right) variants — `<Table padding="small" indent="normal">`. These pad every cell, not the `<table>` itself.
 - A `<Cell>` takes the same `padding` and `indent` variants, which override the table's values for that cell — for example `<Cell width="fit" padding="none">` around a button that already has its own padding.
 - Inside `<Prose>` a raw `<table>` picks up the same styling, so Markdown-rendered tables match component ones.
+- Inside `<Prose>`, a `<div>` that holds only a raw `<table>` scrolls sideways when the table is too wide, and takes the table's outer margin. `TABLE_RULE` wraps every Markdown table in this `<div>`.
 
 ## Usage
 
