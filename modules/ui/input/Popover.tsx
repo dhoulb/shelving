@@ -47,6 +47,7 @@ export interface PopoverProps extends ClassProps {
  * - The first `children` node is the trigger; the rest become the popover contents.
  * - While open, calls `onClose` when focus leaves the popover or on `Escape`. Focus is never held, so Tab can always move past it.
  * - `Escape` on an open popover closes only the popover. It stops the key, so a `<Dialog>` around the popover stays open until the next `Escape`.
+ * - `onClose` must close the popover. If it does not, the popover stays open and `Escape` never reaches a `<Dialog>` around it.
  * - `className` lands on the floating panel rather than the wrapper, since the panel is the surface worth styling.
  *
  * @returns A wrapper element containing the trigger and (when open) the popover panel.

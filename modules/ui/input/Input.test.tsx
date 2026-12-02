@@ -125,11 +125,12 @@ describe("Popover", () => {
 	});
 
 	/** Call the popover's `onKeyDown` with `key`, and say what it did to the event. */
-	function _key(open: boolean, key: string) {
+	function _key(open: boolean, key: string, withClose = true) {
 		let closes = 0;
 		let prevented = false;
 		let stopped = false;
-		const element = Popover({ open, onClose: () => void closes++, children: ["Trigger", "Panel"] });
+		const onClose = withClose ? () => void closes++ : undefined;
+		const element = Popover({ open, ...(onClose && { onClose }), children: ["Trigger", "Panel"] });
 		const e = { key, preventDefault: () => void (prevented = true), stopPropagation: () => void (stopped = true) };
 		(element.props as { onKeyDown(e: unknown): void }).onKeyDown(e);
 		return { closes, prevented, stopped };
@@ -139,6 +140,9 @@ describe("Popover", () => {
 	});
 	test("Escape while closed leaves the event alone, so it can close a dialog around it", () => {
 		expect(_key(false, "Escape")).toMatchObject({ prevented: false, stopped: false });
+	});
+	test("Escape while open with no onClose leaves the event alone, so it can close a dialog around it", () => {
+		expect(_key(true, "Escape", false)).toEqual({ closes: 0, prevented: false, stopped: false });
 	});
 	test("other keys do nothing", () => {
 		expect(_key(true, "Enter")).toEqual({ closes: 0, prevented: false, stopped: false });
