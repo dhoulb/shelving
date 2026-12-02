@@ -3,6 +3,7 @@
 Parse, validate, format, and manipulate dates. The central idea is `PossibleDate` — a value that _could_ be a date — which the helpers accept everywhere so you rarely need to call `new Date()` yourself.
 
 - `getDate()` accepts `Date`, number (ms since epoch), date/time strings, and the convenience strings `"now"`, `"today"`, `"tomorrow"`, `"yesterday"`.
+- A date-only string (`"2024-03-15"`, `"2024-03"`, or `"2024"`) is read as **local midnight**, not UTC midnight, so the date is the same in every time zone. A string with a time or a zone (`"2024-03-15T18:30:00Z"`) is read by `new Date()` as before.
 - All string output is **local time**, not UTC — `getDateString()` produces `"2015-09-12"`, not an ISO UTC string.
 - Invalid `Date` objects (e.g. `new Date("blah")`) are treated the same as missing values — `isDate()` returns `false`, `getDate` returns `undefined`.
 - `addMonths()` and `addYears()` clamp to the end of the month to avoid JavaScript's rollover behaviour (e.g. adding one month to 31 August gives 30 September, not 1 October).
@@ -45,7 +46,7 @@ requireDateString("2024-01-01"); // "2024-01-01"
 ```ts
 import { getTimestamp, requireTimestamp } from "shelving/util";
 
-getTimestamp("2024-01-01"); // 1704067200000 (ms since epoch)
+getTimestamp("2024-01-01"); // ms since epoch at local midnight (1704067200000 in UTC)
 requireTimestamp("now"); // current time in ms
 ```
 

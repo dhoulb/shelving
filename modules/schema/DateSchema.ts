@@ -88,7 +88,7 @@ export class DateSchema extends Schema<string> {
 	 *
 	 * @param value The `Date` to convert.
 	 * @returns The date as a `YYYY-MM-DD` string.
-	 * @example schema.stringify(new Date("2005-09-12")) // "2005-09-12"
+	 * @example schema.stringify(new Date(2005, 8, 12)) // "2005-09-12"
 	 * @see https://shelving.cc/schema/DateSchema/stringify
 	 */
 	stringify(value: Date): string {

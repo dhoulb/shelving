@@ -38,10 +38,11 @@ describe("validate()", () => {
 		expect(schema.validate(d3)).toBe("1998-01-01T00:00:00.000Z");
 	});
 	test("Strings are converted to ISO date strings", () => {
-		expect(schema.validate("    1995-12-17    ")).toBe("1995-12-17T00:00:00.000Z");
-		expect(schema.validate("1995-12-17T03:24:00")).toBe("1995-12-17T03:24:00.000Z");
-		expect(schema.validate("December 17, 1995 03:24:00")).toBe("1995-12-17T03:24:00.000Z");
-		expect(schema.validate("1995-11-18")).toBe("1995-11-18T00:00:00.000Z");
+		// A date-only string is local midnight, and a datetime without a zone is local time, so the UTC string depends on the time zone.
+		expect(schema.validate("    1995-12-17    ")).toBe(new Date(1995, 11, 17).toISOString());
+		expect(schema.validate("1995-12-17T03:24:00")).toBe(new Date(1995, 11, 17, 3, 24).toISOString());
+		expect(schema.validate("December 17, 1995 03:24:00")).toBe(new Date(1995, 11, 17, 3, 24).toISOString());
+		expect(schema.validate("1995-11-18")).toBe(new Date(1995, 10, 18).toISOString());
 	});
 	test("Invalid strings are invalid", () => {
 		expect(() => schema.validate("abc")).toThrow();
@@ -72,7 +73,7 @@ describe("options.value", () => {
 		const schema = new DateTimeSchema({ value: "now" });
 		expect(typeof schema.validate(undefined)).toBe("string");
 		const schema1 = new DateTimeSchema({ value: "1995" });
-		expect(schema1.validate(undefined)).toEqual("1995-01-01T00:00:00.000Z");
+		expect(schema1.validate(undefined)).toEqual(new Date(1995, 0, 1).toISOString());
 		const schema2 = new DateTimeSchema({ value: 1530586357000 });
 		expect(schema2.validate(undefined)).toEqual("2018-07-03T02:52:37.000Z");
 		const schema3 = new DateTimeSchema({ value: new Date("1995") });
@@ -81,11 +82,11 @@ describe("options.value", () => {
 });
 describe("options.min", () => {
 	test("Date outside minimum is invalid", () => {
-		const schema1 = new DateTimeSchema({ min: new Date("2016") });
-		expect(schema1.validate("2016")).toBe("2016-01-01T00:00:00.000Z");
+		const schema1 = new DateTimeSchema({ min: new Date(2016, 0, 1) });
+		expect(schema1.validate("2016")).toBe(new Date(2016, 0, 1).toISOString());
 		expect(() => schema1.validate("2015")).toThrow();
 		const schema2 = new DateTimeSchema({ min: "2016-01-01" });
-		expect(schema2.validate("2016")).toBe("2016-01-01T00:00:00.000Z");
+		expect(schema2.validate("2016")).toBe(new Date(2016, 0, 1).toISOString());
 		expect(() => schema2.validate("2015")).toThrow();
 		const schema3 = new DateTimeSchema({ min: new Date(1530586357000) });
 		expect(schema3.validate(1530586357000)).toBe("2018-07-03T02:52:37.000Z");
@@ -94,8 +95,8 @@ describe("options.min", () => {
 });
 describe("options.max", () => {
 	test("Date outside maximum is invalid", () => {
-		const schema1 = new DateTimeSchema({ max: new Date("2016") });
-		expect(schema1.validate("2016")).toBe("2016-01-01T00:00:00.000Z");
+		const schema1 = new DateTimeSchema({ max: new Date(2016, 0, 1) });
+		expect(schema1.validate("2016")).toBe(new Date(2016, 0, 1).toISOString());
 		expect(() => schema1.validate("2017")).toThrow();
 		const schema2 = new DateTimeSchema({ max: new Date(1530586357000) });
 		expect(schema2.validate(1530586357000)).toBe("2018-07-03T02:52:37.000Z");
