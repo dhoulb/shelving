@@ -7,7 +7,7 @@ A continuous horizontal progress bar for the completion of a task. Rendered as a
 - Use `Progress` for **task completion** — a value heading toward "done" (an upload, a multi-step form, a load). For a static reading within a range that can move up and down (disk usage, a score), a gauge is the right model, not a progress bar.
 - `value` is filled within the `min`–`max` range (defaults `0`–`100`), matching `getPercent()` and `formatPercent()`. `<progress>` has no `min` attribute, so the range is normalised to `value - min` / `max - min` before it reaches the element.
 - The browser clamps `value` to the `0`–`max` range, so an out-of-range `value` renders an empty or full bar rather than overspilling. A non-positive range (`min === max`) falls back to an empty bar rather than the indeterminate state.
-- Omit `value` (or pass `null`/`undefined`) for an ongoing task whose duration isn't known — exactly like a native `<progress>`, dropping the attribute switches the element into the `:indeterminate` state (no `aria-valuenow`), and a block of fill colour flows across the track on a loop. `color=` / `status=` still recolour it. The animation runs even under `prefers-reduced-motion` — movement is the indeterminate bar's only signal, and a frozen block would read as a stalled bar.
+- Omit `value` (or pass `null`/`undefined`) for an ongoing task whose duration isn't known — exactly like a native `<progress>`, dropping the attribute switches the element into the `:indeterminate` state (no `aria-valuenow`), and a block of fill colour flows across the track on a loop. `color=` / `status=` still recolour it. When the user asks for reduced motion (`prefers-reduced-motion: reduce`), the block moves four times slower (`--progress-duration` × 4). It does not stop, because a frozen block would read as a stalled bar.
 - `aria-valuetext` carries the formatted percentage, so assistive tech announces e.g. "75%".
 - Paints from the [tint ladder](/ui/TINT_CLASS): `color=` and `status=` move the tint anchor for the bar, so the fill (and track) re-derive together — `status="success"` gives a green bar, `color="purple"` a purple one. Without either, the bar takes the ambient tint (`--tint-50`, gray by default).
 
@@ -59,13 +59,13 @@ import { Progress } from "shelving/ui";
 
 Override these hooks at `:root`. The tint hooks (`--progress-background`, `--progress-color`) are declared again in every tint scope, so override them at `:root, .tint`.
 
-| Variable                | Styles                           | Default          |
-| ----------------------- | -------------------------------- | ---------------- |
-| `--progress-height`     | Bar thickness                    | `0.375rem` (6px) |
-| `--progress-radius`     | Corner radius                    | `999px` (pill)   |
-| `--progress-background` | Track fill                       | `var(--tint-90)` |
-| `--progress-color`      | Fill colour                      | `var(--tint-50)` |
-| `--progress-duration`   | Indeterminate flow-loop duration | `1.5s`           |
+| Variable                | Styles                                                      | Default          |
+| ----------------------- | ----------------------------------------------------------- | ---------------- |
+| `--progress-height`     | Bar thickness                                               | `0.375rem` (6px) |
+| `--progress-radius`     | Corner radius                                               | `999px` (pill)   |
+| `--progress-background` | Track fill                                                  | `var(--tint-90)` |
+| `--progress-color`      | Fill colour                                                 | `var(--tint-50)` |
+| `--progress-duration`   | Indeterminate flow-loop duration (× 4 under reduced motion) | `1.5s`           |
 
 **Global tokens it reads** — move these to retheme broadly rather than overriding the hooks directly: the tint-ladder steps `--tint-50` (fill) and `--tint-90` (track), plus `--duration-fast` (the fill's grow transition). To recolour a bar, prefer `color=` / `status=` (or a tinted ancestor scope) over the per-component hooks.
 

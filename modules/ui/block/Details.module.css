@@ -78,6 +78,11 @@
 			color: var(--details-icon-color);
 			transform: rotate(180deg);
 			transition: var(--details-transition);
+
+			/* Reduced motion: the chevron flips with no turn. */
+			@media (prefers-reduced-motion: reduce) {
+				transition: none;
+			}
 		}
 
 		/* Content */
@@ -94,6 +99,13 @@
 			transition:
 				var(--details-transition),
 				content-visibility var(--duration-fast) ease allow-discrete;
+
+			/* Reduced motion: the panel opens and closes at full height, and only fades. */
+			@media (prefers-reduced-motion: reduce) {
+				transition:
+					opacity var(--duration-fast),
+					content-visibility var(--duration-fast) ease allow-discrete;
+			}
 
 			/* Add margin between the summary and content that gets swallowed by the animation */
 			&::before {

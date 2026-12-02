@@ -16,7 +16,7 @@
 		--blockquote-leading: inherit;
 		--blockquote-font: inherit;
 		--blockquote-color: inherit;
-		--blockquote-align: left;
+		--blockquote-align: start;
 	}
 
 	/* Hooks that read the tint ladder. They resolve again in every tint scope, so override them at `:root, .tint`. */
@@ -43,5 +43,8 @@
 		font-family: var(--blockquote-font);
 		color: var(--blockquote-color);
 		text-align: var(--blockquote-align);
+
+		/* Avoid one short word alone on the last line. The longhand keeps the wrap mode that the quote inherits. */
+		text-wrap-style: pretty;
 	}
 }
