@@ -81,7 +81,7 @@ Override these hooks at `:root`. The tint hooks (`--table-border`, `--table-labe
 | `--table-label-case`    | Label letter case                                      | `var(--case-label)`             |
 | `--table-label-color`   | Label colour                                           | `var(--tint-70)`                |
 
-**Global tokens it reads:** `--space-paragraph`, `--space-xsmall`, `--stroke-normal`, `--stroke-focus` (Markdown table wrapper in `<Prose>`), the tint-ladder steps `--tint-70` / `--tint-90`, and the label tokens `--font-label` / `--weight-label` / `--size-label` / `--case-label` / `--weight-strong`.
+**Global tokens it reads:** `--space-paragraph`, `--space-xsmall`, `--stroke-normal`, `--stroke-focus` (focus ring offset in the Markdown table wrapper in `<Prose>`), the tint-ladder steps `--tint-70` / `--tint-90`, and the label tokens `--font-label` / `--weight-label` / `--size-label` / `--case-label` / `--weight-strong`.
 
 ## Table contents
 
