@@ -19,6 +19,7 @@ export interface PopoverButtonInputProps extends InputProps {
  * Popover variant of `<ButtonInput>` — an input-styled button that reveals floating popover content beside it when clicked.
  * - The button is the primary element: it takes the shared `InputProps`, and `className` lands on it (not the popover panel).
  * - The first element passed to `children` is the button label; the rest become the popover contents.
+ * - Sets `aria-expanded` on the button, so assistive tech knows if the popover is open.
  *
  * DH: Would love to use new HTML `popover="auto"` functionality for this but the anchor positioning it needs is not supported everywhere yet.
  *
@@ -34,7 +35,7 @@ export function PopoverButtonInput({
 	const [open, setOpen] = useState(false);
 	return (
 		<Popover open={open} onClose={() => setOpen(false)}>
-			<ButtonInput onClick={() => setOpen(!open)} {...props} className={className}>
+			<ButtonInput onClick={() => setOpen(!open)} {...props} expanded={open} className={className}>
 				{buttonChildren}
 			</ButtonInput>
 			{popoverChildren}
