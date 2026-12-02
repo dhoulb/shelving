@@ -14,6 +14,8 @@ A clickable styled as a button. Renders an `<a href="">` when given `href`, or a
 - `color=` / `status=` move the tint anchor, so they set the colour of every look. A colourless button stays a neutral grey.
 - `selected` makes a group of buttons, such as tabs. `selected={true}` sets `aria-pressed` (or `aria-current` on a link) and keeps the button's normal look. `selected={false}` also drops the fill until hover or focus, like `plain`, so the selected button stands out. Leave it `undefined` for a button that is not in a group.
 - Selected wins over `plain` and `outline`: a selected `plain` or `outline` button keeps the default fill (also on hover and focus). So a `plain` button with `selected` works as a toggle that shows when it is on.
+- `expanded` tells assistive tech if the content that the button opens (such as a popover) is open. It sets `aria-expanded`. `<PopoverButton>` sets it for you.
+- While an async `onClick` runs, the button is disabled and shows a spinner. The label stays in the accessibility tree but is not seen, so the button keeps its name.
 - `small` tightens the padding.
 - A button with an icon has less side padding: halfway between `--button-padding` and `--button-indent`. An icon has empty space inside its own box, so a full indent makes the button look too wide. CSS cannot see if the icon is before or after the text, so both sides change.
 - `square` makes the button as wide as it is tall, with no left and right padding, so an icon or one character sits in the centre. It does not shrink in a `<Row>`. It works with `small`.
