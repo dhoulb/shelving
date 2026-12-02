@@ -6,6 +6,23 @@ describe("debugHeaders()", () => {
 		const headers = new Headers({ "Content-Type": "application/json", "Content-Length": "123" });
 		expect(debugHeaders(headers)).toBe("content-length: 123\ncontent-type: application/json");
 	});
+	test("redacts secret header values", () => {
+		const headers = new Headers({
+			Authorization: "Bearer abc",
+			"Proxy-Authorization": "Basic abc",
+			Cookie: "session=abc",
+			"Content-Type": "text/plain",
+		});
+		headers.append("Set-Cookie", "a=1");
+		headers.append("Set-Cookie", "b=2");
+		expect(debugHeaders(headers)).toBe(
+			"authorization: [redacted]\ncontent-type: text/plain\ncookie: [redacted]\nproxy-authorization: [redacted]\nset-cookie: [redacted]\nset-cookie: [redacted]",
+		);
+	});
+	test("redacts secret headers in full request logs", async () => {
+		const request = new Request("https://example.com/items", { headers: { authorization: "Bearer abc" } });
+		expect(await debugFullRequest(request)).toBe("GET https://example.com/items\nauthorization: [redacted]");
+	});
 });
 
 describe("debugRequest()", () => {
