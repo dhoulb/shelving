@@ -13,7 +13,7 @@ A data table — renders a `<table>`. Compose the usual `<thead>` / `<tbody>` / 
 - Set cell padding for the whole table with the `padding` (top and bottom) and `indent` (left and right) variants — `<Table padding="small" indent="normal">`. These pad every cell, not the `<table>` itself.
 - A `<Cell>` takes the same `padding` and `indent` variants, which override the table's values for that cell — for example `<Cell width="fit" padding="none">` around a button that already has its own padding.
 - Inside `<Prose>` a raw `<table>` picks up the same styling, so Markdown-rendered tables match component ones.
-- Inside `<Prose>`, a `<div>` that holds only a raw `<table>` scrolls sideways when the table is too wide, and takes the table's outer margin. `TABLE_RULE` wraps every Markdown table in this `<div>`.
+- Inside `<Prose>`, a `<div>` with no class that holds only a raw `<table>` with no class scrolls sideways when the table is too wide, and takes the table's outer margin. `TABLE_RULE` wraps every Markdown table in this `<div>`. A `<Table>` does not scroll by itself: wrap it in `<Scroll horizontal>`.
 
 ## Usage
 
@@ -81,7 +81,7 @@ Override these hooks at `:root`. The tint hooks (`--table-border`, `--table-labe
 | `--table-label-case`    | Label letter case                                      | `var(--case-label)`             |
 | `--table-label-color`   | Label colour                                           | `var(--tint-70)`                |
 
-**Global tokens it reads:** `--space-paragraph`, `--space-xsmall`, `--stroke-normal`, the tint-ladder steps `--tint-70` / `--tint-90`, and the label tokens `--font-label` / `--weight-label` / `--size-label` / `--case-label` / `--weight-strong`.
+**Global tokens it reads:** `--space-paragraph`, `--space-xsmall`, `--stroke-normal`, `--stroke-focus` (Markdown table wrapper in `<Prose>`), the tint-ladder steps `--tint-70` / `--tint-90`, and the label tokens `--font-label` / `--weight-label` / `--size-label` / `--case-label` / `--weight-strong`.
 
 ## Table contents
 
