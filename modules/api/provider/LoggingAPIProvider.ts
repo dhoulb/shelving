@@ -6,7 +6,8 @@ import { ThroughAPIProvider } from "./ThroughAPIProvider.js";
 /**
  * Provider that logs fetches to the console to keep useful request/response logs in production.
  * - Defaults to logging requests, responses, and errors via the `log` utilities; each can be overridden.
- * - The default logs hide secret headers (`Authorization`, `Cookie`, etc.), but they show request and response bodies in full. Bodies can hold personal data, so pass your own callbacks if your logs must not keep it.
+ * - The default logs hide the values of four headers: `Authorization`, `Proxy-Authorization`, `Cookie`, and `Set-Cookie`. Other secret headers (for example `X-API-Key`) are not hidden.
+ * - The default logs show request and response bodies in full. Bodies can hold personal data, so pass your own callbacks if your logs must not keep it.
  *
  * @see https://shelving.cc/api/LoggingAPIProvider
  */

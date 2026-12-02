@@ -5,7 +5,7 @@ Convert any JavaScript value to a readable debug string. Use these when building
 - `debug()` dispatches to the specialised helpers below based on the value's type; pass a `depth` argument to control how deeply nested structures are expanded (default `1`).
 - `debugFullRequest()` and `debugFullResponse()` are async because they read the body stream; they clone the message first so the original remains usable.
 - Body reads are capped at 64 KB — larger bodies are truncated with a `[truncated at N bytes]` note.
-- `debugHeaders()` (and so `debugFullRequest()` and `debugFullResponse()`) shows `Authorization`, `Proxy-Authorization`, `Cookie`, and `Set-Cookie` values as `[redacted]`. Bodies are not redacted, so they can still hold personal data.
+- `debugHeaders()` shows the values of exactly four headers as `[redacted]`: `Authorization`, `Proxy-Authorization`, `Cookie`, and `Set-Cookie`. `debug()` with a `Headers` object, `debugFullRequest()`, and `debugFullResponse()` do the same. Other secret headers (for example `X-API-Key`) are not hidden, and bodies are not redacted, so they can still hold personal data.
 
 ## Usage
 

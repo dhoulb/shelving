@@ -170,7 +170,7 @@ describe("mergeRequestOptions()", () => {
 	test("call-level priority overrides default priority", () => {
 		expect(mergeRequestOptions({ priority: "high" }, { priority: "low" }).priority).toBe("low");
 	});
-	test("accepts priority as a request option", () => {
+	test("RequestOptions type accepts priority", () => {
 		const options: RequestOptions = { priority: "low" };
 		expect(() => createJSONRequest("POST", "https://example.com/items", { name: "abc" }, options)).not.toThrow();
 	});
