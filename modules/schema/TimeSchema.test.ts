@@ -66,6 +66,11 @@ describe("options.step", () => {
 		expect(schema.validate("10:15:30.499")).toBe("10:15:30");
 		expect(schema.validate("10:15:30.500")).toBe("10:15:31");
 	});
+	test("Rounds an hour step in local time in every time zone", () => {
+		const schema = new TimeSchema({ step: 60 * MINUTE_IN_MS });
+		expect(schema.validate("10:20")).toBe("10:00:00");
+		expect(schema.validate("10:40")).toBe("11:00:00");
+	});
 	test("Rounded value is checked against min/max constraints", () => {
 		const schema = new TimeSchema({
 			step: MINUTE_IN_MS,

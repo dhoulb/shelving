@@ -34,6 +34,7 @@ export interface DateSchemaOptions extends SchemaOptions {
 	/**
 	 * Rounding step (in milliseconds, because that's the base unit for time).
 	 * - E.g. `1000 * 60` will round to the nearest minute.
+	 * - `DateSchema` and `TimeSchema` round in local time (a day step rounds to local midnight). `DateTimeSchema` rounds in UTC.
 	 * - Note: HTML `<input>` `step` attributes are in _seconds_, so you may need to convert units.
 	 */
 	readonly step?: number | undefined;
@@ -64,23 +65,41 @@ export class DateSchema extends Schema<string> {
 
 	constructor({ one = "date", min, max, value, input = "date", step, ...options }: DateSchemaOptions) {
 		super({ one, title: "Date", value, ...options });
-		this.min = getDate(min);
-		this.max = getDate(max);
+		this.min = this._getDate(min);
+		this.max = this._getDate(max);
 		this.input = input;
 		this.step = step;
 	}
 
 	/** Coerces to a `Date`, optionally rounds to `step`, range-checks against `min` / `max`, then stringifies. */
 	override validate(value: unknown = this.value): string {
-		const date = getDate(value);
+		const date = this._getDate(value);
 		if (!date) throw value ? `Invalid ${this.one} format` : "Required";
 
-		const stepped = typeof this.step === "number" ? new Date(roundStep(date.getTime(), this.step)) : date;
+		const stepped = typeof this.step === "number" ? this._roundStep(date, this.step) : date;
 
 		if (this.min && stepped < this.min) throw `Minimum ${this.format(this.stringify(this.min))}`;
 		if (this.max && stepped > this.max) throw `Maximum ${this.format(this.stringify(this.max))}`;
 
 		return this.stringify(stepped);
+	}
+
+	/** Convert an input value (or the `min` / `max` option) to a `Date`. */
+	protected _getDate(value: unknown): Date | undefined {
+		return getDate(value);
+	}
+
+	/** Round a `Date` to `step` milliseconds in local time, so a day step rounds to local midnight. */
+	protected _roundStep(date: Date, step: number): Date {
+		// Move the local wall-clock time onto the UTC time line, round it there, then move it back.
+		const wall = new Date(0);
+		wall.setUTCFullYear(date.getFullYear(), date.getMonth(), date.getDate());
+		wall.setUTCHours(date.getHours(), date.getMinutes(), date.getSeconds(), date.getMilliseconds());
+		const rounded = new Date(roundStep(wall.getTime(), step));
+		const output = new Date(0);
+		output.setFullYear(rounded.getUTCFullYear(), rounded.getUTCMonth(), rounded.getUTCDate());
+		output.setHours(rounded.getUTCHours(), rounded.getUTCMinutes(), rounded.getUTCSeconds(), rounded.getUTCMilliseconds());
+		return output;
 	}
 
 	/**

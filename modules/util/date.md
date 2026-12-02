@@ -3,7 +3,8 @@
 Parse, validate, format, and manipulate dates. The central idea is `PossibleDate` — a value that _could_ be a date — which the helpers accept everywhere so you rarely need to call `new Date()` yourself.
 
 - `getDate()` accepts `Date`, number (ms since epoch), date/time strings, and the convenience strings `"now"`, `"today"`, `"tomorrow"`, `"yesterday"`.
-- A date-only string (`"2024-03-15"`, `"2024-03"`, or `"2024"`) is read as **local midnight**, not UTC midnight, so the date is the same in every time zone. A string with a time or a zone (`"2024-03-15T18:30:00Z"`) is read by `new Date()` as before.
+- A date-only string (`"2024-03-15"`, `"2024-03"`, or `"2024"`) is read as **local midnight**, not UTC midnight, so the date is the same in every time zone. A string with a time or a zone (`"2024-03-15T18:30:00Z"`) is read by `new Date()` as before. A day past the end of the month rolls over (`"2019-02-30"` is 2 March, in every browser). An expanded-year string (`"+002024-03-15"`) still goes to `new Date()`, which reads it as UTC midnight.
+- `DateTimeSchema` is the exception: it reads a date-only string as **UTC midnight**, so a browser and a server store the same instant.
 - All string output is **local time**, not UTC — `getDateString()` produces `"2015-09-12"`, not an ISO UTC string.
 - Invalid `Date` objects (e.g. `new Date("blah")`) are treated the same as missing values — `isDate()` returns `false`, `getDate` returns `undefined`.
 - `addMonths()` and `addYears()` clamp to the end of the month to avoid JavaScript's rollover behaviour (e.g. adding one month to 31 August gives 30 September, not 1 October).

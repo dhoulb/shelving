@@ -115,13 +115,20 @@ describe("options.input", () => {
 	});
 });
 describe("options.step", () => {
+	// Times without a zone are local, so these tests pass in every time zone.
 	const DAY_IN_MS = 24 * 60 * 60 * 1000;
 	test("Rounds date to the nearest step interval", () => {
 		const schema = new DateSchema({ step: DAY_IN_MS });
-		expect(schema.validate("2025-01-15T11:59:59Z")).toBe("2025-01-15");
-		expect(schema.validate("2025-01-15T12:00:01Z")).toBe("2025-01-16");
-		expect(schema.validate("2025-01-15T12:00:00Z")).toBe("2025-01-16");
-		expect(schema.validate("2025-01-15T00:00:00Z")).toBe("2025-01-15");
+		expect(schema.validate("2025-01-15T11:59:59")).toBe("2025-01-15");
+		expect(schema.validate("2025-01-15T12:00:01")).toBe("2025-01-16");
+		expect(schema.validate("2025-01-15T12:00:00")).toBe("2025-01-16");
+		expect(schema.validate("2025-01-15T00:00:00")).toBe("2025-01-15");
+	});
+	test("Rounds a day step to local midnight in every time zone", () => {
+		const schema = new DateSchema({ step: DAY_IN_MS });
+		expect(schema.validate("2018-01-09")).toBe("2018-01-09");
+		expect(schema.validate(new Date(2018, 0, 9, 11, 59))).toBe("2018-01-09");
+		expect(schema.validate(new Date(2018, 0, 9, 12, 1))).toBe("2018-01-10");
 	});
 	test("Rounded value is checked against min/max constraints", () => {
 		const schema = new DateSchema({
@@ -129,10 +136,10 @@ describe("options.step", () => {
 			min: "2025-01-15",
 			max: "2025-01-16",
 		});
-		expect(schema.validate("2025-01-14T20:00:00Z")).toBe("2025-01-15");
-		expect(() => schema.validate("2025-01-14T08:00:00Z")).toThrow();
-		expect(schema.validate("2025-01-16T08:00:00Z")).toBe("2025-01-16");
-		expect(() => schema.validate("2025-01-16T14:00:00Z")).toThrow();
+		expect(schema.validate("2025-01-14T20:00:00")).toBe("2025-01-15");
+		expect(() => schema.validate("2025-01-14T08:00:00")).toThrow();
+		expect(schema.validate("2025-01-16T08:00:00")).toBe("2025-01-16");
+		expect(() => schema.validate("2025-01-16T14:00:00")).toThrow();
 	});
 });
 describe("format()", () => {
