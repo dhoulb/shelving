@@ -5,6 +5,7 @@ A boxed surface that groups a self-contained piece of content. Rendered as an `<
 **Things to know:**
 
 - Set `href` or `onClick` to make the whole card navigable — a stretched, visually-hidden overlay `<a>` / `<button>` covers the card while the children render normally inside. Real interactive elements inside the card (inline links, buttons) stay clickable and keyboard-focusable.
+- Set `title` to the card's heading text. The overlay holds `title` as visually hidden text, so it is the name that screen readers read for the link, and it also shows on hover. It defaults to "Open".
 - Set `onSecondary` to open a menu for the card: a right click or a long press anywhere on the card calls it, and a short tap still opens the card. It works the same as `useSecondary()`.
 - Trims the outer margins of its first and last children, so its padding is not doubled. Set `trim={false}` to keep them.
 - It is `display: flow-root`, so the margins of its children stay inside it, also with `padding="none"`.
@@ -32,8 +33,8 @@ import { Card, Subheading, Paragraph } from "shelving/ui";
 ```tsx live
 import { Card, Subheading, Paragraph } from "shelving/ui";
 
-// The entire card is a link; `title` labels the overlay for screen readers.
-<Card href="/projects/shelving" title="Open Shelving">
+// The entire card is a link. `title` is the link's name, so use the card's heading text.
+<Card href="/projects/shelving" title="Shelving">
 	<Subheading>Shelving</Subheading>
 	<Paragraph>TypeScript data toolkit.</Paragraph>
 </Card>;
@@ -45,7 +46,7 @@ import { Card, Subheading, Paragraph } from "shelving/ui";
 import { Card, Subheading, Paragraph, notifySuccess, Notices } from "shelving/ui";
 
 // A tap opens the card. A right click or a long press opens its menu.
-<Card href="/projects/shelving" title="Open Shelving" onSecondary={() => notifySuccess("Menu")}>
+<Card href="/projects/shelving" title="Shelving" onSecondary={() => notifySuccess("Menu")}>
 	<Subheading>Shelving</Subheading>
 	<Paragraph>Right click or long press this card.</Paragraph>
 </Card>

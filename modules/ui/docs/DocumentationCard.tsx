@@ -31,7 +31,7 @@ export function DocumentationCard({
 	// `path` is the symbol's own canonical URL, stamped by `flattenTree()` — link straight to it.
 	const color = kind ? getDocumentationKindColor(kind) : undefined;
 	return (
-		<Card href={path} color={color}>
+		<Card href={path} title={title ?? name} color={color}>
 			<Subheading space="none">
 				<Row left wrap gap="xsmall">
 					{title ?? name}
