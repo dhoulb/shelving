@@ -111,7 +111,8 @@ function _renderTag([k, x]: Prop<MetaTags>): ReactElement | null {
 }
 
 function _renderLink([k, { href }]: Prop<MetaLinks>): ReactElement | null {
-	const type = k.endsWith("icon") ? "image/x-icon" : "text/css";
+	// Only icons and stylesheets get a `type=""`. Other links (`manifest`, `preconnect`, `canonical`, etc.) are not CSS, so a `type="text/css"` would be wrong.
+	const type = k.endsWith("icon") ? "image/x-icon" : k === "stylesheet" ? "text/css" : undefined;
 	return <link key={k} rel={k} href={href} type={type} />;
 }
 

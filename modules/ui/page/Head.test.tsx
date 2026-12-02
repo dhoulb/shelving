@@ -12,6 +12,23 @@ describe("Head", () => {
 		expect(html).toContain('rel="icon"');
 		expect(html).toContain('href="http://x.com/img/favicon.png"');
 	});
+	test("gives icon and stylesheet links a type, and other links none", () => {
+		const html = renderToStaticMarkup(
+			<MetaContext
+				value={createMeta({
+					root: "http://x.com/",
+					url: "./",
+					links: { icon: "/favicon.ico", stylesheet: "/a.css", manifest: "/app.webmanifest", canonical: "/page" },
+				})}
+			>
+				<Head />
+			</MetaContext>,
+		);
+		expect(html).toContain('<link rel="icon" href="http://x.com/favicon.ico" type="image/x-icon"/>');
+		expect(html).toContain('<link rel="stylesheet" href="http://x.com/a.css" type="text/css"/>');
+		expect(html).toContain('<link rel="manifest" href="http://x.com/app.webmanifest"/>');
+		expect(html).toContain('<link rel="canonical" href="http://x.com/page"/>');
+	});
 });
 
 describe("Page", () => {
