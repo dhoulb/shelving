@@ -176,7 +176,8 @@ export class Store<T, TT = T> implements AsyncIterable<T, void, void>, AsyncDisp
 	 * - Supports suspense-like reads: throws a `Promise` while loading and throws the error `reason` on failure, so it can drive React Suspense / error boundaries.
 	 *
 	 * @returns The current value.
-	 * @throws {Promise} If this store currently is in a "loading" state (resolves when a value is set).
+	 * @throws {Promise} If this store currently is in a "loading" state (resolves when a value is set). It is the promise
+	 *   for the next value at the time of the read, so a listener added after the value lands still gets it.
 	 * @throws {unknown} If this store currently has an error `reason`.
 	 * @example store.value // 123
 	 * @see https://shelving.cc/store/Store/value
@@ -184,7 +185,9 @@ export class Store<T, TT = T> implements AsyncIterable<T, void, void>, AsyncDisp
 	get value(): T {
 		if (this._reason !== undefined) throw this._reason;
 		const value = this.read();
-		if (value === NONE) throw this.next;
+		// Throw the promise itself, not `this.next`: its `then()` makes a new promise for each call, which a value that
+		// lands before React adds its listener never resolves, so the read would suspend forever.
+		if (value === NONE) throw this.next.promise;
 		return value;
 	}
 
