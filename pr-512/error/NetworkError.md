@@ -29,14 +29,14 @@ See `shelving/error` for shared behaviour — attaching context fields, `caller`
 ## Signatures
 
 ```ts
-new NetworkError(message = "No network connection", options: BaseErrorOptions = {})
+new NetworkError(message?: string, options: BaseErrorOptions = {})
 ```
 
 ## Parameters
 
 | Param | Type | Description |
 | --- | --- | --- |
-| `message` | `unknown` | Optional human-readable description of the network problem. Defaults to "No network connection". Defaults to `"No network connection"`. |
+| `message` | `string` | Optional human-readable description of the network problem. Defaults to "No network connection". Optional. |
 | `options` | `BaseErrorOptions` | Defaults to `{}`. |
 | `.caller` | `AnyCaller \| undefined` | Modify the stack to trim off lines after a certain calling function. Optional. |
 

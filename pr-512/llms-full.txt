@@ -8035,14 +8035,14 @@ See `shelving/error` for shared behaviour — attaching context fields, `caller`
 ## Signatures
 
 ```ts
-new NetworkError(message = "No network connection", options: BaseErrorOptions = {})
+new NetworkError(message?: string, options: BaseErrorOptions = {})
 ```
 
 ## Parameters
 
 | Param | Type | Description |
 | --- | --- | --- |
-| `message` | `unknown` | Optional human-readable description of the network problem. Defaults to "No network connection". Defaults to `"No network connection"`. |
+| `message` | `string` | Optional human-readable description of the network problem. Defaults to "No network connection". Optional. |
 | `options` | `BaseErrorOptions` | Defaults to `{}`. |
 | `.caller` | `AnyCaller \| undefined` | Modify the stack to trim off lines after a certain calling function. Optional. |
 
@@ -8412,7 +8412,8 @@ new ResponseError(message?: string, { code = 400, ...options }: ResponseErrorOpt
 
 Standard messages for HTTP status codes, short enough to show to people as they are.
 - Error classes use them as their default message: `new NotFoundError()` says "Not found".
-- Look one up with `getStatusMessage()`, which falls back to "Unknown server error".
+- Look one up with `getStatusMessage()`. It says "Unknown server error" for every server error (5xx) and for any
+  code not listed here.
 
 ## Signatures
 

@@ -1,2 +1,0 @@
-import{Ar,nt,at}from"./chunk-nswfg38t.js";import{s}from"./chunk-z0xxtvnw.js";import{$t,ht}from"./chunk-fht32ybr.js";class hr extends ht{payload;constructor(o,e,r,i=0){let t=new $t(o),y=r&&(async(a)=>{if(i>0)await at(Ar(i),nt(a));let n=t.loading?await at(t.next,nt(a)):t.value;return r(n,a)});super(e,y);this.payload=t,p(this)}async[Symbol.asyncDispose](){await s(this.payload,super[Symbol.asyncDispose]())}}async function p(o){for await(let e of o.payload.next)o.invalidate(),o.refresh()}
-export{hr};
