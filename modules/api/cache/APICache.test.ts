@@ -53,6 +53,25 @@ describe("APICache", () => {
 		expect(store.value).toBe("ok:2");
 	});
 
+	test("refreshWatched() refetches only the stores that something subscribes to", async () => {
+		let count = 0;
+		const provider = new MockAPIProvider(async () => Response.json(`ok:${++count}`));
+		const cache = new APICache(provider);
+		const watched = cache.get(GET("/users/{id}", DATA({ id: STRING }), STRING)).get({ id: "123" });
+		const unwatched = cache.get(GET("/posts/{id}", DATA({ id: STRING }), STRING)).get({ id: "456" });
+		await watched.refresh();
+		await unwatched.refresh();
+		const stop = watched.subscribe(() => undefined);
+		await runMicrotasks();
+		expect(watched.watched).toBe(true);
+		expect(unwatched.watched).toBe(false);
+
+		await cache.refreshWatched();
+		expect(watched.value).toBe("ok:3");
+		expect(unwatched.value).toBe("ok:2");
+		stop();
+	});
+
 	test("refetchAll() refetches every cached payload for an endpoint", async () => {
 		const calls = new Map<string, number>();
 		const provider = new MockAPIProvider(async request => {

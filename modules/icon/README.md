@@ -43,17 +43,18 @@ export function CloseIcon(props: SVGProps<SVGSVGElement>) {
 
 | Module        | Default                             | Used in                                                             |
 | ------------- | ----------------------------------- | ------------------------------------------------------------------- |
-| `CloseIcon`   | Heroicons `XMarkIcon`               | `<Dialog>`, `<SidebarLayout>`                                       |
+| `CloseIcon`   | Heroicons `XMarkIcon`               | `<Dialog>`, `<SidebarLayout>`, `<Scroll onPull>`                    |
 | `AddIcon`     | Heroicons `PlusIcon`                | `<ArrayInput>`, `<DictionaryInput>`                                 |
 | `RemoveIcon`  | Heroicons `XMarkIcon`               | `<ArrayInput>`, `<DictionaryInput>`, `<ImageInput>`                 |
 | `MenuIcon`    | Heroicons `Bars3Icon`               | `<SidebarLayout>`                                                   |
 | `UpIcon`      | Heroicons `ChevronUpIcon`           | `<Details>`                                                         |
-| `DownIcon`    | Heroicons `ChevronDownIcon`         | Not used by shelving yet. Here so an app can use one set of arrows. |
+| `DownIcon`    | Heroicons `ChevronDownIcon`         | `<Scroll onPull>`                                                   |
 | `LeftIcon`    | Heroicons `ChevronLeftIcon`         | Not used by shelving yet. Here so an app can use one set of arrows. |
 | `RightIcon`   | Heroicons `ChevronRightIcon`        | `<TreeBreadcrumbs>`                                                 |
 | `ExpandIcon`  | Heroicons `ArrowsPointingOutIcon`   | `<FullscreenButton>`                                                |
 | `ShrinkIcon`  | Heroicons `ArrowsPointingInIcon`    | `<FullscreenButton>`                                                |
-| `RetryIcon`   | Heroicons `ArrowPathIcon`           | `<RetryButton>`                                                     |
+| `RetryIcon`   | Heroicons `ArrowPathIcon`           | `<RetryButton>`, `<Scroll onPull>`                                  |
+| `TickIcon`    | Heroicons `CheckIcon`               | `<Scroll onPull>`                                                   |
 | `LoadingIcon` | Shelving `<Loading>` spinner        | `<Icon status="loading">`, `LOADING`                                |
 | `SuccessIcon` | Heroicons `CheckCircleIcon`         | `<Icon status="success">`                                           |
 | `ErrorIcon`   | Heroicons `XCircleIcon`             | `<Icon status="error">`                                             |

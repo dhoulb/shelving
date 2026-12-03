@@ -104,6 +104,15 @@ export class Store<T, TT = T> implements AsyncIterable<T, void, void>, AsyncDisp
 	}
 
 	/**
+	 * Whether anything subscribes to this store now (an iterator, `subscribe()`, or a mounted `useStore()`).
+	 *
+	 * @see https://shelving.cc/store/Store/watched
+	 */
+	get watched(): boolean {
+		return this._iterating > 0;
+	}
+
+	/**
 	 * Set the value of this store.
 	 * - Sets any sync values.
 	 * - Awaits any async values.
