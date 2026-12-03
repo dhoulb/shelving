@@ -126,9 +126,13 @@ import { Card, Paragraph, Scroll } from "shelving/ui";
 
 ## Styling
 
-| Variable                | Styles                                                                                         | Default                                        |
-| ----------------------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------- |
-| `--scroll-focus-border` | Outline when the box has keyboard focus                                                        | `var(--stroke-focus) solid var(--color-focus)` |
-| `--scroll-inset-top`    | Space at the top of a `cover` box that the content scrolls under (layouts set it to the notch) | `0px`                                          |
+| Variable                   | Styles                                                                                         | Default                                        |
+| -------------------------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| `--scroll-focus-border`    | Outline when the box has keyboard focus                                                        | `var(--stroke-focus) solid var(--color-focus)` |
+| `--scroll-inset-top`       | Space at the top of a `cover` box that the content scrolls under (layouts set it to the notch) | `0px`                                          |
+| `--scroll-pull-shadow`     | Shadow of the pull to refresh spinner's circle                                                 | `var(--shadow-small)`                          |
+| `--scroll-pull-background` | Background of the pull to refresh spinner's circle (tint hook)                                 | `var(--tint-100)`                              |
 
-**Global tokens it reads** — `--stroke-focus`, `--stroke-normal`, and `--color-focus`.
+Override these hooks at `:root`. Override the tint hook `--scroll-pull-background` at `:root, .tint`.
+
+**Global tokens it reads** — `--stroke-focus`, `--stroke-normal`, `--color-focus`, `--shadow-small`, `--space-xsmall` and `--tint-100`.

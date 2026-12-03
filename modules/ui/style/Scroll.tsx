@@ -129,8 +129,8 @@ export function Scroll({ children, main = false, onPull, ...props }: ScrollCompo
 	return (
 		<div ref={ref} className={getScrollClass(props)}>
 			{!!distance && (
-				<div className={SCROLL_PULL_CLASS} style={{ blockSize: `${distance}px`, opacity: busy ? 1 : distance / _PULL_DISTANCE }}>
-					{LOADING}
+				<div className={SCROLL_PULL_CLASS}>
+					<div style={{ transform: `translateY(${distance - 24}px)`, opacity: busy ? 1 : distance / _PULL_DISTANCE }}>{LOADING}</div>
 				</div>
 			)}
 			{children}

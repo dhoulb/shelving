@@ -1,8 +1,22 @@
 @import url("layers.css");
 @import url("Color.module.css");
 @import url("Stroke.module.css");
+@import url("Shadow.module.css");
+@import url("Space.module.css");
+@import url("Tint.module.css");
 
 @layer defaults {
+	/* The pull to refresh spinner's shadow. */
+	:root {
+		--scroll-pull-shadow: var(--shadow-small);
+	}
+
+	/* The pull to refresh spinner's circle. */
+	:root,
+	:global(.tint) {
+		--scroll-pull-background: var(--tint-100);
+	}
+
 	.horizontal {
 		margin: 0;
 	}
@@ -55,12 +69,28 @@
 		}
 	}
 
-	/* The pull to refresh spinner: it grows down from the top of the box as the person pulls, and pushes the content down. */
+	/* The pull to refresh spinner: a circle that slides down over the top of the box as the person pulls. It takes no space. */
 	.pull {
+		position: sticky;
+		z-index: 1;
+		inset-block-start: 0;
 		display: flex;
-		align-items: center;
+		align-items: flex-start;
 		justify-content: center;
-		overflow: hidden;
+		block-size: 0;
+		overflow: visible;
+
+		> * {
+			display: flex;
+			flex: none;
+			align-items: center;
+			justify-content: center;
+			aspect-ratio: 1;
+			padding: var(--space-xsmall);
+			border-radius: 50%;
+			box-shadow: var(--scroll-pull-shadow);
+			background: var(--scroll-pull-background);
+		}
 	}
 
 	/* Start at the end and stay there when the content grows (for example a chat). Only the scroll is reversed: the content keeps its own order inside its one child. */
