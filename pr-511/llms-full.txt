@@ -1644,6 +1644,7 @@ const user = await cache.call(getUser, { id: "abc" });
 - [APICache.invalidateAll()](api/APICache/invalidateAll.md): Invalidate all stores for an endpoint so the next read of any payload refetches.
 - [APICache.refresh()](api/APICache/refresh.md): Trigger a refetch on a specific store for an endpoint.
 - [APICache.refreshAll()](api/APICache/refreshAll.md): Trigger a refetch on all stores for an endpoint.
+- [APICache.refreshWatched()](api/APICache/refreshWatched.md): Trigger a refetch on every store of every endpoint that something subscribes to now (Store.watched).
 
 
 ---
@@ -1706,12 +1707,11 @@ invalidate(endpoint: Endpoint<PP, RR>, payload: PP): void
 - Member of: `APICache`
 
 Invalidate all stores for an endpoint so the next read of any payload refetches.
-- With no endpoint, it invalidates every store of every endpoint, for example for pull to refresh.
 
 ## Signatures
 
 ```ts
-invalidateAll(endpoint?: Endpoint<PP, RR>): void
+invalidateAll(endpoint: Endpoint<PP, RR>): void
 ```
 
 
@@ -1744,6 +1744,23 @@ Trigger a refetch on all stores for an endpoint.
 
 ```ts
 refreshAll(endpoint: Endpoint<PP, RR>, maxAge?: number): Promise<void>
+```
+
+
+---
+
+# APICache.refreshWatched()
+
+- Kind: method
+- Member of: `APICache`
+
+Trigger a refetch on every store of every endpoint that something subscribes to now (`Store.watched`).
+- Use it for pull to refresh: it loads again what the page on screen shows, and nothing else.
+
+## Signatures
+
+```ts
+refreshWatched(maxAge?: number): Promise<void>
 ```
 
 
@@ -1801,6 +1818,7 @@ const user = await cache.call({ id: "abc" });
 - [EndpointCache.invalidateAll()](api/EndpointCache/invalidateAll.md): Invalidate all stores so the next read of any payload refetches.
 - [EndpointCache.refresh()](api/EndpointCache/refresh.md): Trigger a refetch on a specific store.
 - [EndpointCache.refreshAll()](api/EndpointCache/refreshAll.md): Trigger a refetch on all stores.
+- [EndpointCache.refreshWatched()](api/EndpointCache/refreshWatched.md): Trigger a refetch on every store that something subscribes to now (Store.watched), for example the stores the page on screen shows.
 
 
 ---
@@ -1900,6 +1918,22 @@ Trigger a refetch on all stores.
 
 ```ts
 refreshAll(maxAge?: number): Promise<void>
+```
+
+
+---
+
+# EndpointCache.refreshWatched()
+
+- Kind: method
+- Member of: `EndpointCache`
+
+Trigger a refetch on every store that something subscribes to now (`Store.watched`), for example the stores the page on screen shows.
+
+## Signatures
+
+```ts
+refreshWatched(maxAge?: number): Promise<void>
 ```
 
 
@@ -19381,6 +19415,7 @@ new Store<T, TT>(value: StoreInternal<T>)
 | `next` | `unknown` | Deferred sequence this store uses to issue values as they change. Read only. Defaults to `new DeferredSequence<T>()`. |
 | `snapshot` | `unknown` | Snapshot returns either the current reason or the current value (or `NONE` if reason is unset). - Unlike `this.value` this never throws, so it's safe for `useSyncExternalStore()`-style polling. Read only. |
 | `loading` | `boolean` | Store is considered to be "loading" if it has no value or error. - Calling `this.value` will throw `this.reason` if there's an error reason set, or a `Promise` if there's no value set. - Calling `this.loading` is a way to check if this store has a value without triggering those throws. Read only. |
+| `watched` | `boolean` | Whether anything subscribes to this store now (an iterator, `subscribe()`, or a mounted `useStore()`). Read only. |
 | `value` | `T` | Set the value of this store. - Sets any sync values. - Awaits any async values. - Setting value the `NONE` symbol indicates the store has no value so should be in a "loading" state. - Setting value to `SKIP` indicates the value should be silently ignored (sometimes it's helpful to have a way to skip a write entirely). - Setting value to the same as the existing value is a no-op (duplicate emissions are suppressed). - If this store has any pending `await()` calls they are aborted and their results are silently discarded. |
 | `time` | `number \| undefined` | Time (in milliseconds) this store was last updated with a new value. - Will be `undefined` if the value is still loading. Read only. |
 | `age` | `number` | How old this store's value is (in milliseconds). - Will be `Infinity` if the value is still loading (to simplify downstream calculations). Read only. |
@@ -39464,7 +39499,7 @@ A box that scrolls its content on one or both axes. Use it for a wide table on a
 - A `cover` box pads its top by `--scroll-inset-top`, and the content scrolls up under that space. `<AppLayout>` and `<FixedLayout>` set it to the notch (the top safe-area inset). A `cover` box inside another one has no top inset.
 - Set `reverse` to start at the end and stay there when the content grows, for example a chat. Put the content in one child: only the scroll is reversed, so the child keeps its own order. No script is needed.
 - Set `main` on the main scroll area of a page. `scrollToTop()` scrolls it to the top, for example on a tap on the status bar or on the current tab. With `reverse`, it listens for `scrollToBottom()` instead, for example for a "go to the end" button in a chat. Only the visible page listens: a page hidden in a `<RouteCache>` stops its effects.
-- Set `onPull` for pull to refresh. When the box is at the top, a touch that drags down pulls a spinner in from the top. Let go past 64px and it calls `onPull`. The spinner stays until the promise it returns resolves. Do not use it with `reverse`.
+- Set `onPull` for pull to refresh. When the box is at the top, a touch that drags down pulls a spinner in from the top. Let go past 64px and it calls `onPull`. The spinner stays until the promise it returns settles, and a new pull cannot start before then. Do not use it with `reverse`.
 - Overscroll stops at the box edge (`overscroll-behavior: none`), so a scroll inside the box never scrolls the page behind it.
 - When the box has keyboard focus, it shows a focus outline.
 
@@ -39581,14 +39616,15 @@ import { Card, Paragraph, Scroll } from "shelving/ui";
 
 ## Styling
 
-| Variable                   | Styles                                                                                         | Default                                        |
-| -------------------------- | ---------------------------------------------------------------------------------------------- | ---------------------------------------------- |
-| `--scroll-focus-border`    | Outline when the box has keyboard focus                                                        | `var(--stroke-focus) solid var(--color-focus)` |
-| `--scroll-inset-top`       | Space at the top of a `cover` box that the content scrolls under (layouts set it to the notch) | `0px`                                          |
-| `--scroll-pull-shadow`     | Shadow of the pull to refresh spinner's circle                                                 | `var(--shadow-small)`                          |
-| `--scroll-pull-background` | Background of the pull to refresh spinner's circle (tint hook)                                 | `var(--tint-100)`                              |
-
 Override these hooks at `:root`. Override the tint hook `--scroll-pull-background` at `:root, .tint`.
+
+| Variable                   | Styles                                                                                                               | Default                                        |
+| -------------------------- | -------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| `--scroll-focus-border`    | Outline when the box has keyboard focus                                                                              | `var(--stroke-focus) solid var(--color-focus)` |
+| `--scroll-inset-top`       | Space at the top of a `cover` box that the content scrolls under (layouts set it to the notch)                       | `0px`                                          |
+| `--scroll-pull-shadow`     | Shadow of the pull to refresh spinner's circle                                                                       | `var(--shadow-small)`                          |
+| `--scroll-pull-background` | Background of the pull to refresh spinner's circle (tint hook)                                                       | `var(--tint-100)`                              |
+| `--scroll-pull-progress`   | How far the box is pulled, from 0 to 1 (the spinner's position and opacity). `<Scroll>` sets it while a person pulls | `0`                                            |
 
 **Global tokens it reads** — `--stroke-focus`, `--stroke-normal`, `--color-focus`, `--shadow-small`, `--space-xsmall` and `--tint-100`.
 
