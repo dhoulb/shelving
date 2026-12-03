@@ -1,1 +1,1 @@
-import{es}from"../chunk-dxftc65k.js";export{es as InfoIcon};
+import{os}from"../chunk-1gnjts4j.js";export{os as InfoIcon};

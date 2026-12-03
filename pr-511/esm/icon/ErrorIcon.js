@@ -1,1 +1,1 @@
-import{is}from"../chunk-jsx9m8dx.js";export{is as ErrorIcon};
+import{wn}from"../chunk-yx9d1jj8.js";export{wn as ErrorIcon};

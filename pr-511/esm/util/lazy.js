@@ -1,1 +1,1 @@
-import{vo}from"../chunk-ynpwqv2v.js";import"../chunk-2vkpw547.js";export{vo as getLazy};
+import{wo}from"../chunk-722tfcgt.js";import"../chunk-2f8wq9sf.js";export{wo as getLazy};
