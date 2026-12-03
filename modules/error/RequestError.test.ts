@@ -131,3 +131,18 @@ describe("ForbiddenError", () => {
 		}
 	});
 });
+
+describe("default messages", () => {
+	test("request errors use the standard message for their code", () => {
+		expect(new RequestError().message).toBe("Invalid request");
+		expect(new UnauthorizedError().message).toBe("Not signed in");
+		expect(new ForbiddenError().message).toBe("Not allowed");
+		expect(new NotFoundError().message).toBe("Not found");
+		expect(new UnprocessableError().message).toBe("Invalid data");
+		expect(new RequestError(undefined, { code: 429 }).message).toBe("Too many requests");
+		expect(new NotFoundError("").message).toBe("Not found");
+	});
+	test("a message passed in wins", () => {
+		expect(new NotFoundError("User not found").message).toBe("User not found");
+	});
+});
