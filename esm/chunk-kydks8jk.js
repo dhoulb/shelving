@@ -1,0 +1,2 @@
+import{Er,rt,ot}from"./chunk-6ge8rzch.js";import{s}from"./chunk-hhm2sv4c.js";import{qt,ft}from"./chunk-z07c2yj5.js";class hr extends ft{payload;constructor(o,e,r,i=0){let t=new qt(o),y=r&&(async(a)=>{if(i>0)await ot(Er(i),rt(a));let n=t.loading?await ot(t.next,rt(a)):t.value;return r(n,a)});super(e,y);this.payload=t,p(this)}async[Symbol.asyncDispose](){await s(this.payload,super[Symbol.asyncDispose]())}}async function p(o){for await(let e of o.payload.next)o.invalidate(),o.refresh()}
+export{hr};
