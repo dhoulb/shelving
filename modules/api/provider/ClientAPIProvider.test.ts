@@ -222,4 +222,35 @@ describe("ClientAPIProvider", () => {
 			globalThis.fetch = originalFetch;
 		}
 	});
+
+	test("fetch() throws ResponseError with the standard message for a client error with an HTML body", async () => {
+		const originalFetch = globalThis.fetch;
+		try {
+			// @ts-expect-error Testing replacement.
+			globalThis.fetch = async () =>
+				new Response("<html>413 Request Entity Too Large</html>", { status: 413, headers: { "Content-Type": "text/html" } });
+
+			const provider = new ClientAPIProvider({ url: "https://api.example.com/" });
+			const endpoint = GET("/echo", DATA({ id: STRING }), STRING);
+
+			await expect(provider.call(endpoint, { id: "1" })).rejects.toMatchObject({ message: "Too big", code: 413 });
+		} finally {
+			globalThis.fetch = originalFetch;
+		}
+	});
+
+	test("fetch() throws ResponseError with a JSON message for a client error", async () => {
+		const originalFetch = globalThis.fetch;
+		try {
+			// @ts-expect-error Testing replacement.
+			globalThis.fetch = async () => Response.json({ message: "Already taken" }, { status: 422 });
+
+			const provider = new ClientAPIProvider({ url: "https://api.example.com/" });
+			const endpoint = GET("/echo", DATA({ id: STRING }), STRING);
+
+			await expect(provider.call(endpoint, { id: "1" })).rejects.toMatchObject({ message: "Already taken", code: 422 });
+		} finally {
+			globalThis.fetch = originalFetch;
+		}
+	});
 });

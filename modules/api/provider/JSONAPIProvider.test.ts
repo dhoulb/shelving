@@ -87,4 +87,20 @@ describe("JSONAPIProvider", () => {
 			globalThis.fetch = originalFetch;
 		}
 	});
+
+	test("fetch() throws ResponseError with a plain text message for a client error", async () => {
+		const originalFetch = globalThis.fetch;
+		try {
+			// @ts-expect-error Testing replacement.
+			globalThis.fetch = async () =>
+				new Response("Must be 12 characters or fewer", { status: 422, headers: { "Content-Type": "text/plain" } });
+
+			const provider = new JSONAPIProvider({ url: "https://api.example.com/" });
+			const endpoint = GET("/echo", DATA({ id: STRING }), STRING);
+
+			await expect(provider.call(endpoint, { id: "1" })).rejects.toMatchObject({ message: "Must be 12 characters or fewer", code: 422 });
+		} finally {
+			globalThis.fetch = originalFetch;
+		}
+	});
 });

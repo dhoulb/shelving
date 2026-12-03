@@ -2,7 +2,7 @@ import { NetworkError } from "../../error/NetworkError.js";
 import { ResponseError } from "../../error/ResponseError.js";
 import { isData } from "../../util/data.js";
 import { getMessage } from "../../util/error.js";
-import type { AnyCaller } from "../../util/function.js";
+import { type AnyCaller, BLACKHOLE } from "../../util/function.js";
 import {
 	assertRequestHeadPayload,
 	createHeadRequest,
@@ -142,11 +142,19 @@ export class ClientAPIProvider<P = unknown, R = unknown> extends APIProvider<P, 
 
 	/**
 	 * Internal message for a failed response, or `undefined` to use the standard message for its status (`STATUS_MESSAGES`).
-	 * - A server error (5xx) always uses the standard message, "Unknown server error". The `Response` stays on the error's `cause`.
-	 * - Any other status uses the message in the body, if it has one.
+	 * - A server error (5xx) always uses the standard message, "Unknown server error".
+	 * - Any other status uses the body's message, but only from a JSON body (`{ message }`) or a `text/plain` body.
+	 *   Any other body (a proxy's HTML page, an XML error document) is not shown to people.
+	 * - A body that does not read or parse gives no message, so the error keeps its real status.
 	 */
-	protected _getErrorMessage(content: unknown, status: number): string | undefined {
-		return (status < 500 && getMessage(content)) || undefined;
+	protected async _getErrorMessage(response: Response): Promise<string | undefined> {
+		if (response.status >= 500) return undefined;
+		const type = response.headers.get("Content-Type") ?? "";
+		const plain = type.startsWith("text/plain");
+		if (!plain && !type.includes("json")) return undefined;
+		const text = await response.text().catch(BLACKHOLE);
+		if (!text) return undefined;
+		return getMessage(_parseJSON(text)) || (plain ? text : undefined);
 	}
 
 	/** Internal implementation function for `createRequest()` used for requests that have a body.  */
@@ -184,12 +192,17 @@ export class ClientAPIProvider<P = unknown, R = unknown> extends APIProvider<P, 
 		caller: AnyCaller = this.parseResponse,
 	): Promise<RR> {
 		const { ok, status } = response;
-		if (!ok) {
-			// A failed response's body may not parse (e.g. a proxy's HTML error page), so a parse failure gives no message.
-			const content = status < 500 ? await parseResponseBody(response, caller).catch(() => undefined) : undefined;
-			throw new ResponseError(this._getErrorMessage(content, status), { code: status, cause: response, caller });
-		}
+		if (!ok) throw new ResponseError(await this._getErrorMessage(response), { code: status, cause: response, caller });
 		const content = await parseResponseBody(response, caller);
 		return content as RR;
+	}
+}
+
+/** Parse a JSON string, or return `undefined` if it is not valid JSON. */
+function _parseJSON(text: string): unknown {
+	try {
+		return JSON.parse(text);
+	} catch {
+		return undefined;
 	}
 }

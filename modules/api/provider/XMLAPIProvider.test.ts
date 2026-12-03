@@ -34,16 +34,17 @@ describe("XMLAPIProvider", () => {
 		}
 	});
 
-	test("fetch() throws ResponseError for non-ok responses using the raw text", async () => {
+	test("fetch() throws ResponseError with the standard message for an XML error body", async () => {
 		const originalFetch = globalThis.fetch;
 		try {
 			// @ts-expect-error Testing replacement.
-			globalThis.fetch = async () => new Response("<error>Teapot</error>", { status: 418, headers: { "Content-Type": "application/xml" } });
+			globalThis.fetch = async () =>
+				new Response("<error>Missing</error>", { status: 404, headers: { "Content-Type": "application/xml" } });
 
 			const provider = new XMLAPIProvider({ url: "https://api.example.com/" });
 			const endpoint = GET("/echo", DATA({ id: STRING }), STRING);
 
-			await expect(provider.call(endpoint, { id: "1" })).rejects.toMatchObject({ message: "<error>Teapot</error>", code: 418 });
+			await expect(provider.call(endpoint, { id: "1" })).rejects.toMatchObject({ message: "Not found", code: 404 });
 		} finally {
 			globalThis.fetch = originalFetch;
 		}

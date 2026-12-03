@@ -30,8 +30,8 @@ export class XMLAPIProvider<P extends Data = Data, R extends string = string> ex
 		caller: AnyCaller = this.parseResponse,
 	): Promise<RR> {
 		const { ok, status } = response;
+		if (!ok) throw new ResponseError(await this._getErrorMessage(response), { code: status, cause: response, caller });
 		const content = await response.text();
-		if (!ok) throw new ResponseError(this._getErrorMessage(content, status), { code: status, cause: response, caller });
 		return content as RR;
 	}
 }

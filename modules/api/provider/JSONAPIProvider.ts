@@ -29,11 +29,7 @@ export class JSONAPIProvider<P = unknown, R = unknown> extends ClientAPIProvider
 		caller: AnyCaller = this.parseResponse,
 	): Promise<RR> {
 		const { ok, status } = response;
-		if (!ok) {
-			// A failed response's body may not parse (e.g. a proxy's HTML error page), so a parse failure gives no message.
-			const content = status < 500 ? await parseResponseJSON(response, caller).catch(() => undefined) : undefined;
-			throw new ResponseError(this._getErrorMessage(content, status), { code: status, cause: response, caller });
-		}
+		if (!ok) throw new ResponseError(await this._getErrorMessage(response), { code: status, cause: response, caller });
 		const content = await parseResponseJSON(response, caller);
 		return content as RR;
 	}

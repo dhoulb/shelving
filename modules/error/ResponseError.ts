@@ -29,7 +29,7 @@ export class ResponseError extends Error implements BaseError {
 
 	/** @param message Optional human-readable description of why the response was rejected. Defaults to the code's message in `STATUS_MESSAGES`. */
 	constructor(message?: string, { code = 400, ...options }: ResponseErrorOptions = {}) {
-		super(message ?? getStatusMessage(code), options);
+		super(message || getStatusMessage(code), options);
 		this.code = code;
 		setBaseErrorOptions(ResponseError, this, options);
 	}
