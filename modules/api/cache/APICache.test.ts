@@ -53,6 +53,24 @@ describe("APICache", () => {
 		expect(store.value).toBe("ok:2");
 	});
 
+	test("invalidateAll() with no endpoint marks every store of every endpoint stale", async () => {
+		let count = 0;
+		const provider = new MockAPIProvider(async () => Response.json(`ok:${++count}`));
+		const cache = new APICache(provider);
+		const users = cache.get(GET("/users/{id}", DATA({ id: STRING }), STRING)).get({ id: "123" });
+		const posts = cache.get(GET("/posts/{id}", DATA({ id: STRING }), STRING)).get({ id: "456" });
+		users.loading;
+		posts.loading;
+		await runMicrotasks();
+		expect(count).toBe(2);
+
+		cache.invalidateAll();
+		users.loading;
+		posts.loading;
+		await runMicrotasks();
+		expect(count).toBe(4);
+	});
+
 	test("refetchAll() refetches every cached payload for an endpoint", async () => {
 		const calls = new Map<string, number>();
 		const provider = new MockAPIProvider(async request => {

@@ -55,6 +55,14 @@
 		}
 	}
 
+	/* The pull to refresh spinner: it grows down from the top of the box as the person pulls, and pushes the content down. */
+	.pull {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		overflow: hidden;
+	}
+
 	/* Start at the end and stay there when the content grows (for example a chat). Only the scroll is reversed: the content keeps its own order inside its one child. */
 	.reverse {
 		display: flex;

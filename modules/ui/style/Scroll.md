@@ -9,6 +9,7 @@ A box that scrolls its content on one or both axes. Use it for a wide table on a
 - A `cover` box pads its top by `--scroll-inset-top`, and the content scrolls up under that space. `<AppLayout>` and `<FixedLayout>` set it to the notch (the top safe-area inset). A `cover` box inside another one has no top inset.
 - Set `reverse` to start at the end and stay there when the content grows, for example a chat. Put the content in one child: only the scroll is reversed, so the child keeps its own order. No script is needed.
 - Set `main` on the main scroll area of a page. `scrollToTop()` scrolls it to the top, for example on a tap on the status bar or on the current tab. With `reverse`, it listens for `scrollToBottom()` instead, for example for a "go to the end" button in a chat. Only the visible page listens: a page hidden in a `<RouteCache>` stops its effects.
+- Set `onPull` for pull to refresh. When the box is at the top, a touch that drags down pulls a spinner in from the top. Let go past 64px and it calls `onPull`. The spinner stays until the promise it returns resolves. Do not use it with `reverse`.
 - Overscroll stops at the box edge (`overscroll-behavior: none`), so a scroll inside the box never scrolls the page behind it.
 - When the box has keyboard focus, it shows a focus outline.
 

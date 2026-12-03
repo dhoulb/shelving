@@ -80,13 +80,16 @@ export class APICache<P, R> implements AsyncDisposable {
 
 	/**
 	 * Invalidate all stores for an endpoint so the next read of any payload refetches.
+	 * - With no endpoint, it invalidates every store of every endpoint, for example for pull to refresh.
 	 *
-	 * @param endpoint The endpoint whose stores should all be invalidated.
+	 * @param endpoint The endpoint whose stores should all be invalidated, or none for every endpoint.
 	 * @example cache.invalidateAll(getUser)
+	 * @example cache.invalidateAll()
 	 * @see https://shelving.cc/api/APICache/invalidateAll
 	 */
-	invalidateAll<PP extends P, RR extends R>(endpoint: Endpoint<PP, RR>): void {
-		this._get(endpoint)?.invalidateAll();
+	invalidateAll<PP extends P, RR extends R>(endpoint?: Endpoint<PP, RR>): void {
+		if (!endpoint) for (const cache of this._endpoints.values()) cache.invalidateAll();
+		else this._get(endpoint)?.invalidateAll();
 	}
 
 	/**
