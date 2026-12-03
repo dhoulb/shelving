@@ -29,8 +29,8 @@ interface _Shown {
 	readonly ordinal: number;
 }
 
-/** A `<Fragment>` ref. React DOM has `compareDocumentPosition()` on it, but its types do not list it yet. */
-type _Fragment = FragmentInstance & Pick<Node, "compareDocumentPosition">;
+/** A `<Fragment>` ref, with the React DOM methods the cache uses. */
+type _Fragment = FragmentInstance & Pick<Node, "compareDocumentPosition"> & Pick<Element, "getClientRects">;
 
 /**
  * Props for `<RouteCache>`: the `maxCached` size and the content `children` to keep alive for each page in the stacks.
@@ -69,10 +69,11 @@ export interface RouteCacheProps {
  * Focus:
  * - The page you leave is hidden, so the element that had focus (often the link you clicked) is lost, and focus falls to `<body>`. So after each move to another page, the cache moves focus into the new page. A screen reader then reads the new page, and the keyboard starts there.
  * - After a back, focus goes back to the element that had focus when you left the page, if it is still there and visible.
- * - After a forward or a tab switch, focus goes to the element that had focus in that page (if it is cached), else to the page's first `<h1>`. The `<h1>` gets `tabindex="-1"`, so it can take focus.
+ * - After a forward or a tab switch, focus goes to the page's first visible `<h1>`. The `<h1>` gets `tabindex="-1"`, so it can take focus.
+ * - If the page has no `<h1>` yet (for example it still shows a `<Suspense>` fallback), the cache waits up to 10 seconds for one. It stops waiting when anything takes focus.
  * - Focus uses `preventScroll`, so each page keeps its scroll position.
- * - Focus does not move on the first page, on a replace, on a change of the `#hash` only, when the new page took focus itself (for example an `autoFocus` input), or when focus is in a text field outside the page (for example a search box in the layout).
- * - A page with no `<h1>` and no saved focus keeps focus where it is.
+ * - Focus does not move on the first page, on a replace, on a change of the `#hash` only, or when the new page took focus itself (for example an `autoFocus` input).
+ * - A page with no `<h1>` keeps focus where it is.
  * - With no cache, focus does not move.
  *
  * @kind component
@@ -90,13 +91,18 @@ export function RouteCache({ maxCached = 10, children }: RouteCacheProps): React
 	const key = `${stack} ${ordinal}`;
 	const url = meta.url;
 
+	const stopRef = useRef<() => void>(undefined);
+
 	// Remember the last element that had focus while each page is on screen, so a back can give focus back to it.
 	useEffect(() => {
 		if (!cached) return;
-		const onFocus = (e: FocusEvent) => {
+		const onFocus = ({ target }: FocusEvent) => {
 			const shown = shownRef.current;
 			const entry = shown && mapRef.current?.get(shown.key);
-			if (entry && e.target instanceof Element) entry.focused = e.target;
+			const fragment = entry?.fragment;
+			if (!entry || !fragment || !(target instanceof Element)) return;
+			// While a new page commits, the page on screen is already hidden (it has no boxes). Focus then belongs to the new page (for example its `autoFocus`), so skip it.
+			if (_isInside(fragment, target) || fragment.getClientRects().length) entry.focused = target;
 		};
 		document.addEventListener("focusin", onFocus);
 		return () => document.removeEventListener("focusin", onFocus);
@@ -108,10 +114,16 @@ export function RouteCache({ maxCached = 10, children }: RouteCacheProps): React
 		if (!cached || ordinal === undefined) return;
 		const from = shownRef.current;
 		shownRef.current = { key, url, stack, ordinal };
-		if (!from || from.key === key || _isHashChange(from.url, url)) return;
+		if (!from || from.key === key) return;
+		stopRef.current?.();
+		stopRef.current = undefined;
+		if (_isHashChange(from.url, url)) return;
 		const entry = mapRef.current?.get(key);
-		if (entry) _focusPage(entry, from.stack === stack && ordinal < from.ordinal);
+		if (entry) stopRef.current = _focusPage(entry, from.stack === stack && ordinal < from.ordinal);
 	}, [cached, key, url, stack, ordinal]);
+
+	// Stop waiting for a heading when the cache unmounts.
+	useEffect(() => () => stopRef.current?.(), []);
 
 	// Caching turned off: render the page directly, so it unmounts as soon as you leave it.
 	if (maxCached <= 0) return <MetaContext value={meta}>{children}</MetaContext>;
@@ -195,40 +207,64 @@ function _isHashChange(a: ImmutableURL, b: ImmutableURL): boolean {
 
 /**
  * Move focus into a page that is now on screen.
- * - Keep focus that the page took itself (for example an `autoFocus` input), or that is in a text field outside the page.
- * - Else give focus back to the element that had focus when the page was left: anywhere after a back, else only inside the page.
- * - Else focus the page's first `<h1>`.
+ * - Keep focus that the page took itself (for example an `autoFocus` input).
+ * - After a back, give focus back to the element that had focus when the page was left.
+ * - Else focus the page's first visible `<h1>`. If it has none yet (for example it still shows a `<Suspense>` fallback), wait for one.
+ *
+ * @returns A function that stops the wait, or `undefined` if there is no wait.
  */
-function _focusPage({ fragment, focused }: _CacheEntry, back: boolean): void {
+function _focusPage(entry: _CacheEntry, back: boolean): (() => void) | undefined {
+	const { fragment, focused } = entry;
 	if (!fragment) return;
 	const active = document.activeElement;
 	if (active && _isInside(fragment, active)) return;
-	if (active instanceof HTMLElement && _isField(active) && _isVisible(active)) return;
-	if (focused?.isConnected && (back || _isInside(fragment, focused)) && _isVisible(focused) && _focus(focused)) return;
-	const heading = _getHeading(fragment);
-	if (!heading) return;
-	if (!heading.hasAttribute("tabindex")) heading.tabIndex = -1;
-	_focus(heading);
+	if (back && focused?.isConnected && _isVisible(focused) && _focus(focused)) return;
+	if (_focusHeading(fragment)) return;
+	return _waitForHeading(entry);
 }
 
-/** Get the first `<h1>` in a page, or `undefined` if it has none. */
+/**
+ * Wait for a page to show its first `<h1>`, then focus it.
+ * - Stops when anything takes focus (the user, or the page itself), or after `_WAIT` ms.
+ */
+function _waitForHeading(entry: _CacheEntry): () => void {
+	const observer = new MutationObserver(() => {
+		if (entry.fragment && _getHeading(entry.fragment)) {
+			stop();
+			_focusHeading(entry.fragment);
+		}
+	});
+	const timer = setTimeout(() => stop(), _WAIT);
+	const stop = () => {
+		observer.disconnect();
+		clearTimeout(timer);
+		document.removeEventListener("focusin", stop);
+	};
+	observer.observe(document.body, { childList: true, subtree: true });
+	document.addEventListener("focusin", stop);
+	return stop;
+}
+
+/** How long to wait for a page to show its `<h1>`, in ms. */
+const _WAIT = 10000;
+
+/** Focus the first visible `<h1>` in a page, and say if it took focus. The `<h1>` gets `tabindex="-1"`, so it can take focus. */
+function _focusHeading(fragment: _Fragment): boolean {
+	const heading = _getHeading(fragment);
+	if (!heading) return false;
+	if (!heading.hasAttribute("tabindex")) heading.tabIndex = -1;
+	return _focus(heading);
+}
+
+/** Get the first visible `<h1>` in a page, or `undefined` if it has none. */
 function _getHeading(fragment: _Fragment): HTMLElement | undefined {
-	for (const el of document.querySelectorAll<HTMLElement>("h1")) if (_isInside(fragment, el)) return el;
+	for (const el of document.querySelectorAll<HTMLElement>("h1")) if (_isInside(fragment, el) && _isVisible(el)) return el;
 }
 
 /** Is a node inside the page that a `<Fragment>` holds? */
 function _isInside(fragment: _Fragment, node: Node): boolean {
 	return !!(fragment.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_CONTAINED_BY);
 }
-
-/** Is an element a field you type in? */
-function _isField(el: HTMLElement): boolean {
-	if (el.isContentEditable || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement) return true;
-	return el instanceof HTMLInputElement && !_BUTTON_INPUTS.has(el.type);
-}
-
-/** Input types that are buttons or toggles, not fields you type in. */
-const _BUTTON_INPUTS = new Set(["button", "checkbox", "color", "file", "image", "radio", "range", "reset", "submit"]);
 
 /** Is an element on screen? A browser with no `checkVisibility()` counts each element as visible. */
 function _isVisible(el: Element): boolean {
