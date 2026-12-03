@@ -18,3 +18,10 @@ const user = await provider.call(getUser, { id: "u_123" });
 ```
 
 In practice you wrap it — e.g. `new ValidationAPIProvider(new ClientAPIProvider({ url }))` — so payloads and results are validated. See `shelving/api` for building a provider chain.
+
+## Errors
+
+The error messages are short enough to show to people as they are:
+
+- When the request cannot reach the server (no connection, or the server is down), it throws `NetworkError` with "No network connection".
+- When the response is not OK, it throws `ResponseError`. A server error (5xx) always says "Unknown server error". Any other status uses the message from a JSON body (`{ message }`) or a `text/plain` body, or else the standard message for its status from `STATUS_MESSAGES`, for example "Not found". Any other body, such as a proxy's HTML page, is never shown. The `Response` is the error's `cause`.
