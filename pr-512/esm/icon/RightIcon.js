@@ -1,1 +1,1 @@
-import{Wa}from"../chunk-cebjc2e2.js";export{Wa as RightIcon};
+import{es}from"../chunk-g4j09y2k.js";export{es as RightIcon};

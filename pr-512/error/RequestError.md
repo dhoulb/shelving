@@ -13,6 +13,8 @@ Thrown when an incoming request is malformed or unacceptable — the HTTP 4xx ra
 
 `RequestError` has named subclasses for common HTTP status codes, each setting its own `.code`: `UnauthorizedError` (401), `ForbiddenError` (403), `NotFoundError` (404), `MethodNotAllowedError` (405), and `UnprocessableError` (422). Throw the most specific class that fits.
 
+With no message, each error uses the standard message for its code from `STATUS_MESSAGES`: `new NotFoundError()` says "Not found". Pass a message to say more.
+
 ## Usage
 
 ```ts
@@ -39,7 +41,7 @@ new RequestError(message?: string, { code = 400, ...options }: RequestErrorOptio
 
 | Param | Type | Description |
 | --- | --- | --- |
-| `message` | `string` | Optional human-readable description of why the request was rejected. Optional. |
+| `message` | `string` | Optional human-readable description of why the request was rejected. Defaults to the code's message in `STATUS_MESSAGES`. Optional. |
 | `options` | `RequestErrorOptions` | Defaults to `{}`. |
 
 ## Returns

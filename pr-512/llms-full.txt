@@ -2887,7 +2887,7 @@ In practice you wrap it — e.g. `new ValidationAPIProvider(new ClientAPIProvide
 The error messages are short enough to show to people as they are:
 
 - When the request cannot reach the server (no connection, or the server is down), it throws `NetworkError` with "No network connection".
-- When the response is not OK, it throws `ResponseError`. A server error (5xx) always says "Unknown server error", so a proxy's HTML error page never reaches people. Any other status uses the message in the response body, or else says `Error {status}`, for example "Error 404". The `Response` is the error's `cause`.
+- When the response is not OK, it throws `ResponseError`. A server error (5xx) always says "Unknown server error", so a proxy's HTML error page never reaches people. Any other status uses the message in the response body, or else the standard message for its status from `STATUS_MESSAGES`, for example "Not found". The `Response` is the error's `cause`.
 
 
 ## Signatures
@@ -7798,6 +7798,23 @@ function requirePositive(n: number): number {
 
 `RequestError` has named subclasses for common HTTP status codes: `UnauthorizedError` (401), `ForbiddenError` (403), `NotFoundError` (404), `MethodNotAllowedError` (405), and `UnprocessableError` (422).
 
+## Standard messages
+
+`STATUS_MESSAGES` holds a short message for each common HTTP status code, written to show to people as it is. `RequestError`, its subclasses and `ResponseError` use it as their default message, and `getStatusMessage()` looks one up. A server error (5xx), or any code with no message, says "Unknown server error". `NetworkError` says "No network connection". The API client providers fill in the same messages for a failed response with no message of its own, so an app shows the same words for the same failure everywhere.
+
+| Code           | Message              |
+| -------------- | -------------------- |
+| 400            | Invalid request      |
+| 401            | Not signed in        |
+| 403            | Not allowed          |
+| 404            | Not found            |
+| 405            | Method not allowed   |
+| 409            | Already exists       |
+| 413            | Too big              |
+| 422            | Invalid data         |
+| 429            | Too many requests    |
+| 5xx, any other | Unknown server error |
+
 See each class's own page for focused usage examples.
 
 ## Usage
@@ -7835,6 +7852,7 @@ try {
 ## Functions
 
 - [setBaseErrorOptions()](error/setBaseErrorOptions.md): Apply BaseErrorOptions to an error instance by copying contextual fields onto it and trimming its stack.
+- [getStatusMessage()](error/getStatusMessage.md): Get the standard message for an HTTP status code from STATUS_MESSAGES.
 
 ## Classes
 
@@ -7856,6 +7874,10 @@ try {
 
 - [BaseErrorOptions](error/BaseErrorOptions.md): Options for BaseError that provide additional helpful error functionality.
 - [BaseError](error/BaseError.md): An Error that provides additional helpful functionality.
+
+## Constants
+
+- [STATUS_MESSAGES](error/STATUS_MESSAGES.md): Standard messages for HTTP status codes, short enough to show to people as they are.
 
 
 ---
@@ -7991,7 +8013,7 @@ throw new Errors([new ValueError("Bad name"), new ValueError("Bad age")], "Valid
 
 Thrown in the event of network issues e.g. the user's internet connection is down, or the server is down.
 
-Thrown on a network-level failure — a connection refused, a server unreachable, a request that never completed. Use it for transport problems, as distinct from a response that arrived but indicated an error (`ResponseError`).
+Thrown on a network-level failure — a connection refused, a server unreachable, a request that never completed. Use it for transport problems, as distinct from a response that arrived but indicated an error (`ResponseError`). With no message, it says "No network connection".
 
 ## Usage
 
@@ -8002,7 +8024,7 @@ async function fetchData(url: string): Promise<Response> {
 	try {
 		return await fetch(url);
 	} catch {
-		throw new NetworkError("Could not reach server");
+		throw new NetworkError();
 	}
 }
 ```
@@ -8013,14 +8035,14 @@ See `shelving/error` for shared behaviour — attaching context fields, `caller`
 ## Signatures
 
 ```ts
-new NetworkError(message?: string, options: BaseErrorOptions = {})
+new NetworkError(message = "No network connection", options: BaseErrorOptions = {})
 ```
 
 ## Parameters
 
 | Param | Type | Description |
 | --- | --- | --- |
-| `message` | `string` | Optional human-readable description of the network problem. Optional. |
+| `message` | `unknown` | Optional human-readable description of the network problem. Defaults to "No network connection". Defaults to `"No network connection"`. |
 | `options` | `BaseErrorOptions` | Defaults to `{}`. |
 | `.caller` | `AnyCaller \| undefined` | Modify the stack to trim off lines after a certain calling function. Optional. |
 
@@ -8048,6 +8070,8 @@ Thrown when an incoming request is malformed or unacceptable — the HTTP 4xx ra
 
 `RequestError` has named subclasses for common HTTP status codes, each setting its own `.code`: `UnauthorizedError` (401), `ForbiddenError` (403), `NotFoundError` (404), `MethodNotAllowedError` (405), and `UnprocessableError` (422). Throw the most specific class that fits.
 
+With no message, each error uses the standard message for its code from `STATUS_MESSAGES`: `new NotFoundError()` says "Not found". Pass a message to say more.
+
 ## Usage
 
 ```ts
@@ -8074,7 +8098,7 @@ new RequestError(message?: string, { code = 400, ...options }: RequestErrorOptio
 
 | Param | Type | Description |
 | --- | --- | --- |
-| `message` | `string` | Optional human-readable description of why the request was rejected. Optional. |
+| `message` | `string` | Optional human-readable description of why the request was rejected. Defaults to the code's message in `STATUS_MESSAGES`. Optional. |
 | `options` | `RequestErrorOptions` | Defaults to `{}`. |
 
 ## Returns
@@ -8338,13 +8362,15 @@ Error thrown when a received HTTP response isn't OK.
 
 Thrown when a received response indicates an error — the HTTP 4xx/5xx range. Its `.code` property defaults to `400`. Use it for a response that arrived but was unsuccessful, as distinct from a transport failure (`NetworkError`).
 
+With no message, it uses the standard message for its code from `getStatusMessage()`: `new ResponseError(undefined, { code: 404 })` says "Not found", and any 5xx or unknown code says "Unknown server error".
+
 ## Usage
 
 ```ts
 import { ResponseError } from "shelving/error";
 
 function checkResponse(res: Response): void {
-	if (!res.ok) throw new ResponseError(res.statusText, { code: res.status });
+	if (!res.ok) throw new ResponseError(undefined, { code: res.status });
 }
 ```
 
@@ -8361,7 +8387,7 @@ new ResponseError(message?: string, { code = 400, ...options }: ResponseErrorOpt
 
 | Param | Type | Description |
 | --- | --- | --- |
-| `message` | `string` | Optional human-readable description of why the response was rejected. Optional. |
+| `message` | `string` | Optional human-readable description of why the response was rejected. Defaults to the code's message in `STATUS_MESSAGES`. Optional. |
 | `options` | `ResponseErrorOptions` | Defaults to `{}`. |
 
 ## Returns
@@ -8375,6 +8401,59 @@ new ResponseError(message?: string, { code = 400, ...options }: ResponseErrorOpt
 | Property | Type | Description |
 | --- | --- | --- |
 | `code` | `number` | HTTP status code for the response. Read only. |
+
+
+---
+
+# STATUS_MESSAGES
+
+- Kind: constant
+- Import: `import { STATUS_MESSAGES } from "shelving/error";`
+
+Standard messages for HTTP status codes, short enough to show to people as they are.
+- Error classes use them as their default message: `new NotFoundError()` says "Not found".
+- Look one up with `getStatusMessage()`, which falls back to "Unknown server error".
+
+## Signatures
+
+```ts
+STATUS_MESSAGES: { readonly [code: number]: string }
+```
+
+
+---
+
+# getStatusMessage()
+
+- Kind: function
+- Import: `import { getStatusMessage } from "shelving/error";`
+
+Get the standard message for an HTTP status code from `STATUS_MESSAGES`.
+- Every server error (5xx), and any code with no message of its own, says "Unknown server error".
+
+## Signatures
+
+```ts
+getStatusMessage(code: number): string
+```
+
+## Parameters
+
+| Param | Type | Description |
+| --- | --- | --- |
+| `code` | `number` | The HTTP status code. |
+
+## Returns
+
+| Type | Description |
+| --- | --- |
+| `string` | The message for the code. |
+
+## Examples
+
+```ts
+getStatusMessage(404) // "Not found"
+```
 
 
 ---
