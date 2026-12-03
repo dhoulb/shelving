@@ -31,7 +31,7 @@ export class JSONAPIProvider<P = unknown, R = unknown> extends ClientAPIProvider
 	): Promise<RR> {
 		const { ok, status } = response;
 		const content = await parseResponseJSON(response, caller);
-		if (!ok) throw new ResponseError(getMessage(content) ?? `Error ${status}`, { code: status, cause: response, caller });
+		if (!ok) throw new ResponseError(getMessage(content) ?? this._getStatusMessage(status), { code: status, cause: response, caller });
 		return content as RR;
 	}
 }

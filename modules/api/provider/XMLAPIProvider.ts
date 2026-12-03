@@ -31,7 +31,7 @@ export class XMLAPIProvider<P extends Data = Data, R extends string = string> ex
 	): Promise<RR> {
 		const { ok, status } = response;
 		const content = await response.text();
-		if (!ok) throw new ResponseError(content || `Error ${status}`, { code: status, cause: response, caller });
+		if (!ok) throw new ResponseError(content || this._getStatusMessage(status), { code: status, cause: response, caller });
 		return content as RR;
 	}
 }

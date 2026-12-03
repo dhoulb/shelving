@@ -140,6 +140,15 @@ export class ClientAPIProvider<P = unknown, R = unknown> extends APIProvider<P, 
 		return createHeadRequest(method, url, params, options, caller);
 	}
 
+	/**
+	 * Internal message for a failed response whose body has no message of its own.
+	 * - A server error (5xx) says "Unknown server error", so people see the same words for it everywhere.
+	 * - Any other status says `Error {status}`, e.g. `Error 404`.
+	 */
+	protected _getStatusMessage(status: number): string {
+		return status >= 500 ? "Unknown server error" : `Error ${status}`;
+	}
+
 	/** Internal implementation function for `createRequest()` used for requests that have a body.  */
 	protected _createBodyRequest(
 		method: RequestBodyMethod, //
@@ -176,7 +185,7 @@ export class ClientAPIProvider<P = unknown, R = unknown> extends APIProvider<P, 
 	): Promise<RR> {
 		const { ok, status } = response;
 		const content = await parseResponseBody(response, caller);
-		if (!ok) throw new ResponseError(getMessage(content) ?? `Error ${status}`, { code: status, cause: response, caller });
+		if (!ok) throw new ResponseError(getMessage(content) ?? this._getStatusMessage(status), { code: status, cause: response, caller });
 		return content as RR;
 	}
 }

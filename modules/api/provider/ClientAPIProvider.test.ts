@@ -177,4 +177,34 @@ describe("ClientAPIProvider", () => {
 			globalThis.fetch = originalFetch;
 		}
 	});
+
+	test('fetch() throws ResponseError with "Unknown server error" for a server error with no message', async () => {
+		const originalFetch = globalThis.fetch;
+		try {
+			// @ts-expect-error Testing replacement.
+			globalThis.fetch = async () => new Response(undefined, { status: 500 });
+
+			const provider = new ClientAPIProvider({ url: "https://api.example.com/" });
+			const endpoint = GET("/echo", DATA({ id: STRING }), STRING);
+
+			await expect(provider.call(endpoint, { id: "1" })).rejects.toMatchObject({ message: "Unknown server error", code: 500 });
+		} finally {
+			globalThis.fetch = originalFetch;
+		}
+	});
+
+	test("fetch() throws ResponseError with the status for a client error with no message", async () => {
+		const originalFetch = globalThis.fetch;
+		try {
+			// @ts-expect-error Testing replacement.
+			globalThis.fetch = async () => new Response(undefined, { status: 404 });
+
+			const provider = new ClientAPIProvider({ url: "https://api.example.com/" });
+			const endpoint = GET("/echo", DATA({ id: STRING }), STRING);
+
+			await expect(provider.call(endpoint, { id: "1" })).rejects.toMatchObject({ message: "Error 404", code: 404 });
+		} finally {
+			globalThis.fetch = originalFetch;
+		}
+	});
 });
