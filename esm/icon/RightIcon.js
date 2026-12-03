@@ -1,1 +1,1 @@
-import{Ya}from"../chunk-rspb6vnj.js";export{Ya as RightIcon};
+import{Ja}from"../chunk-jpjpscfa.js";export{Ja as RightIcon};

@@ -1,1 +1,1 @@
-import{or}from"../chunk-9ab65va0.js";import"../chunk-j5c2mz06.js";export{or as RemoveIcon};
+import{nr}from"../chunk-06e7jtxv.js";import"../chunk-60apep66.js";export{nr as RemoveIcon};

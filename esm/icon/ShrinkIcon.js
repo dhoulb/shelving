@@ -1,1 +1,1 @@
-import{as}from"../chunk-g8pd6cjv.js";export{as as ShrinkIcon};
+import{ls}from"../chunk-6yzt2z9d.js";export{ls as ShrinkIcon};

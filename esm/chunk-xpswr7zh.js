@@ -1,0 +1,2 @@
+import{Me,We,Ye}from"./chunk-mgaq2n4s.js";import{s}from"./chunk-q08zwks5.js";import{jt,ht}from"./chunk-847dan99.js";class yr extends ht{payload;constructor(o,e,r,i=0){let t=new jt(o),y=r&&(async(a)=>{if(i>0)await Ye(Me(i),We(a));let n=t.loading?await Ye(t.next,We(a)):t.value;return r(n,a)});super(e,y);this.payload=t,p(this)}async[Symbol.asyncDispose](){await s(this.payload,super[Symbol.asyncDispose]())}}async function p(o){for await(let e of o.payload.next)o.invalidate(),o.refresh()}
+export{yr};

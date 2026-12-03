@@ -1,1 +1,1 @@
-import{rs}from"../chunk-b54rarvp.js";export{rs as MenuIcon};
+import{as}from"../chunk-zkhrgtrj.js";export{as as MenuIcon};

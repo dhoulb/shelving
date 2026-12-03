@@ -62,6 +62,7 @@ See [Releases](https://github.com/dhoulb/shelving/releases) on GitHub.
 - [shelving/icon/RightIcon](icon/RightIcon.md)
 - [shelving/icon/ShrinkIcon](icon/ShrinkIcon.md)
 - [shelving/icon/SuccessIcon](icon/SuccessIcon.md)
+- [shelving/icon/TickIcon](icon/TickIcon.md)
 - [shelving/icon/UpIcon](icon/UpIcon.md)
 - [shelving/icon/WarningIcon](icon/WarningIcon.md)
 - [shelving/markup](markup.md): A rule-based Markdown renderer that turns user-facing text into React nodes.
