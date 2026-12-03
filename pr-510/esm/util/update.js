@@ -1,0 +1,1 @@
+import{gr,Qe}from"../chunk-fbtnmyqj.js";import"../chunk-rc24n9fm.js";import"../chunk-9r61gnnw.js";import"../chunk-wc4tvgkn.js";import"../chunk-sbpb7qar.js";import"../chunk-99jx9aa0.js";import"../chunk-3jvv6mc1.js";export{gr as getUpdates,Qe as updateData};
