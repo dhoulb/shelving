@@ -43,6 +43,36 @@ describe("JSONAPIProvider", () => {
 		}
 	});
 
+	test('fetch() throws ResponseError with "Unknown server error" for a server error with an HTML body', async () => {
+		const originalFetch = globalThis.fetch;
+		try {
+			// @ts-expect-error Testing replacement.
+			globalThis.fetch = async () => new Response("<html>Bad gateway</html>", { status: 502, headers: { "Content-Type": "text/html" } });
+
+			const provider = new JSONAPIProvider({ url: "https://api.example.com/" });
+			const endpoint = GET("/echo", DATA({ id: STRING }), STRING);
+
+			await expect(provider.call(endpoint, { id: "1" })).rejects.toMatchObject({ message: "Unknown server error", code: 502 });
+		} finally {
+			globalThis.fetch = originalFetch;
+		}
+	});
+
+	test("fetch() throws ResponseError with the status for a client error whose body is not JSON", async () => {
+		const originalFetch = globalThis.fetch;
+		try {
+			// @ts-expect-error Testing replacement.
+			globalThis.fetch = async () => new Response("<html>Not found</html>", { status: 404, headers: { "Content-Type": "text/html" } });
+
+			const provider = new JSONAPIProvider({ url: "https://api.example.com/" });
+			const endpoint = GET("/echo", DATA({ id: STRING }), STRING);
+
+			await expect(provider.call(endpoint, { id: "1" })).rejects.toMatchObject({ message: "Error 404", code: 404 });
+		} finally {
+			globalThis.fetch = originalFetch;
+		}
+	});
+
 	test("fetch() throws ResponseError for invalid JSON", async () => {
 		const originalFetch = globalThis.fetch;
 		try {
