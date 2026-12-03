@@ -1,0 +1,1 @@
+import{br,He}from"../chunk-vmnr4wdt.js";import"../chunk-50xqyfdj.js";import"../chunk-bnfbfj2t.js";import"../chunk-havsyy5q.js";import"../chunk-ee11n2tp.js";import"../chunk-2qc2rkvw.js";import"../chunk-2fzqt51y.js";export{br as getUpdates,He as updateData};
