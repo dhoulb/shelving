@@ -17,7 +17,7 @@ A box that scrolls its content on one or both axes. Use it for a wide table on a
 - A `cover` box pads its top by `--scroll-inset-top`, and the content scrolls up under that space. `<AppLayout>` and `<FixedLayout>` set it to the notch (the top safe-area inset). A `cover` box inside another one has no top inset.
 - Set `reverse` to start at the end and stay there when the content grows, for example a chat. Put the content in one child: only the scroll is reversed, so the child keeps its own order. No script is needed.
 - Set `main` on the main scroll area of a page. `scrollToTop()` scrolls it to the top, for example on a tap on the status bar or on the current tab. With `reverse`, it listens for `scrollToBottom()` instead, for example for a "go to the end" button in a chat. Only the visible page listens: a page hidden in a `<RouteCache>` stops its effects.
-- Set `onPull` for pull to refresh. When the box is at the top, a touch that drags down pulls a round button with a down arrow in from the top. Past 64px the button lights up (the `solid` look). Let go then, and it calls `onPull` and shows a spinner until the promise it returns settles. Then it shows a green tick (or a red cross when the promise rejects) and slides back up. A new pull cannot start before then. Do not use it with `reverse`.
+- Set `onPull` for pull to refresh. When the box is at the top, a touch that drags down pulls the content down with the finger, and a round button with a down arrow shows in the gap above it. The finger move writes straight to the page (like `useSwipe()`), so the page does not render again on each move. A sideways move or a second finger does not start a pull. Past 64px the button lights up (the `solid` look) and shows a refresh arrow. Let go then, and it calls `onPull` and shows a spinner until the promise it returns settles. Then it shows a green tick (or a red cross when the promise rejects), and the content slides back up. A new pull cannot start before then. Do not use it with `reverse`.
 - Overscroll stops at the box edge (`overscroll-behavior: none`), so a scroll inside the box never scrolls the page behind it.
 - When the box has keyboard focus, it shows a focus outline.
 
@@ -134,16 +134,15 @@ import { Card, Paragraph, Scroll } from "shelving/ui";
 
 ## Styling
 
-Override these hooks at `:root`. The pull to refresh button is a `<Button>`, so the `--button-*` hooks also style it.
+Override these hooks at `:root`. The pull to refresh button is a `<Button>`, so the `--button-*` hooks style it (its shadow is `--button-shadow`, the same as every other button).
 
 | Variable                 | Styles                                                                                                  | Default                                        |
 | ------------------------ | ------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
 | `--scroll-focus-border`  | Outline when the box has keyboard focus                                                                 | `var(--stroke-focus) solid var(--color-focus)` |
 | `--scroll-inset-top`     | Space at the top of a `cover` box that the content scrolls under (layouts set it to the notch)          | `0px`                                          |
-| `--scroll-pull-shadow`   | Shadow of the pull to refresh button                                                                    | `var(--shadow-small)`                          |
-| `--scroll-pull-progress` | How far the box is pulled, from 0 to 1 (the button's position). `<Scroll>` sets it while a person pulls | `0`                                            |
+| `--scroll-pull-progress` | How far the box is pulled, from 0 to 1 (the content's and the button's position). `<Scroll>` sets it while a person pulls | `0`                                            |
 
-**Global tokens it reads** — `--stroke-focus`, `--stroke-normal`, `--color-focus`, `--shadow-small` and `--duration-normal`.
+**Global tokens it reads** — `--stroke-focus`, `--stroke-normal`, `--color-focus` and `--duration-normal`.
 
 
 ## Signatures

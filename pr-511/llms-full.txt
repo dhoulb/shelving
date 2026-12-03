@@ -62,6 +62,7 @@ See [Releases](https://github.com/dhoulb/shelving/releases) on GitHub.
 - [shelving/icon/RightIcon](icon/RightIcon.md)
 - [shelving/icon/ShrinkIcon](icon/ShrinkIcon.md)
 - [shelving/icon/SuccessIcon](icon/SuccessIcon.md)
+- [shelving/icon/TickIcon](icon/TickIcon.md)
 - [shelving/icon/UpIcon](icon/UpIcon.md)
 - [shelving/icon/WarningIcon](icon/WarningIcon.md)
 - [shelving/markup](markup.md): A rule-based Markdown renderer that turns user-facing text into React nodes.
@@ -2916,6 +2917,13 @@ const user = await provider.call(getUser, { id: "u_123" });
 ```
 
 In practice you wrap it — e.g. `new ValidationAPIProvider(new ClientAPIProvider({ url }))` — so payloads and results are validated. See `shelving/api` for building a provider chain.
+
+## Errors
+
+The error messages are short enough to show to people as they are:
+
+- When the request cannot reach the server (no connection, or the server is down), it throws `NetworkError` with "No network connection".
+- When the response is not OK, it throws `ResponseError`. A server error (5xx) always says "Unknown server error". Any other status uses the message from a JSON body (`{ message }`) or a `text/plain` body, or else the standard message for its status from `STATUS_MESSAGES`, for example "Not found". Any other body, such as a proxy's HTML page, is never shown. The `Response` is the error's `cause`.
 
 
 ## Signatures
@@ -7826,6 +7834,23 @@ function requirePositive(n: number): number {
 
 `RequestError` has named subclasses for common HTTP status codes: `UnauthorizedError` (401), `ForbiddenError` (403), `NotFoundError` (404), `MethodNotAllowedError` (405), and `UnprocessableError` (422).
 
+## Standard messages
+
+`STATUS_MESSAGES` holds a short message for each common HTTP status code, written to show to people as it is. `RequestError`, its subclasses and `ResponseError` use it as their default message, and `getStatusMessage()` looks one up. A server error (5xx), or any code with no message, says "Unknown server error". `NetworkError` says "No network connection". The API client providers fill in the same messages for a failed response with no message of its own, so an app shows the same words for the same failure everywhere.
+
+| Code           | Message              |
+| -------------- | -------------------- |
+| 400            | Invalid request      |
+| 401            | Not signed in        |
+| 403            | Not allowed          |
+| 404            | Not found            |
+| 405            | Method not allowed   |
+| 409            | Already exists       |
+| 413            | Too big              |
+| 422            | Invalid data         |
+| 429            | Too many requests    |
+| 5xx, any other | Unknown server error |
+
 See each class's own page for focused usage examples.
 
 ## Usage
@@ -7863,6 +7888,7 @@ try {
 ## Functions
 
 - [setBaseErrorOptions()](error/setBaseErrorOptions.md): Apply BaseErrorOptions to an error instance by copying contextual fields onto it and trimming its stack.
+- [getStatusMessage()](error/getStatusMessage.md): Get the standard message for an HTTP status code from STATUS_MESSAGES.
 
 ## Classes
 
@@ -7884,6 +7910,10 @@ try {
 
 - [BaseErrorOptions](error/BaseErrorOptions.md): Options for BaseError that provide additional helpful error functionality.
 - [BaseError](error/BaseError.md): An Error that provides additional helpful functionality.
+
+## Constants
+
+- [STATUS_MESSAGES](error/STATUS_MESSAGES.md): Standard messages for HTTP status codes, short enough to show to people as they are.
 
 
 ---
@@ -8019,7 +8049,7 @@ throw new Errors([new ValueError("Bad name"), new ValueError("Bad age")], "Valid
 
 Thrown in the event of network issues e.g. the user's internet connection is down, or the server is down.
 
-Thrown on a network-level failure — a connection refused, a server unreachable, a request that never completed. Use it for transport problems, as distinct from a response that arrived but indicated an error (`ResponseError`).
+Thrown on a network-level failure — a connection refused, a server unreachable, a request that never completed. Use it for transport problems, as distinct from a response that arrived but indicated an error (`ResponseError`). With no message, it says "No network connection".
 
 ## Usage
 
@@ -8030,7 +8060,7 @@ async function fetchData(url: string): Promise<Response> {
 	try {
 		return await fetch(url);
 	} catch {
-		throw new NetworkError("Could not reach server");
+		throw new NetworkError();
 	}
 }
 ```
@@ -8048,7 +8078,7 @@ new NetworkError(message?: string, options: BaseErrorOptions = {})
 
 | Param | Type | Description |
 | --- | --- | --- |
-| `message` | `string` | Optional human-readable description of the network problem. Optional. |
+| `message` | `string` | Optional human-readable description of the network problem. Defaults to "No network connection". Optional. |
 | `options` | `BaseErrorOptions` | Defaults to `{}`. |
 | `.caller` | `AnyCaller \| undefined` | Modify the stack to trim off lines after a certain calling function. Optional. |
 
@@ -8076,6 +8106,8 @@ Thrown when an incoming request is malformed or unacceptable — the HTTP 4xx ra
 
 `RequestError` has named subclasses for common HTTP status codes, each setting its own `.code`: `UnauthorizedError` (401), `ForbiddenError` (403), `NotFoundError` (404), `MethodNotAllowedError` (405), and `UnprocessableError` (422). Throw the most specific class that fits.
 
+With no message, each error uses the standard message for its code from `STATUS_MESSAGES`: `new NotFoundError()` says "Not found". Pass a message to say more.
+
 ## Usage
 
 ```ts
@@ -8102,7 +8134,7 @@ new RequestError(message?: string, { code = 400, ...options }: RequestErrorOptio
 
 | Param | Type | Description |
 | --- | --- | --- |
-| `message` | `string` | Optional human-readable description of why the request was rejected. Optional. |
+| `message` | `string` | Optional human-readable description of why the request was rejected. Defaults to the code's message in `STATUS_MESSAGES`. Optional. |
 | `options` | `RequestErrorOptions` | Defaults to `{}`. |
 
 ## Returns
@@ -8366,13 +8398,15 @@ Error thrown when a received HTTP response isn't OK.
 
 Thrown when a received response indicates an error — the HTTP 4xx/5xx range. Its `.code` property defaults to `400`. Use it for a response that arrived but was unsuccessful, as distinct from a transport failure (`NetworkError`).
 
+With no message, it uses the standard message for its code from `getStatusMessage()`: `new ResponseError(undefined, { code: 404 })` says "Not found", and any 5xx or unknown code says "Unknown server error".
+
 ## Usage
 
 ```ts
 import { ResponseError } from "shelving/error";
 
 function checkResponse(res: Response): void {
-	if (!res.ok) throw new ResponseError(res.statusText, { code: res.status });
+	if (!res.ok) throw new ResponseError(undefined, { code: res.status });
 }
 ```
 
@@ -8389,7 +8423,7 @@ new ResponseError(message?: string, { code = 400, ...options }: ResponseErrorOpt
 
 | Param | Type | Description |
 | --- | --- | --- |
-| `message` | `string` | Optional human-readable description of why the response was rejected. Optional. |
+| `message` | `string` | Optional human-readable description of why the response was rejected. Defaults to the code's message in `STATUS_MESSAGES`. Optional. |
 | `options` | `ResponseErrorOptions` | Defaults to `{}`. |
 
 ## Returns
@@ -8403,6 +8437,60 @@ new ResponseError(message?: string, { code = 400, ...options }: ResponseErrorOpt
 | Property | Type | Description |
 | --- | --- | --- |
 | `code` | `number` | HTTP status code for the response. Read only. |
+
+
+---
+
+# STATUS_MESSAGES
+
+- Kind: constant
+- Import: `import { STATUS_MESSAGES } from "shelving/error";`
+
+Standard messages for HTTP status codes, short enough to show to people as they are.
+- Error classes use them as their default message: `new NotFoundError()` says "Not found".
+- Look one up with `getStatusMessage()`. It says "Unknown server error" for every server error (5xx) and for any
+  code not listed here.
+
+## Signatures
+
+```ts
+STATUS_MESSAGES: { readonly [code: number]: string }
+```
+
+
+---
+
+# getStatusMessage()
+
+- Kind: function
+- Import: `import { getStatusMessage } from "shelving/error";`
+
+Get the standard message for an HTTP status code from `STATUS_MESSAGES`.
+- Every server error (5xx), and any code with no message of its own, says "Unknown server error".
+
+## Signatures
+
+```ts
+getStatusMessage(code: number): string
+```
+
+## Parameters
+
+| Param | Type | Description |
+| --- | --- | --- |
+| `code` | `number` | The HTTP status code. |
+
+## Returns
+
+| Type | Description |
+| --- | --- |
+| `string` | The message for the code. |
+
+## Examples
+
+```ts
+getStatusMessage(404) // "Not found"
+```
 
 
 ---
@@ -10173,6 +10261,30 @@ Icon to shrink, e.g. to exit fullscreen, used in `<FullscreenButton>`.
 Icon for `status="success"` in `<Icon>`.
 - Default is the Heroicons `CheckCircleIcon`.
 - Swap it for your own icon with a `paths` entry for `shelving/icon/SuccessIcon` in your `tsconfig.json`. See `README.md` in this folder.
+
+
+---
+
+# shelving/icon/TickIcon
+
+- Kind: module
+- Import: `import { … } from "shelving/icon/TickIcon";`
+
+## Constants
+
+- [TickIcon](icon/TickIcon/TickIcon.md): Icon for a done action, a plain tick with no circle, for example on the pull to refresh button of <Scroll>.
+
+
+---
+
+# TickIcon
+
+- Kind: constant
+- Import: `import { TickIcon } from "shelving/icon/TickIcon";`
+
+Icon for a done action, a plain tick with no circle, for example on the pull to refresh button of `<Scroll>`.
+- Default is the Heroicons `CheckIcon`.
+- Swap it for your own icon with a `paths` entry for `shelving/icon/TickIcon` in your `tsconfig.json`. See `README.md` in this folder.
 
 
 ---
@@ -39499,7 +39611,7 @@ A box that scrolls its content on one or both axes. Use it for a wide table on a
 - A `cover` box pads its top by `--scroll-inset-top`, and the content scrolls up under that space. `<AppLayout>` and `<FixedLayout>` set it to the notch (the top safe-area inset). A `cover` box inside another one has no top inset.
 - Set `reverse` to start at the end and stay there when the content grows, for example a chat. Put the content in one child: only the scroll is reversed, so the child keeps its own order. No script is needed.
 - Set `main` on the main scroll area of a page. `scrollToTop()` scrolls it to the top, for example on a tap on the status bar or on the current tab. With `reverse`, it listens for `scrollToBottom()` instead, for example for a "go to the end" button in a chat. Only the visible page listens: a page hidden in a `<RouteCache>` stops its effects.
-- Set `onPull` for pull to refresh. When the box is at the top, a touch that drags down pulls a round button with a down arrow in from the top. Past 64px the button lights up (the `solid` look). Let go then, and it calls `onPull` and shows a spinner until the promise it returns settles. Then it shows a green tick (or a red cross when the promise rejects) and slides back up. A new pull cannot start before then. Do not use it with `reverse`.
+- Set `onPull` for pull to refresh. When the box is at the top, a touch that drags down pulls the content down with the finger, and a round button with a down arrow shows in the gap above it. The finger move writes straight to the page (like `useSwipe()`), so the page does not render again on each move. A sideways move or a second finger does not start a pull. Past 64px the button lights up (the `solid` look) and shows a refresh arrow. Let go then, and it calls `onPull` and shows a spinner until the promise it returns settles. Then it shows a green tick (or a red cross when the promise rejects), and the content slides back up. A new pull cannot start before then. Do not use it with `reverse`.
 - Overscroll stops at the box edge (`overscroll-behavior: none`), so a scroll inside the box never scrolls the page behind it.
 - When the box has keyboard focus, it shows a focus outline.
 
@@ -39616,16 +39728,15 @@ import { Card, Paragraph, Scroll } from "shelving/ui";
 
 ## Styling
 
-Override these hooks at `:root`. The pull to refresh button is a `<Button>`, so the `--button-*` hooks also style it.
+Override these hooks at `:root`. The pull to refresh button is a `<Button>`, so the `--button-*` hooks style it (its shadow is `--button-shadow`, the same as every other button).
 
 | Variable                 | Styles                                                                                                  | Default                                        |
 | ------------------------ | ------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
 | `--scroll-focus-border`  | Outline when the box has keyboard focus                                                                 | `var(--stroke-focus) solid var(--color-focus)` |
 | `--scroll-inset-top`     | Space at the top of a `cover` box that the content scrolls under (layouts set it to the notch)          | `0px`                                          |
-| `--scroll-pull-shadow`   | Shadow of the pull to refresh button                                                                    | `var(--shadow-small)`                          |
-| `--scroll-pull-progress` | How far the box is pulled, from 0 to 1 (the button's position). `<Scroll>` sets it while a person pulls | `0`                                            |
+| `--scroll-pull-progress` | How far the box is pulled, from 0 to 1 (the content's and the button's position). `<Scroll>` sets it while a person pulls | `0`                                            |
 
-**Global tokens it reads** — `--stroke-focus`, `--stroke-normal`, `--color-focus`, `--shadow-small` and `--duration-normal`.
+**Global tokens it reads** — `--stroke-focus`, `--stroke-normal`, `--color-focus` and `--duration-normal`.
 
 
 ## Signatures

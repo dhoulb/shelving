@@ -1,2 +1,0 @@
-import{Pt}from"./chunk-2ahczv2x.js";import{Jr,te}from"./chunk-bkdtf7d0.js";import{nn}from"./chunk-kxzfnd5b.js";import{r}from"./chunk-90kryzxh.js";function ze(t,e,i=e){if(!t)return;if(Pt(t))return t;if(typeof t!=="string")return;if(nn(t)&&!t.startsWith("//"))return te(`.${t}`,i);return Jr(t,e??i)}function Nr(t,e,i,m=Nr){let n=ze(t,e,i);if(!n)throw new r("Invalid link",{received:t,caller:m});return n}
-export{ze,Nr};
