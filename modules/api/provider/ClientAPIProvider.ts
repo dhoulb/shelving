@@ -141,12 +141,14 @@ export class ClientAPIProvider<P = unknown, R = unknown> extends APIProvider<P, 
 	}
 
 	/**
-	 * Internal message for a failed response whose body has no message of its own.
-	 * - A server error (5xx) says "Unknown server error", so people see the same words for it everywhere.
-	 * - Any other status says `Error {status}`, e.g. `Error 404`.
+	 * Internal message for a failed response.
+	 * - A server error (5xx) always says "Unknown server error", so people see the same words for it everywhere,
+	 *   and never see a proxy's HTML error page. The `Response` stays on the error's `cause`.
+	 * - Any other status uses the message in the body, or else says `Error {status}`, e.g. `Error 404`.
 	 */
-	protected _getStatusMessage(status: number): string {
-		return status >= 500 ? "Unknown server error" : `Error ${status}`;
+	protected _getErrorMessage(content: unknown, status: number): string {
+		if (status >= 500) return "Unknown server error";
+		return getMessage(content) || `Error ${status}`;
 	}
 
 	/** Internal implementation function for `createRequest()` used for requests that have a body.  */
@@ -185,7 +187,7 @@ export class ClientAPIProvider<P = unknown, R = unknown> extends APIProvider<P, 
 	): Promise<RR> {
 		const { ok, status } = response;
 		const content = await parseResponseBody(response, caller);
-		if (!ok) throw new ResponseError(getMessage(content) ?? this._getStatusMessage(status), { code: status, cause: response, caller });
+		if (!ok) throw new ResponseError(this._getErrorMessage(content, status), { code: status, cause: response, caller });
 		return content as RR;
 	}
 }
