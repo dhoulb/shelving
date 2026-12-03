@@ -136,10 +136,10 @@ import { Card, Paragraph, Scroll } from "shelving/ui";
 
 Override these hooks at `:root`. The pull to refresh button is a `<Button>`, so the `--button-*` hooks style it (its shadow is `--button-shadow`, the same as every other button).
 
-| Variable                 | Styles                                                                                                  | Default                                        |
-| ------------------------ | ------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
-| `--scroll-focus-border`  | Outline when the box has keyboard focus                                                                 | `var(--stroke-focus) solid var(--color-focus)` |
-| `--scroll-inset-top`     | Space at the top of a `cover` box that the content scrolls under (layouts set it to the notch)          | `0px`                                          |
+| Variable                 | Styles                                                                                                                    | Default                                        |
+| ------------------------ | ------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------- |
+| `--scroll-focus-border`  | Outline when the box has keyboard focus                                                                                   | `var(--stroke-focus) solid var(--color-focus)` |
+| `--scroll-inset-top`     | Space at the top of a `cover` box that the content scrolls under (layouts set it to the notch)                            | `0px`                                          |
 | `--scroll-pull-progress` | How far the box is pulled, from 0 to 1 (the content's and the button's position). `<Scroll>` sets it while a person pulls | `0`                                            |
 
 **Global tokens it reads** — `--stroke-focus`, `--stroke-normal`, `--color-focus` and `--duration-normal`.
