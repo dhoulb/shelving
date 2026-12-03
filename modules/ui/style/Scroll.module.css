@@ -2,20 +2,13 @@
 @import url("Color.module.css");
 @import url("Stroke.module.css");
 @import url("Shadow.module.css");
-@import url("Space.module.css");
-@import url("Tint.module.css");
+@import url("Duration.module.css");
 
 @layer defaults {
-	/* The pull to refresh spinner's shadow, and how far the box is pulled (0 to 1, set on the spinner while a person pulls). */
+	/* The pull to refresh button's shadow, and how far the box is pulled (0 to 1, set on the button while a person pulls). */
 	:root {
 		--scroll-pull-shadow: var(--shadow-small);
 		--scroll-pull-progress: 0;
-	}
-
-	/* The pull to refresh spinner's circle. */
-	:root,
-	:global(.tint) {
-		--scroll-pull-background: var(--tint-100);
 	}
 
 	.horizontal {
@@ -70,7 +63,7 @@
 		}
 	}
 
-	/* The pull to refresh spinner: a circle that slides down over the top of the box as the person pulls. It takes no space. */
+	/* The pull to refresh button: a round button that slides down over the top of the box as the person pulls. It takes no space. */
 	.pull {
 		position: sticky;
 		z-index: 1;
@@ -84,17 +77,17 @@
 		> * {
 			display: flex;
 			flex: none;
-			align-items: center;
-			justify-content: center;
-			aspect-ratio: 1;
-			padding: var(--space-xsmall);
-			border-radius: 50%;
+			margin: 0;
 			box-shadow: var(--scroll-pull-shadow);
-			background: var(--scroll-pull-background);
+			cursor: default;
 
-			/* Start fully above the top edge, and end with the circle's bottom 64px down (the pull distance in `Scroll.tsx`). */
-			opacity: var(--scroll-pull-progress);
+			/* Start fully above the top edge, and end with the button's bottom 64px down (the pull distance in `Scroll.tsx`). */
 			transform: translateY(calc(var(--scroll-pull-progress) * 64px - 100%));
+		}
+
+		/* After a pull, the button slides back up. The time matches `_PULL_HIDE` in `Scroll.tsx`. */
+		&.hide > * {
+			transition: transform var(--duration-normal);
 		}
 	}
 
