@@ -1,8 +1,9 @@
-import { type CSSProperties, type ReactElement, type RefObject, useEffect, useRef, useState } from "react";
+import { type ReactElement, type RefObject, useEffect, useRef, useState } from "react";
+import { CloseIcon } from "shelving/icon/CloseIcon";
 import { DownIcon } from "shelving/icon/DownIcon";
-import { ErrorIcon } from "shelving/icon/ErrorIcon";
 import { LoadingIcon } from "shelving/icon/LoadingIcon";
-import { SuccessIcon } from "shelving/icon/SuccessIcon";
+import { RetryIcon } from "shelving/icon/RetryIcon";
+import { TickIcon } from "shelving/icon/TickIcon";
 import { getDelay } from "../../util/async.js";
 import { getButtonClass } from "../button/Button.js";
 import { Icon } from "../misc/Icon.js";
@@ -16,6 +17,7 @@ const SCROLL_VERTICAL_CLASS = getModuleClass(SCROLLABLE_CSS, "vertical");
 const SCROLL_COVER_CLASS = getModuleClass(SCROLLABLE_CSS, "cover");
 const SCROLL_REVERSE_CLASS = getModuleClass(SCROLLABLE_CSS, "reverse");
 const SCROLL_PULL_CLASS = getModuleClass(SCROLLABLE_CSS, "pull");
+const SCROLL_PULLING_CLASS = getModuleClass(SCROLLABLE_CSS, "pulling");
 const SCROLL_HIDE_CLASS = getModuleClass(SCROLLABLE_CSS, "hide");
 
 /**
@@ -65,6 +67,12 @@ export interface ScrollComponentProps extends ChildProps, ScrollVariants {
 /** How far a pull goes, in pixels, before letting go calls `onPull`. */
 const _PULL_DISTANCE = 64;
 
+/** How far a finger moves before the pull decides if it goes down, in pixels (the same as `useSwipe()`). */
+const _PULL_SLOP = 8;
+
+/** Elements whose own touch handling a pull never takes over. */
+const _PULL_FIELDS = "input, textarea, select, [contenteditable]";
+
 /** How long the tick (or the error) shows after `onPull` settles, before the button slides away, in milliseconds. */
 const _PULL_RESULT = 600;
 
@@ -74,21 +82,21 @@ const _PULL_HIDE = 300;
 /**
  * The state of a pull.
  * - `pull`: the person pulls, but not far enough yet (a down arrow).
- * - `ready`: pulled far enough, so letting go calls `onPull` (the `solid` look).
+ * - `ready`: pulled far enough, so letting go calls `onPull` (a refresh arrow, and the `solid` look).
  * - `busy`: `onPull` runs (a spinner).
- * - `success`: `onPull` resolved (a green tick), and the button slides away.
- * - `error`: `onPull` rejected (a red cross), and the button slides away.
+ * - `success`: `onPull` resolved (a green tick, `TickIcon`), and the button slides away.
+ * - `error`: `onPull` rejected (a red cross, `CloseIcon`), and the button slides away.
  */
 type PullState = "pull" | "ready" | "busy" | "success" | "error";
 
 /**
  * Track a pull down from the top of the scroll box `ref`, and call `onPull` when the person lets go past `_PULL_DISTANCE`.
- * - Returns how far the box is pulled, from 0 to 1 (half the finger's move, divided by `_PULL_DISTANCE`), and the state of the pull.
- * - A pull starts only at the top of the box, only with a touch, and not before the last pull has slid away.
+ * - Writes how far the box is pulled to `--scroll-pull-progress` on the box, from 0 to 1 (half the finger's move, divided by `_PULL_DISTANCE`).
+ * - Returns the state of the pull. It changes only a few times in a pull, so the page renders again only then.
+ * - A pull starts only at the top of the box, only with one finger that moves down (not sideways), not on a field, and not before the last pull has slid away.
  * - A rejection from `onPull` is reported on the console.
  */
-function usePull(ref: RefObject<HTMLDivElement | null>, onPull: (() => Promise<void> | void) | undefined): [number, PullState] {
-	const [progress, setProgress] = useState(0);
+function usePull(ref: RefObject<HTMLDivElement | null>, onPull: (() => Promise<void> | void) | undefined): PullState {
 	const [state, setState] = useState<PullState>("pull");
 	const pull = useRef(onPull);
 	pull.current = onPull;
@@ -96,25 +104,52 @@ function usePull(ref: RefObject<HTMLDivElement | null>, onPull: (() => Promise<v
 	useEffect(() => {
 		const element = ref.current;
 		if (!element || !enabled) return;
+		// Like `useSwipe()`, write the position straight to the scroll box, so a finger move never renders the page again.
+		// The content moves down with the finger, and the button shows in the gap above it.
+		// `hide` slides both back up with a transition. At 0 neither moves, and the button is hidden.
+		const setProgress = (progress: number, hide = false) => {
+			element.style.setProperty("--scroll-pull-progress", String(progress));
+			if (SCROLL_PULLING_CLASS) element.classList.toggle(SCROLL_PULLING_CLASS, !!progress || hide);
+			if (SCROLL_HIDE_CLASS) element.classList.toggle(SCROLL_HIDE_CLASS, hide);
+		};
 		let running = false;
-		let start: number | undefined;
+		let start: { readonly x: number; readonly y: number } | undefined;
+		let engaged = false;
 		let moved = 0;
 		const onStart = (e: TouchEvent) => {
-			start = !running && element.scrollTop <= 0 ? e.touches[0]?.clientY : undefined;
+			const touch = e.touches[0];
+			const field = e.target instanceof Element && e.target.closest(_PULL_FIELDS);
+			start =
+				!running && !field && touch && e.touches.length === 1 && element.scrollTop <= 0
+					? { x: touch.clientX, y: touch.clientY }
+					: undefined;
+			engaged = false;
 			moved = 0;
 		};
 		const onMove = (e: TouchEvent) => {
-			const y = e.touches[0]?.clientY;
-			if (start === undefined || y === undefined) return;
-			if (element.scrollTop > 0) start = undefined;
-			moved = start === undefined ? 0 : Math.min(Math.max(0, (y - start) / 2 / _PULL_DISTANCE), 1);
+			const touch = e.touches[0];
+			if (!start || !touch) return;
+			const dx = touch.clientX - start.x;
+			const dy = touch.clientY - start.y;
+			// Like `useSwipe()`, wait until the finger moves past the slop, then lock the direction: a pull only goes down.
+			// A sideways move (a tab swipe, a back swipe) or a second finger never starts a pull.
+			if (!engaged) {
+				if (Math.hypot(dx, dy) < _PULL_SLOP) return;
+				if (e.touches.length !== 1 || dy <= Math.abs(dx) || element.scrollTop > 0) {
+					start = undefined;
+					return;
+				}
+				engaged = true;
+			}
+			moved = Math.min(Math.max(0, dy / 2 / _PULL_DISTANCE), 1);
 			setProgress(moved);
-			setState(moved >= 1 ? "ready" : "pull");
+			setState(moved >= 1 ? "ready" : "pull"); // Renders only when the state changes.
 		};
 		const onEnd = async () => {
-			if (start === undefined && !moved) return;
+			if (!engaged) return;
 			const pulled = moved >= 1;
 			start = undefined;
+			engaged = false;
 			moved = 0;
 			if (!pulled) return setProgress(0);
 			running = true;
@@ -127,8 +162,9 @@ function usePull(ref: RefObject<HTMLDivElement | null>, onPull: (() => Promise<v
 				setState("error");
 			}
 			await getDelay(_PULL_RESULT);
-			setProgress(0);
+			setProgress(0, true);
 			await getDelay(_PULL_HIDE);
+			setProgress(0);
 			setState("pull");
 			running = false;
 		};
@@ -143,16 +179,16 @@ function usePull(ref: RefObject<HTMLDivElement | null>, onPull: (() => Promise<v
 			element.removeEventListener("touchcancel", onEnd);
 		};
 	}, [ref, enabled]);
-	return [progress, state];
+	return state;
 }
 
 /** The icon in the pull button for each state. */
 const _PULL_ICONS: { readonly [K in PullState]: ReactElement } = {
 	pull: <Icon icon={DownIcon} />,
-	ready: <Icon icon={DownIcon} />,
+	ready: <Icon icon={RetryIcon} />,
 	busy: <Icon icon={LoadingIcon} />,
-	success: <Icon icon={SuccessIcon} />,
-	error: <Icon icon={ErrorIcon} />,
+	success: <Icon icon={TickIcon} />,
+	error: <Icon icon={CloseIcon} />,
 };
 
 /**
@@ -168,15 +204,11 @@ const _PULL_ICONS: { readonly [K in PullState]: ReactElement } = {
 export function Scroll({ children, main = false, onPull, ...props }: ScrollComponentProps): ReactElement {
 	const ref = useRef<HTMLDivElement>(null);
 	useScrollToEvents(ref, main, props.reverse);
-	const [progress, state] = usePull(ref, onPull);
+	const state = usePull(ref, onPull);
 	return (
 		<div ref={ref} className={getScrollClass(props)}>
-			{(!!progress || state !== "pull") && (
-				<div
-					className={getClass(SCROLL_PULL_CLASS, !progress && SCROLL_HIDE_CLASS)}
-					style={{ "--scroll-pull-progress": progress } as CSSProperties}
-					aria-hidden="true"
-				>
+			{onPull && (
+				<div className={SCROLL_PULL_CLASS} aria-hidden="true">
 					<span
 						className={getButtonClass({
 							round: true,

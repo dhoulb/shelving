@@ -1,13 +1,11 @@
 @import url("layers.css");
 @import url("Color.module.css");
 @import url("Stroke.module.css");
-@import url("Shadow.module.css");
 @import url("Duration.module.css");
 
 @layer defaults {
-	/* The pull to refresh button's shadow, and how far the box is pulled (0 to 1, set on the button while a person pulls). */
+	/* How far the box is pulled (0 to 1, set on the pull to refresh button while a person pulls). */
 	:root {
-		--scroll-pull-shadow: var(--shadow-small);
 		--scroll-pull-progress: 0;
 	}
 
@@ -63,7 +61,7 @@
 		}
 	}
 
-	/* The pull to refresh button: a round button that slides down over the top of the box as the person pulls. It takes no space. */
+	/* The pull to refresh button: a round button that sits in the gap above the content while the person pulls. It takes no space. */
 	.pull {
 		position: sticky;
 		z-index: 1;
@@ -73,20 +71,32 @@
 		justify-content: center;
 		block-size: 0;
 		overflow: visible;
+		visibility: hidden;
 
 		> * {
 			display: flex;
 			flex: none;
 			margin: 0;
-			box-shadow: var(--scroll-pull-shadow);
 			cursor: default;
 
-			/* Start fully above the top edge, and end with the button's bottom 64px down (the pull distance in `Scroll.tsx`). */
-			transform: translateY(calc(var(--scroll-pull-progress) * 64px - 100%));
+			/* Centred in the 64px gap (the pull distance in `Scroll.tsx`) above the content. At 0 it is fully above the top edge. */
+			transform: translateY(calc((var(--scroll-pull-progress) - 0.5) * 64px - 50%));
+		}
+	}
+
+	/* While a person pulls (and while the refresh runs), the content moves down with the finger, and the button shows. */
+	.pulling {
+		> .pull {
+			visibility: visible;
 		}
 
-		/* After a pull, the button slides back up. The time matches `_PULL_HIDE` in `Scroll.tsx`. */
-		&.hide > * {
+		> :not(.pull) {
+			transform: translateY(calc(var(--scroll-pull-progress) * 64px));
+		}
+
+		/* After a pull, the content and the button slide back up. The time matches `_PULL_HIDE` in `Scroll.tsx`. */
+		&.hide > *,
+		&.hide > .pull > * {
 			transition: transform var(--duration-normal);
 		}
 	}
