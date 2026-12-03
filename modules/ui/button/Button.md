@@ -274,13 +274,22 @@ const click = () => {};
 
 `onClick` makes a `<button>`, and `href` makes a link. A button with neither shows as text.
 
-```tsx
+```tsx live
 import { Button, notifySuccess, Notices } from "shelving/ui";
 
 <Button onClick={() => notifySuccess("Saved")} solid color="primary">Save</Button>
-<Button href="https://shelving.cc/" target="_blank">Open the docs</Button>
 <Button onClick={() => Promise.reject("Could not delete")} status="error">Delete</Button>
 <Notices />
+```
+
+Add `target="_blank"` to open a link in a new tab.
+
+```tsx
+import { Button } from "shelving/ui";
+
+<Button href="https://shelving.cc/" target="_blank">
+	Open the docs
+</Button>;
 ```
 
 ### Context menu
