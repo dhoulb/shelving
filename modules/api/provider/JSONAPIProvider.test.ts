@@ -58,7 +58,7 @@ describe("JSONAPIProvider", () => {
 		}
 	});
 
-	test("fetch() throws ResponseError with the status for a client error whose body is not JSON", async () => {
+	test("fetch() throws ResponseError with the standard message for a client error whose body is not JSON", async () => {
 		const originalFetch = globalThis.fetch;
 		try {
 			// @ts-expect-error Testing replacement.
@@ -67,7 +67,7 @@ describe("JSONAPIProvider", () => {
 			const provider = new JSONAPIProvider({ url: "https://api.example.com/" });
 			const endpoint = GET("/echo", DATA({ id: STRING }), STRING);
 
-			await expect(provider.call(endpoint, { id: "1" })).rejects.toMatchObject({ message: "Error 404", code: 404 });
+			await expect(provider.call(endpoint, { id: "1" })).rejects.toMatchObject({ message: "Not found", code: 404 });
 		} finally {
 			globalThis.fetch = originalFetch;
 		}

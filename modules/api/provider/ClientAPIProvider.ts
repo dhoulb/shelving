@@ -141,14 +141,12 @@ export class ClientAPIProvider<P = unknown, R = unknown> extends APIProvider<P, 
 	}
 
 	/**
-	 * Internal message for a failed response.
-	 * - A server error (5xx) always says "Unknown server error", so people see the same words for it everywhere,
-	 *   and never see a proxy's HTML error page. The `Response` stays on the error's `cause`.
-	 * - Any other status uses the message in the body, or else says `Error {status}`, e.g. `Error 404`.
+	 * Internal message for a failed response, or `undefined` to use the standard message for its status (`STATUS_MESSAGES`).
+	 * - A server error (5xx) always uses the standard message, "Unknown server error". The `Response` stays on the error's `cause`.
+	 * - Any other status uses the message in the body, if it has one.
 	 */
-	protected _getErrorMessage(content: unknown, status: number): string {
-		if (status >= 500) return "Unknown server error";
-		return getMessage(content) || `Error ${status}`;
+	protected _getErrorMessage(content: unknown, status: number): string | undefined {
+		return (status < 500 && getMessage(content)) || undefined;
 	}
 
 	/** Internal implementation function for `createRequest()` used for requests that have a body.  */
@@ -173,7 +171,7 @@ export class ClientAPIProvider<P = unknown, R = unknown> extends APIProvider<P, 
 		} catch (thrown) {
 			// `fetch()` throws a `TypeError` for a network failure. An abort throws something else, and stays as it is.
 			if (thrown instanceof TypeError && !request.signal.aborted) {
-				throw new NetworkError("No network connection", { cause: thrown, caller: this.fetch });
+				throw new NetworkError(undefined, { cause: thrown, caller: this.fetch });
 			}
 			throw thrown;
 		}

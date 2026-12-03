@@ -1,4 +1,5 @@
 import { type BaseError, type BaseErrorOptions, setBaseErrorOptions } from "./BaseError.js";
+import { getStatusMessage } from "./status.js";
 
 /** Options for `RequestError`. */
 interface RequestErrorOptions extends BaseErrorOptions {
@@ -27,9 +28,9 @@ export class RequestError extends Error implements BaseError {
 	 */
 	readonly code: number;
 
-	/** @param message Optional human-readable description of why the request was rejected. */
+	/** @param message Optional human-readable description of why the request was rejected. Defaults to the code's message in `STATUS_MESSAGES`. */
 	constructor(message?: string, { code = 400, ...options }: RequestErrorOptions = {}) {
-		super(message, options);
+		super(message ?? getStatusMessage(code), options);
 		this.code = code;
 		setBaseErrorOptions(RequestError, this, options);
 	}

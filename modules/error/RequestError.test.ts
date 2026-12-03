@@ -1,5 +1,15 @@
 import { describe, expect, test } from "bun:test";
-import { ForbiddenError, NotFoundError, RequestError, UnauthorizedError, UnprocessableError } from "shelving/error";
+import {
+	ForbiddenError,
+	getStatusMessage,
+	NetworkError,
+	NotFoundError,
+	RequestError,
+	ResponseError,
+	STATUS_MESSAGES,
+	UnauthorizedError,
+	UnprocessableError,
+} from "shelving/error";
 
 describe("RequestError", () => {
 	test("code is correct", () => {
@@ -129,5 +139,32 @@ describe("ForbiddenError", () => {
 				expect.unreachable();
 			}
 		}
+	});
+});
+describe("default messages", () => {
+	test("request errors use the standard message for their code", () => {
+		expect(new RequestError().message).toBe("Invalid request");
+		expect(new UnauthorizedError().message).toBe("Not signed in");
+		expect(new ForbiddenError().message).toBe("Not allowed");
+		expect(new NotFoundError().message).toBe("Not found");
+		expect(new UnprocessableError().message).toBe("Invalid data");
+		expect(new RequestError(undefined, { code: 429 }).message).toBe("Too many requests");
+	});
+	test("a message passed in wins", () => {
+		expect(new NotFoundError("User not found").message).toBe("User not found");
+	});
+	test("response errors use the standard message for their code", () => {
+		expect(new ResponseError(undefined, { code: 404 }).message).toBe("Not found");
+		expect(new ResponseError(undefined, { code: 503 }).message).toBe("Unknown server error");
+		expect(new ResponseError(undefined, { code: 418 }).message).toBe("Unknown server error");
+	});
+	test("network errors say there is no connection", () => {
+		expect(new NetworkError().message).toBe("No network connection");
+	});
+	test("getStatusMessage() falls back to the server error message", () => {
+		expect(getStatusMessage(409)).toBe("Already exists");
+		expect(getStatusMessage(500)).toBe("Unknown server error");
+		expect(getStatusMessage(599)).toBe("Unknown server error");
+		expect(STATUS_MESSAGES[413]).toBe("Too big");
 	});
 });

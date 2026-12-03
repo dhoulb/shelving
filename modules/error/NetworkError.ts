@@ -9,8 +9,8 @@ export class NetworkError extends Error implements BaseError {
 	/** Provide additional named contextual data that is relevant to the `Error` instance. */
 	readonly [key: string]: unknown;
 
-	/** @param message Optional human-readable description of the network problem. */
-	constructor(message?: string, options: BaseErrorOptions = {}) {
+	/** @param message Optional human-readable description of the network problem. Defaults to "No network connection". */
+	constructor(message = "No network connection", options: BaseErrorOptions = {}) {
 		super(message, options);
 		setBaseErrorOptions(NetworkError, this, options);
 	}
