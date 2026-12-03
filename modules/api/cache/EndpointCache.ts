@@ -120,6 +120,23 @@ export class EndpointCache<P = unknown, R = unknown> implements AsyncDisposable 
 		await awaitValues(...this._endpoints.values().map(store => store.refresh(maxAge)));
 	}
 
+	/**
+	 * Trigger a refetch on every store that something subscribes to now (`Store.watched`), for example the stores the page on screen shows.
+	 *
+	 * @param maxAge The maximum age in milliseconds before a refetch is triggered.
+	 * @returns A promise that resolves when every refetch settles.
+	 * @example await cache.refreshWatched()
+	 * @see https://shelving.cc/api/EndpointCache/refreshWatched
+	 */
+	async refreshWatched(maxAge?: number): Promise<void> {
+		await awaitValues(
+			...this._endpoints
+				.values()
+				.filter(store => store.watched)
+				.map(store => store.refresh(maxAge)),
+		);
+	}
+
 	// Implement `AsyncDisposable`
 	[Symbol.asyncDispose](): Promise<void> {
 		return awaitDispose(

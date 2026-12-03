@@ -53,22 +53,23 @@ describe("APICache", () => {
 		expect(store.value).toBe("ok:2");
 	});
 
-	test("invalidateAll() with no endpoint marks every store of every endpoint stale", async () => {
+	test("refreshWatched() refetches only the stores that something subscribes to", async () => {
 		let count = 0;
 		const provider = new MockAPIProvider(async () => Response.json(`ok:${++count}`));
 		const cache = new APICache(provider);
-		const users = cache.get(GET("/users/{id}", DATA({ id: STRING }), STRING)).get({ id: "123" });
-		const posts = cache.get(GET("/posts/{id}", DATA({ id: STRING }), STRING)).get({ id: "456" });
-		users.loading;
-		posts.loading;
+		const watched = cache.get(GET("/users/{id}", DATA({ id: STRING }), STRING)).get({ id: "123" });
+		const unwatched = cache.get(GET("/posts/{id}", DATA({ id: STRING }), STRING)).get({ id: "456" });
+		await watched.refresh();
+		await unwatched.refresh();
+		const stop = watched.subscribe(() => undefined);
 		await runMicrotasks();
-		expect(count).toBe(2);
+		expect(watched.watched).toBe(true);
+		expect(unwatched.watched).toBe(false);
 
-		cache.invalidateAll();
-		users.loading;
-		posts.loading;
-		await runMicrotasks();
-		expect(count).toBe(4);
+		await cache.refreshWatched();
+		expect(watched.value).toBe("ok:3");
+		expect(unwatched.value).toBe("ok:2");
+		stop();
 	});
 
 	test("refetchAll() refetches every cached payload for an endpoint", async () => {

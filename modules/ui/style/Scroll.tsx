@@ -1,4 +1,4 @@
-import { type ReactElement, type RefObject, useEffect, useRef, useState } from "react";
+import { type CSSProperties, type ReactElement, type RefObject, useEffect, useRef, useState } from "react";
 import { LOADING } from "../misc/Icon.js";
 import { getClass, getModuleClass } from "../util/css.js";
 import type { ChildProps } from "../util/index.js";
@@ -60,42 +60,46 @@ const _PULL_DISTANCE = 64;
 
 /**
  * Track a pull down from the top of the scroll box `ref`, and call `onPull` when the person lets go past `_PULL_DISTANCE`.
- * - Returns how far the box is pulled (half the finger's move, at most `_PULL_DISTANCE`), and whether `onPull` is running.
- * - A pull starts only at the top of the box, and only with a touch.
+ * - Returns how far the box is pulled, from 0 to 1 (half the finger's move, divided by `_PULL_DISTANCE`). It stays at 1 while `onPull` runs.
+ * - A pull starts only at the top of the box, only with a touch, and not while `onPull` runs.
+ * - A rejection from `onPull` is reported on the console, and the spinner goes away.
  */
-function usePull(ref: RefObject<HTMLDivElement | null>, onPull: (() => Promise<void> | void) | undefined): [number, boolean] {
-	const [distance, setDistance] = useState(0);
-	const [busy, setBusy] = useState(false);
+function usePull(ref: RefObject<HTMLDivElement | null>, onPull: (() => Promise<void> | void) | undefined): number {
+	const [progress, setProgress] = useState(0);
 	const pull = useRef(onPull);
 	pull.current = onPull;
 	const enabled = !!onPull;
 	useEffect(() => {
 		const element = ref.current;
 		if (!element || !enabled) return;
+		let running = false;
 		let start: number | undefined;
 		let moved = 0;
-		const onStart = (event: TouchEvent) => {
-			start = element.scrollTop <= 0 ? event.touches[0]?.clientY : undefined;
+		const onStart = (e: TouchEvent) => {
+			start = !running && element.scrollTop <= 0 ? e.touches[0]?.clientY : undefined;
 			moved = 0;
 		};
-		const onMove = (event: TouchEvent) => {
-			const y = event.touches[0]?.clientY;
+		const onMove = (e: TouchEvent) => {
+			const y = e.touches[0]?.clientY;
 			if (start === undefined || y === undefined) return;
 			if (element.scrollTop > 0) start = undefined;
-			moved = start === undefined ? 0 : Math.min(Math.max(0, (y - start) / 2), _PULL_DISTANCE);
-			setDistance(moved);
+			moved = start === undefined ? 0 : Math.min(Math.max(0, (y - start) / 2 / _PULL_DISTANCE), 1);
+			setProgress(moved);
 		};
 		const onEnd = async () => {
-			const pulled = moved >= _PULL_DISTANCE;
+			if (start === undefined && !moved) return;
+			const pulled = moved >= 1;
 			start = undefined;
 			moved = 0;
-			if (!pulled) return setDistance(0);
-			setBusy(true);
+			if (!pulled) return setProgress(0);
+			running = true;
 			try {
 				await pull.current?.();
+			} catch (reason) {
+				console.error(reason);
 			} finally {
-				setBusy(false);
-				setDistance(0);
+				running = false;
+				setProgress(0);
 			}
 		};
 		element.addEventListener("touchstart", onStart, { passive: true });
@@ -109,7 +113,7 @@ function usePull(ref: RefObject<HTMLDivElement | null>, onPull: (() => Promise<v
 			element.removeEventListener("touchcancel", onEnd);
 		};
 	}, [ref, enabled]);
-	return [busy ? _PULL_DISTANCE : distance, busy];
+	return progress;
 }
 
 /**
@@ -125,12 +129,12 @@ function usePull(ref: RefObject<HTMLDivElement | null>, onPull: (() => Promise<v
 export function Scroll({ children, main = false, onPull, ...props }: ScrollComponentProps): ReactElement {
 	const ref = useRef<HTMLDivElement>(null);
 	useScrollToEvents(ref, main, props.reverse);
-	const [distance, busy] = usePull(ref, onPull);
+	const progress = usePull(ref, onPull);
 	return (
 		<div ref={ref} className={getScrollClass(props)}>
-			{!!distance && (
-				<div className={SCROLL_PULL_CLASS}>
-					<div style={{ transform: `translateY(${distance - 24}px)`, opacity: busy ? 1 : distance / _PULL_DISTANCE }}>{LOADING}</div>
+			{!!progress && (
+				<div className={SCROLL_PULL_CLASS} style={{ "--scroll-pull-progress": progress } as CSSProperties}>
+					<div>{LOADING}</div>
 				</div>
 			)}
 			{children}

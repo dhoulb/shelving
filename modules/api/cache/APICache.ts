@@ -1,4 +1,5 @@
 import { AVOID_REFRESH } from "../../store/FetchStore.js";
+import { awaitValues } from "../../util/async.js";
 import { awaitDispose } from "../../util/dispose.js";
 import { setMapItem } from "../../util/map.js";
 import type { Endpoint } from "../endpoint/Endpoint.js";
@@ -80,16 +81,13 @@ export class APICache<P, R> implements AsyncDisposable {
 
 	/**
 	 * Invalidate all stores for an endpoint so the next read of any payload refetches.
-	 * - With no endpoint, it invalidates every store of every endpoint, for example for pull to refresh.
 	 *
-	 * @param endpoint The endpoint whose stores should all be invalidated, or none for every endpoint.
+	 * @param endpoint The endpoint whose stores should all be invalidated.
 	 * @example cache.invalidateAll(getUser)
-	 * @example cache.invalidateAll()
 	 * @see https://shelving.cc/api/APICache/invalidateAll
 	 */
-	invalidateAll<PP extends P, RR extends R>(endpoint?: Endpoint<PP, RR>): void {
-		if (!endpoint) for (const cache of this._endpoints.values()) cache.invalidateAll();
-		else this._get(endpoint)?.invalidateAll();
+	invalidateAll<PP extends P, RR extends R>(endpoint: Endpoint<PP, RR>): void {
+		this._get(endpoint)?.invalidateAll();
 	}
 
 	/**
@@ -115,6 +113,19 @@ export class APICache<P, R> implements AsyncDisposable {
 	 */
 	async refreshAll<PP extends P, RR extends R>(endpoint: Endpoint<PP, RR>, maxAge?: number): Promise<void> {
 		await this._get(endpoint)?.refreshAll(maxAge);
+	}
+
+	/**
+	 * Trigger a refetch on every store of every endpoint that something subscribes to now (`Store.watched`).
+	 * - Use it for pull to refresh: it loads again what the page on screen shows, and nothing else.
+	 *
+	 * @param maxAge The maximum age in milliseconds before a refetch is triggered.
+	 * @returns A promise that resolves when every refetch settles.
+	 * @example await cache.refreshWatched()
+	 * @see https://shelving.cc/api/APICache/refreshWatched
+	 */
+	async refreshWatched(maxAge?: number): Promise<void> {
+		await awaitValues(...this._endpoints.values().map(cache => cache.refreshWatched(maxAge)));
 	}
 
 	// Implement `AsyncDisposable`

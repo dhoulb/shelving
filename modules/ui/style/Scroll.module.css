@@ -6,9 +6,10 @@
 @import url("Tint.module.css");
 
 @layer defaults {
-	/* The pull to refresh spinner's shadow. */
+	/* The pull to refresh spinner's shadow, and how far the box is pulled (0 to 1, set on the spinner while a person pulls). */
 	:root {
 		--scroll-pull-shadow: var(--shadow-small);
+		--scroll-pull-progress: 0;
 	}
 
 	/* The pull to refresh spinner's circle. */
@@ -90,6 +91,10 @@
 			border-radius: 50%;
 			box-shadow: var(--scroll-pull-shadow);
 			background: var(--scroll-pull-background);
+
+			/* Start fully above the top edge, and end with the circle's bottom 64px down (the pull distance in `Scroll.tsx`). */
+			opacity: var(--scroll-pull-progress);
+			transform: translateY(calc(var(--scroll-pull-progress) * 64px - 100%));
 		}
 	}
 
