@@ -1,1 +1,1 @@
-import{is}from"../chunk-fk3yrvj8.js";export{is as ExpandIcon};
+import{as}from"../chunk-82bnrdh2.js";export{as as ExpandIcon};

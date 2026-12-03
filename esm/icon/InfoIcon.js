@@ -1,1 +1,1 @@
-import{rs}from"../chunk-938eywr3.js";export{rs as InfoIcon};
+import{os}from"../chunk-1gnjts4j.js";export{os as InfoIcon};
