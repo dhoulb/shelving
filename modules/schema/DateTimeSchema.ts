@@ -4,8 +4,8 @@ import { roundStep } from "../util/number.js";
 import { DateSchema, type DateSchemaOptions } from "./DateSchema.js";
 import { NULLABLE } from "./NullableSchema.js";
 
-// Match a date-only string like `2003`, `2003-09`, or `2003-09-12`.
-const _DATE_ONLY = /^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$/;
+// Match a date-only string like `2003`, `2003-09`, or `2003-09-12`. `getDate()` checks the parts and reads it as local midnight.
+const _DATE_ONLY = /^\d{4}(?:-\d{2}(?:-\d{2})?)?$/;
 
 /**
  * Schema that defines a valid UTC datetime in ISO 8601 format, e.g. `2005-09-12T18:15:00.000Z`.
@@ -26,19 +26,14 @@ export class DateTimeSchema extends DateSchema {
 	}
 	/** Reads a date-only string as UTC midnight (the same instant in every time zone), and anything else with `getDate()`. */
 	protected override _getDate(value: unknown): Date | undefined {
-		if (typeof value === "string") {
-			const match = _DATE_ONLY.exec(value.trim());
-			if (match) {
-				const month = Number(match[2] ?? 1);
-				const day = Number(match[3] ?? 1);
-				if (month >= 1 && month <= 12 && day >= 1 && day <= 31) {
-					const date = new Date(0);
-					date.setUTCFullYear(Number(match[1]), month - 1, day); // `setUTCFullYear()` keeps years 0–99.
-					return date;
-				}
-			}
+		const date = getDate(value);
+		if (date && typeof value === "string" && _DATE_ONLY.test(value.trim())) {
+			// Move local midnight to UTC midnight on the same date.
+			const utc = new Date(0);
+			utc.setUTCFullYear(date.getFullYear(), date.getMonth(), date.getDate()); // `setUTCFullYear()` keeps years 0–99.
+			return utc;
 		}
-		return getDate(value);
+		return date;
 	}
 	/** Rounds to `step` milliseconds in UTC. */
 	protected override _roundStep(date: Date, step: number): Date {
