@@ -1,9 +1,14 @@
-import { Activity, type ReactNode, useRef } from "react";
+import { Activity, Fragment, type FragmentInstance, type ReactNode, useEffect, useLayoutEffect, useRef } from "react";
 import type { AbsolutePath } from "../../util/path.js";
+import type { ImmutableURL } from "../../util/url.js";
 import { MetaContext, requireMetaURL } from "../misc/MetaContext.js";
 import { mergeMeta } from "../util/meta.js";
 
-/** A cached page: the rendered node, its URL, where it is in its stack, a `used` tick for least-recently-used eviction, and a `mount` number that remounts it when it changes. */
+/**
+ * A cached page: the rendered node, its URL, where it is in its stack, a `used` tick for least-recently-used eviction, and a `mount` number that remounts it when it changes.
+ * - `fragment` is the `<Fragment>` around the page, so the cache can find elements in the page with no wrapper element.
+ * - `focused` is the last element that had focus while the page was on screen.
+ */
 interface _CacheEntry {
 	node: ReactNode;
 	used: number;
@@ -11,7 +16,21 @@ interface _CacheEntry {
 	mount: number;
 	readonly stack: AbsolutePath | null;
 	readonly ordinal: number;
+	fragment: _Fragment | null;
+	focused: Element | undefined;
+	readonly ref: (fragment: FragmentInstance | null) => void;
 }
+
+/** The page on screen, as the last commit showed it. */
+interface _Shown {
+	readonly key: string;
+	readonly url: ImmutableURL;
+	readonly stack: AbsolutePath | null;
+	readonly ordinal: number;
+}
+
+/** A `<Fragment>` ref, with the React DOM methods the cache uses. */
+type _Fragment = FragmentInstance & Pick<Node, "compareDocumentPosition"> & Pick<Element, "getClientRects">;
 
 /**
  * Props for `<RouteCache>`: the `maxCached` size and the content `children` to keep alive for each page in the stacks.
@@ -47,6 +66,16 @@ export interface RouteCacheProps {
  * - `<Activity mode="hidden">` keeps a hidden page's state but unmounts its effects, so its subscriptions and timers pause and resume as it is hidden and shown.
  * - With no `ordinal` in `Meta` (older browsers, server renders), or with `maxCached` of `0`, it renders the current page directly with no cache.
  *
+ * Focus:
+ * - The page you leave is hidden, so the element that had focus (often the link you clicked) is lost, and focus falls to `<body>`. So after each move to another page, the cache moves focus into the new page. A screen reader then reads the new page, and the keyboard starts there.
+ * - After a back, focus goes back to the element that had focus when you left the page, if it is still there and visible.
+ * - After a forward or a tab switch, focus goes to the page's first visible `<h1>`. The `<h1>` gets `tabindex="-1"`, so it can take focus.
+ * - If the page has no `<h1>` yet (for example it still shows a `<Suspense>` fallback), the cache waits up to 10 seconds for one. It stops waiting when anything takes focus.
+ * - Focus uses `preventScroll`, so each page keeps its scroll position.
+ * - Focus does not move on the first page, on a replace, on a change of the `#hash` only, or when the new page took focus itself (for example an `autoFocus` input).
+ * - A page with no `<h1>` keeps focus where it is.
+ * - With no cache, focus does not move.
+ *
  * @kind component
  * @see https://shelving.cc/ui/RouteCache
  */
@@ -57,6 +86,44 @@ export function RouteCache({ maxCached = 10, children }: RouteCacheProps): React
 	const mapRef = useRef<Map<string, _CacheEntry>>(undefined);
 	const usedRef = useRef(0);
 	const keyRef = useRef<string>(undefined);
+	const shownRef = useRef<_Shown>(undefined);
+	const cached = maxCached > 0 && ordinal !== undefined;
+	const key = `${stack} ${ordinal}`;
+	const url = meta.url;
+
+	const stopRef = useRef<() => void>(undefined);
+
+	// Remember the last element that had focus while each page is on screen, so a back can give focus back to it.
+	useEffect(() => {
+		if (!cached) return;
+		const onFocus = ({ target }: FocusEvent) => {
+			const shown = shownRef.current;
+			const entry = shown && mapRef.current?.get(shown.key);
+			const fragment = entry?.fragment;
+			if (!entry || !fragment || !(target instanceof Element)) return;
+			// While a new page commits, the page on screen is already hidden (it has no boxes). Focus then belongs to the new page (for example its `autoFocus`), so skip it.
+			if (_isInside(fragment, target) || fragment.getClientRects().length) entry.focused = target;
+		};
+		document.addEventListener("focusin", onFocus);
+		return () => document.removeEventListener("focusin", onFocus);
+	}, [cached]);
+
+	// After a new page is on screen, move focus into it.
+	// A layout effect runs after the new page's own `autoFocus`, and before the browser paints.
+	useLayoutEffect(() => {
+		if (!cached || ordinal === undefined) return;
+		const from = shownRef.current;
+		shownRef.current = { key, url, stack, ordinal };
+		if (!from || from.key === key) return;
+		stopRef.current?.();
+		stopRef.current = undefined;
+		if (_isHashChange(from.url, url)) return;
+		const entry = mapRef.current?.get(key);
+		if (entry) stopRef.current = _focusPage(entry, from.stack === stack && ordinal < from.ordinal);
+	}, [cached, key, url, stack, ordinal]);
+
+	// Stop waiting for a heading when the cache unmounts.
+	useEffect(() => () => stopRef.current?.(), []);
 
 	// Caching turned off: render the page directly, so it unmounts as soon as you leave it.
 	if (maxCached <= 0) return <MetaContext value={meta}>{children}</MetaContext>;
@@ -72,9 +139,8 @@ export function RouteCache({ maxCached = 10, children }: RouteCacheProps): React
 
 	// Find (or make) the entry for the current page.
 	const map = (mapRef.current ??= new Map());
-	const key = `${stack} ${ordinal}`;
-	const href = meta.url.href;
-	const entry = map.get(key) ?? { node: null, used: 0, href, mount: 0, stack, ordinal };
+	const href = url.href;
+	const entry = map.get(key) ?? _createEntry(null, href, stack, ordinal);
 	map.set(key, entry);
 
 	// Arriving from another page at a cached position with a different URL is a new page: mount it again, so it starts fresh (scroll, state).
@@ -91,14 +157,7 @@ export function RouteCache({ maxCached = 10, children }: RouteCacheProps): React
 	const rootKey = `${stack} 0`;
 	if (stack !== null && ordinal > 0 && !map.has(rootKey)) {
 		const rootMeta = { ...mergeMeta(meta, { url: stack, stack, ordinal: 0 }, RouteCache), path: stack, params: {} };
-		map.set(rootKey, {
-			node: <MetaContext value={rootMeta}>{children}</MetaContext>,
-			used: 0,
-			href: rootMeta.url?.href ?? "",
-			mount: 0,
-			stack,
-			ordinal: 0,
-		});
+		map.set(rootKey, _createEntry(<MetaContext value={rootMeta}>{children}</MetaContext>, rootMeta.url?.href ?? "", stack, 0));
 	}
 
 	// Past the limit, drop pages: never the current page, a stack's root, or the last page seen in each listed stack.
@@ -114,11 +173,109 @@ export function RouteCache({ maxCached = 10, children }: RouteCacheProps): React
 	}
 
 	// Render every cached page; only the current one is visible, the rest are kept alive but hidden.
-	return Array.from(map, ([k, cached]) => (
-		<Activity key={`${k} ${cached.mount}`} mode={k === key ? "visible" : "hidden"}>
-			{cached.node}
+	// The `<Fragment>` ref finds elements in each page with no wrapper element, so the layout does not change.
+	return Array.from(map, ([k, e]) => (
+		<Activity key={`${k} ${e.mount}`} mode={k === key ? "visible" : "hidden"}>
+			{/* biome-ignore lint/complexity/noUselessFragments: The `ref` needs the `<Fragment>`. */}
+			<Fragment ref={e.ref}>{e.node}</Fragment>
 		</Activity>
 	));
+}
+
+/** Make a cache entry, with a stable `ref` that saves its `<Fragment>`. */
+function _createEntry(node: ReactNode, href: string, stack: AbsolutePath | null, ordinal: number): _CacheEntry {
+	const entry: _CacheEntry = {
+		node,
+		used: 0,
+		href,
+		mount: 0,
+		stack,
+		ordinal,
+		fragment: null,
+		focused: undefined,
+		ref: fragment => {
+			entry.fragment = fragment as _Fragment | null;
+		},
+	};
+	return entry;
+}
+
+/** Is the change from `a` to `b` a change of the `#hash` only? */
+function _isHashChange(a: ImmutableURL, b: ImmutableURL): boolean {
+	return a.hash !== b.hash && a.origin === b.origin && a.pathname === b.pathname && a.search === b.search;
+}
+
+/**
+ * Move focus into a page that is now on screen.
+ * - Keep focus that the page took itself (for example an `autoFocus` input).
+ * - After a back, give focus back to the element that had focus when the page was left.
+ * - Else focus the page's first visible `<h1>`. If it has none yet (for example it still shows a `<Suspense>` fallback), wait for one.
+ *
+ * @returns A function that stops the wait, or `undefined` if there is no wait.
+ */
+function _focusPage(entry: _CacheEntry, back: boolean): (() => void) | undefined {
+	const { fragment, focused } = entry;
+	if (!fragment) return;
+	const active = document.activeElement;
+	if (active && _isInside(fragment, active)) return;
+	if (back && focused?.isConnected && _isVisible(focused) && _focus(focused)) return;
+	if (_focusHeading(fragment)) return;
+	return _waitForHeading(entry);
+}
+
+/**
+ * Wait for a page to show its first `<h1>`, then focus it.
+ * - Stops when anything takes focus (the user, or the page itself), or after `_WAIT` ms.
+ */
+function _waitForHeading(entry: _CacheEntry): () => void {
+	const observer = new MutationObserver(() => {
+		if (entry.fragment && _getHeading(entry.fragment)) {
+			stop();
+			_focusHeading(entry.fragment);
+		}
+	});
+	const timer = setTimeout(() => stop(), _WAIT);
+	const stop = () => {
+		observer.disconnect();
+		clearTimeout(timer);
+		document.removeEventListener("focusin", stop);
+	};
+	observer.observe(document.body, { childList: true, subtree: true });
+	document.addEventListener("focusin", stop);
+	return stop;
+}
+
+/** How long to wait for a page to show its `<h1>`, in ms. */
+const _WAIT = 10000;
+
+/** Focus the first visible `<h1>` in a page, and say if it took focus. The `<h1>` gets `tabindex="-1"`, so it can take focus. */
+function _focusHeading(fragment: _Fragment): boolean {
+	const heading = _getHeading(fragment);
+	if (!heading) return false;
+	if (!heading.hasAttribute("tabindex")) heading.tabIndex = -1;
+	return _focus(heading);
+}
+
+/** Get the first visible `<h1>` in a page, or `undefined` if it has none. */
+function _getHeading(fragment: _Fragment): HTMLElement | undefined {
+	for (const el of document.querySelectorAll<HTMLElement>("h1")) if (_isInside(fragment, el) && _isVisible(el)) return el;
+}
+
+/** Is a node inside the page that a `<Fragment>` holds? */
+function _isInside(fragment: _Fragment, node: Node): boolean {
+	return !!(fragment.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_CONTAINED_BY);
+}
+
+/** Is an element on screen? A browser with no `checkVisibility()` counts each element as visible. */
+function _isVisible(el: Element): boolean {
+	return el.checkVisibility?.() ?? true;
+}
+
+/** Focus an element with no scroll, and say if it took focus. */
+function _focus(el: Element): boolean {
+	if (!(el instanceof HTMLElement || el instanceof SVGElement)) return false;
+	el.focus({ preventScroll: true });
+	return document.activeElement === el;
 }
 
 /** Get the key of the most recently used page in each stack. */
