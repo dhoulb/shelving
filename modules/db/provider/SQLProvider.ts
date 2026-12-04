@@ -13,7 +13,7 @@ import {
 	type QueryFilter,
 	type QueryOrder,
 } from "../../util/query.js";
-import { getUpdates, type Update, type Updates } from "../../util/update.js";
+import { getUpdates, type Update, type Updates, updateData } from "../../util/update.js";
 import { isVectorArray } from "../../util/vector.js";
 import type { Collection } from "../collection/Collection.js";
 import { DBProvider } from "./DBProvider.js";
@@ -117,6 +117,22 @@ export abstract class SQLProvider<I extends Identifier = Identifier, T extends D
 			UPDATE ${this.sqlIdentifier(collection.name)}
 			SET ${this.sqlUpdates(updates)}
 			WHERE ${this.sqlIdentifier("id")} = ${id}
+		`;
+	}
+
+	/** Upsert in one statement via `INSERT … ON CONFLICT DO UPDATE`: the insert writes `data` with the updates applied, the conflict branch applies the updates to the existing row. */
+	override async upsertItem<II extends I, TT extends T>(
+		collection: Collection<string, II, TT>,
+		id: II,
+		updates: Updates<Item<II, TT>>,
+		data: TT,
+	): Promise<void> {
+		const setters = getUpdates(updates).length
+			? this.sql`DO UPDATE SET ${this.sqlUpdates(updates, collection.name)}`
+			: this.sql`DO NOTHING`;
+		await this.exec`
+			INSERT INTO ${this.sqlIdentifier(collection.name)} ${this.sqlValues({ ...updateData(data, updates as Updates<TT>), id })}
+			ON CONFLICT (${this.sqlIdentifier("id")}) ${setters}
 		`;
 	}
 
@@ -251,12 +267,13 @@ export abstract class SQLProvider<I extends Identifier = Identifier, T extends D
 	 * Define an SQL fragment for a set of updates, e.g. `"a" = 1, "b" = "b" + 5`.
 	 *
 	 * @param updates The updates to convert into SQL assignments.
+	 * @param table Table name to qualify the columns the updates read, e.g. inside `ON CONFLICT DO UPDATE`, where a bare column is ambiguous with `excluded`.
 	 * @example this.sqlUpdates({ a: 1 }); // "a" = 1
 	 * @see https://shelving.cc/db/SQLProvider/sqlUpdates
 	 */
-	sqlUpdates<TT extends Data>(updates: Updates<TT>): SQLFragment {
+	sqlUpdates<TT extends Data>(updates: Updates<TT>, table?: string): SQLFragment {
 		return this.sqlConcat(
-			getUpdates(updates).map(update => this.sqlUpdate(update)),
+			getUpdates(updates).map(update => this.sqlUpdate(update, table)),
 			", ",
 		);
 	}
@@ -268,16 +285,30 @@ export abstract class SQLProvider<I extends Identifier = Identifier, T extends D
 	 * - Subclasses should override to support nested keys and array mutation actions.
 	 *
 	 * @param update The update action (`action`, `key`, `value`) to convert.
+	 * @param table Table name to qualify the column the update reads (see `sqlUpdates()`).
 	 * @throws `UnsupportedError` if the key is nested or the action is unsupported.
 	 * @example this.sqlUpdate({ action: "set", key: ["a"], value: 1 }); // "a" = 1
 	 * @see https://shelving.cc/db/SQLProvider/sqlUpdate
 	 */
-	sqlUpdate({ action, key, value }: Update): SQLFragment {
+	sqlUpdate({ action, key, value }: Update, table?: string): SQLFragment {
 		if (key.length > 1) throw new UnsupportedError("SQLProvider does not support nested update keys");
-		const column = this.sqlIdentifier(key[0]);
-		if (action === "set") return this.sql`${column} = ${value}`;
-		if (action === "sum") return this.sql`${column} = ${column} + ${value}`;
+		const target = this.sqlIdentifier(key[0]);
+		const column = this.sqlColumn(key[0], table);
+		if (action === "set") return this.sql`${target} = ${value}`;
+		if (action === "sum") return this.sql`${target} = ${column} + ${value}`;
 		throw new UnsupportedError(`SQLProvider does not support "${action}" updates`);
+	}
+
+	/**
+	 * Define an SQL fragment for a column that an expression reads, qualified with its table when one is given.
+	 *
+	 * @param column Column name.
+	 * @param table Table name to qualify the column with.
+	 * @example this.sqlColumn("a", "t"); // "t"."a"
+	 * @see https://shelving.cc/db/SQLProvider/sqlColumn
+	 */
+	sqlColumn(column: string, table?: string): SQLFragment {
+		return table ? this.sql`${this.sqlIdentifier(table)}.${this.sqlIdentifier(column)}` : this.sqlIdentifier(column);
 	}
 
 	/**

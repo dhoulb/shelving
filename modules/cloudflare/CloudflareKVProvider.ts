@@ -21,7 +21,7 @@ import type { KVNamespace } from "./types.js";
  * ### Not supported
  * - **Realtime subscriptions:** `getItemSequence()` and `getQuerySequence()` throw `UnsupportedError`.
  *   KV has no change feed or push notification mechanism.
- * - **Updates:** `updateItem()` and `updateQuery()` throw `UnsupportedError`.
+ * - **Updates:** `updateItem()`, `upsertItem()` and `updateQuery()` throw `UnsupportedError`.
  * - **Collection queries:** `getQuery()`, `setQuery()`, `deleteQuery()`, and `countQuery()` are not supported.
  *   KV does not expose efficient filtering, sorting, or collection scans, so this provider avoids the old "read everything and filter in memory" behavior.
  *
@@ -66,6 +66,15 @@ export class CloudflareKVProvider<I extends string = string, T extends Data = Da
 		_collection: Collection<string, II, TT>,
 		_id: II,
 		_updates: Updates<Item<II, TT>>,
+	): Promise<void> {
+		throw new UnsupportedError("CloudflareKVProvider does not support updates to items");
+	}
+
+	override async upsertItem<II extends I, TT extends T>(
+		_collection: Collection<string, II, TT>,
+		_id: II,
+		_updates: Updates<Item<II, TT>>,
+		_data: TT,
 	): Promise<void> {
 		throw new UnsupportedError("CloudflareKVProvider does not support updates to items");
 	}

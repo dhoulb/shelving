@@ -63,6 +63,46 @@ describe("FirestoreProvider (protocol)", () => {
 		expect(write.currentDocument).toEqual({ exists: true });
 	});
 
+	test("upsertItem() sends one update write when the document exists", async () => {
+		const stub = _createStub({ json: {} });
+		const provider = new FirestoreProvider({ project: "test", fetch: stub.fetch });
+		await provider.upsertItem(BASICS_COLLECTION, "basic1", { "+=num": 1 }, basic999);
+		expect(stub.requests.length).toBe(1);
+		const write = (stub.requests[0]!.body.writes as Data[])[0] as Data;
+		expect(write.updateTransforms).toEqual([{ fieldPath: "num", increment: { integerValue: "1" } }]);
+		expect(write.currentDocument).toEqual({ exists: true });
+	});
+
+	test("upsertItem() creates the document after NOT_FOUND, and updates again after ALREADY_EXISTS", async () => {
+		const notFound = { status: 404, json: { error: { message: "No document to update", status: "NOT_FOUND" } } };
+		const exists = { status: 409, json: { error: { message: "Document already exists", status: "ALREADY_EXISTS" } } };
+		// Missing: the update fails, then the create succeeds.
+		const stub1 = _createStub(notFound, { json: {} });
+		await new FirestoreProvider({ project: "test", fetch: stub1.fetch }).upsertItem(BASICS_COLLECTION, "basic1", { "+=num": 1 }, basic999);
+		expect(stub1.requests.length).toBe(2);
+		const create = (stub1.requests[1]!.body.writes as Data[])[0] as Data;
+		expect(((create.update as Data).fields as Data).num).toEqual({ integerValue: (basic999.num + 1).toString() });
+		expect(create.currentDocument).toEqual({ exists: false });
+		// Race: another writer creates the document between the two, so the update is sent again.
+		const stub2 = _createStub(notFound, exists, { json: {} });
+		await new FirestoreProvider({ project: "test", fetch: stub2.fetch }).upsertItem(BASICS_COLLECTION, "basic1", { "+=num": 1 }, basic999);
+		expect(stub2.requests.length).toBe(3);
+		expect(((stub2.requests[2]!.body.writes as Data[])[0] as Data).currentDocument).toEqual({ exists: true });
+		// Other errors are thrown.
+		const stub3 = _createStub({ status: 403, json: { error: { message: "Denied", status: "PERMISSION_DENIED" } } });
+		try {
+			await new FirestoreProvider({ project: "test", fetch: stub3.fetch }).upsertItem(
+				BASICS_COLLECTION,
+				"basic1",
+				{ "+=num": 1 },
+				basic999,
+			);
+			expect.unreachable();
+		} catch (thrown) {
+			expect(thrown).toBeInstanceOf(ResponseError);
+		}
+	});
+
 	test("addItem() commits a create with a generated 20-character id", async () => {
 		const stub = _createStub({ json: {} });
 		const provider = new FirestoreProvider({ project: "test", fetch: stub.fetch });

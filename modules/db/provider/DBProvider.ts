@@ -6,7 +6,7 @@ import type { Data } from "../../util/data.js";
 import { awaitDispose } from "../../util/dispose.js";
 import type { Identifier, Item, Items, ItemsSequence, OptionalItem, OptionalItemSequence } from "../../util/item.js";
 import type { Query } from "../../util/query.js";
-import type { Updates } from "../../util/update.js";
+import { type Updates, updateData } from "../../util/update.js";
 import type { Collection } from "../collection/Collection.js";
 
 /**
@@ -103,6 +103,30 @@ export abstract class DBProvider<I extends Identifier = Identifier, T extends Da
 		id: II,
 		updates: Updates<Item<II, TT>>,
 	): Promise<void>;
+
+	/**
+	 * Apply partial updates to an item, or create it when it is missing.
+	 * - When the item exists, apply `updates` to it, the same as `updateItem()`.
+	 * - When it is missing, create it from `data` with `updates` applied, so a `+=` sum on a missing field starts from `data`'s value.
+	 * - Two-step by default: reads the item with `getItem()`, then calls `updateItem()` or `setItem()`. Engine providers override this with a native single write where one exists (SQL `INSERT … ON CONFLICT`, a Firestore precondition write).
+	 * - Not guaranteed atomic: wrap the call in `transact()` when two writers must not race.
+	 *
+	 * @param collection Collection the item belongs to.
+	 * @param id Identifier of the item to update or create.
+	 * @param updates Updates to apply to the item.
+	 * @param data Full data for the item when it is missing (before `updates` are applied).
+	 * @example await provider.upsertItem(counts, "dave_sam", { "+=reactions": 1, last: Date.now() }, { reactions: 0, last: 0 });
+	 * @see https://shelving.cc/db/DBProvider/upsertItem
+	 */
+	async upsertItem<II extends I, TT extends T>(
+		collection: Collection<string, II, TT>,
+		id: II,
+		updates: Updates<Item<II, TT>>,
+		data: TT,
+	): Promise<void> {
+		if (await this.getItem(collection, id)) await this.updateItem(collection, id, updates);
+		else await this.setItem(collection, id, updateData(data, updates as Updates<TT>));
+	}
 
 	/**
 	 * Delete an item from a collection by its id.

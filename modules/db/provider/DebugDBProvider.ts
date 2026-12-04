@@ -86,6 +86,23 @@ export class DebugDBProvider<I extends Identifier, T extends Data> extends Throu
 		}
 	}
 
+	/** Passthrough, not two-step: log the upsert the caller made, not the read and write it implies. */
+	override async upsertItem<II extends I, TT extends T>(
+		collection: Collection<string, II, TT>,
+		id: II,
+		updates: Updates<Item<II, TT>>,
+		data: TT,
+	): Promise<void> {
+		try {
+			console.debug(`${ANSI_RIGHT} UPSERT ITEM`, collection.name, id, updates, data);
+			await this.source.upsertItem(collection, id, updates, data);
+			console.debug(`${ANSI_SUCCESS} UPSERT ITEM`, collection.name, id, updates, data);
+		} catch (reason) {
+			console.error(`${ANSI_FAILURE} UPSERT ITEM`, collection.name, id, updates, data, reason);
+			throw reason;
+		}
+	}
+
 	override async deleteItem<II extends I, TT extends T>(collection: Collection<string, II, TT>, id: II): Promise<void> {
 		try {
 			console.debug(`${ANSI_RIGHT} DELETE`, collection.name, id);

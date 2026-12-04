@@ -13,7 +13,7 @@ Items are stored as JSON under keys formatted as `collection:id`. `DBProvider.ad
 **Limitations:**
 
 - No queries — `DBProvider.getQuery()`, `DBProvider.setQuery()`, `DBProvider.deleteQuery()`, and `DBProvider.countQuery()` throw `UnsupportedError`.
-- No partial updates — `DBProvider.updateItem()` and `DBProvider.updateQuery()` throw `UnsupportedError`.
+- No partial updates — `DBProvider.updateItem()`, `DBProvider.upsertItem()` and `DBProvider.updateQuery()` throw `UnsupportedError`.
 - No realtime — `DBProvider.getItemSequence()` and `DBProvider.getQuerySequence()` throw `UnsupportedError`.
 - Eventual consistency — reads may briefly return stale data after a write.
 
