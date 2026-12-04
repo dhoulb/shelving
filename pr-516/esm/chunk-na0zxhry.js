@@ -1,0 +1,2 @@
+import{r}from"./chunk-jgyg79tg.js";function ft(e){if(typeof process==="object"&&typeof process.env==="object")return process.env[e]}function Gl(e,n=Gl){let o=ft(e);if(typeof o!=="string")throw new r(`Environment variable "${e}" is required`,{caller:n});return o}function Yd(e){let n=ft(e)?.toLowerCase();if(n&&t.includes(n))return!0;if(n&&i.includes(n))return!1}var t=["1","on","yes","true"],i=["0","off","no","false"];function Wl(e,n=Wl){let o=ft(e);if(typeof o!=="boolean")throw new r(`Environment variable "${e}" must be boolean`,{caller:n});return o}
+export{ft,Gl,Yd,Wl};

@@ -5,7 +5,8 @@
 
 A single filter that can be applied to a list of data objects.
 
-- Discriminated by `operator`: `"is"`, `"not"`, `"in"`, `"out"`, `"contains"`, `"lt"`, `"lte"`, `"gt"`, or `"gte"`.
+- Discriminated by `operator`: `"is"`, `"not"`, `"in"`, `"out"`, `"contains"`, `"any"`, `"lt"`, `"lte"`, `"gt"`, or `"gte"`.
+- `"any"` matches an array that contains any of the values (`key[]` with an array value).
 
 ## Signatures
 
@@ -15,6 +16,7 @@ A single filter that can be applied to a list of data objects.
 	| { key: Segments; operator: "in"; value: ImmutableArray }
 	| { key: Segments; operator: "out"; value: ImmutableArray }
 	| { key: Segments; operator: "contains"; value: unknown }
+	| { key: Segments; operator: "any"; value: ImmutableArray }
 	| { key: Segments; operator: "lt"; value: unknown }
 	| { key: Segments; operator: "lte"; value: unknown }
 	| { key: Segments; operator: "gt"; value: unknown }

@@ -15,17 +15,18 @@ A `Query<T>` is a plain object that describes filters, ordering, and a result li
 - `getQueryBefore()` / `getQueryAfter()` produce cursor queries for token-based pagination; the query must include `$order`.
 - `getQueryItemsAfter()` gives the next page query for a page of `QueryItems` (a query and the items that answer it).
 
-| Key syntax | Meaning                                |
-| ---------- | -------------------------------------- |
-| `key`      | field equals value (or is in array)    |
-| `!key`     | field does not equal value (or not in) |
-| `key[]`    | array field contains value             |
-| `key>`     | field greater than value               |
-| `key>=`    | field greater than or equal to value   |
-| `key<`     | field less than value                  |
-| `key<=`    | field less than or equal to value      |
-| `$order`   | sort field(s); prefix `!` = descending |
-| `$limit`   | maximum number of results              |
+| Key syntax      | Meaning                                |
+| --------------- | -------------------------------------- |
+| `key`           | field equals value (or is in array)    |
+| `!key`          | field does not equal value (or not in) |
+| `key[]`         | array field contains value             |
+| `key[]` + array | array field contains any of the values |
+| `key>`          | field greater than value               |
+| `key>=`         | field greater than or equal to value   |
+| `key<`          | field less than value                  |
+| `key<=`         | field less than or equal to value      |
+| `$order`        | sort field(s); prefix `!` = descending |
+| `$limit`        | maximum number of results              |
 
 ## Usage
 
