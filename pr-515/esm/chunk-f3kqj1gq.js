@@ -1,2 +1,0 @@
-import{Go}from"./chunk-k9tkjms7.js";function br(r=Number.MIN_SAFE_INTEGER,e=Number.MAX_SAFE_INTEGER){return Math.round(Math.random()*(e-r)+r)}function Rd(r,e,t){let n;do n=br(e,t);while(n===r);return n}function Ne(r=12){return Array.from({length:r},o).join("")}var m="0123456789abcdefghjkmnpqrstvwxyz";function o(){return Fl(m)}function Fl(r){return r[br(0,r.length-1)]}function Cd(r){return Go(r[br(0,r.length-1)])}
-export{br,Rd,Ne,Fl,Cd};
