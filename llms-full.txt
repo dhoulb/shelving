@@ -3733,7 +3733,7 @@ Items are stored as JSON under keys formatted as `collection:id`. `DBProvider.ad
 **Limitations:**
 
 - No queries — `DBProvider.getQuery()`, `DBProvider.setQuery()`, `DBProvider.deleteQuery()`, and `DBProvider.countQuery()` throw `UnsupportedError`.
-- No partial updates — `DBProvider.updateItem()` and `DBProvider.updateQuery()` throw `UnsupportedError`.
+- No partial updates — `DBProvider.updateItem()`, `DBProvider.upsertItem()` and `DBProvider.updateQuery()` throw `UnsupportedError`.
 - No realtime — `DBProvider.getItemSequence()` and `DBProvider.getQuerySequence()` throw `UnsupportedError`.
 - Eventual consistency — reads may briefly return stale data after a write.
 
@@ -3871,7 +3871,7 @@ The `KVNamespace` object is provided by the Cloudflare Workers runtime environme
 ### Not supported
 - **Realtime subscriptions:** `getItemSequence()` and `getQuerySequence()` throw `UnsupportedError`.
   KV has no change feed or push notification mechanism.
-- **Updates:** `updateItem()` and `updateQuery()` throw `UnsupportedError`.
+- **Updates:** `updateItem()`, `upsertItem()` and `updateQuery()` throw `UnsupportedError`.
 - **Collection queries:** `getQuery()`, `setQuery()`, `deleteQuery()`, and `countQuery()` are not supported.
   KV does not expose efficient filtering, sorting, or collection scans, so this provider avoids the old "read everything and filter in memory" behavior.
 
@@ -4263,7 +4263,7 @@ const POSTS = COLLECTION("posts", STRING, {
 
 | Category               | Methods                                                                                                                                                                                   |
 | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Single item            | `DBProvider.getItem()`, `DBProvider.requireItem()`, `DBProvider.addItem()`, `DBProvider.setItem()`, `DBProvider.updateItem()`, `DBProvider.deleteItem()`                                  |
+| Single item            | `DBProvider.getItem()`, `DBProvider.requireItem()`, `DBProvider.addItem()`, `DBProvider.setItem()`, `DBProvider.updateItem()`, `DBProvider.upsertItem()`, `DBProvider.deleteItem()`       |
 | Single item (realtime) | `DBProvider.getItemSequence()`                                                                                                                                                            |
 | Queries                | `DBProvider.getQuery()`, `DBProvider.countQuery()`, `DBProvider.setQuery()`, `DBProvider.updateQuery()`, `DBProvider.deleteQuery()`, `DBProvider.getFirst()`, `DBProvider.requireFirst()` |
 | Query (realtime)       | `DBProvider.getQuerySequence()`                                                                                                                                                           |
@@ -5552,11 +5552,22 @@ async function publishPost(provider: DBProvider, id: string) {
 }
 ```
 
-The method surface covers single items (`getItem`, `requireItem`, `addItem`, `setItem`, `updateItem`, `deleteItem`), queries (`getQuery`, `countQuery`, `setQuery`, `updateQuery`, `deleteQuery`, `getFirst`, `requireFirst`), realtime (`getItemSequence`, `getQuerySequence` — iterate with `for await...of`), and transactions (`transact`).
+The method surface covers single items (`getItem`, `requireItem`, `addItem`, `setItem`, `updateItem`, `upsertItem`, `deleteItem`), queries (`getQuery`, `countQuery`, `setQuery`, `updateQuery`, `deleteQuery`, `getFirst`, `requireFirst`), realtime (`getItemSequence`, `getQuerySequence` — iterate with `for await...of`), and transactions (`transact`).
 
 Query writes (`setQuery`, `updateQuery`, `deleteQuery`) have a deliberately weak portable contract: `DBProvider` itself implements them "two-step" — resolve the matching items with `getQuery()`, then write each one concurrently through the item methods — and engines override them with a native single call where one exists (SQL's `UPDATE … WHERE`). Either way they are only guaranteed atomic inside `transact()`.
 
 The derived reads (`requireItem`, `getFirst`, `requireFirst`) and the default `countQuery` are sugar built on `getItem()` / `getQuery()`, so a provider only ever has to implement the core operations — and behaviour added by a wrapping provider (see `ThroughDBProvider`) automatically applies to them too.
+
+## Upserts
+
+`upsertItem()` updates an item, or creates it when it is missing. It takes the updates and the full data to create the item from. On create, the updates apply to that data, so a `+=` sum starts from the data's value:
+
+```ts
+// Count one more reaction from Dave to Sam, and make the row on the first one.
+await provider.upsertItem(PAIRS, "dave_sam", { "+=reactions": 1, last: Date.now() }, { reactions: 0, last: 0 });
+```
+
+Like the query writes, `DBProvider` implements it two-step (`getItem()`, then `updateItem()` or `setItem()`), and engines override it with one native write: `SQLProvider` uses `INSERT … ON CONFLICT DO UPDATE`, and `FirestoreProvider` uses precondition writes with no read. The two-step default is only atomic inside `transact()`.
 
 ## Transactions
 
@@ -5609,6 +5620,7 @@ const provider = new MemoryDBProvider();
 - [DBProvider.addItem()](db/DBProvider/addItem.md): Add a new item to a collection and return its generated id.
 - [DBProvider.setItem()](db/DBProvider/setItem.md): Set (insert or overwrite) the data for an item by its id.
 - [DBProvider.updateItem()](db/DBProvider/updateItem.md): Apply partial updates to an existing item by its id.
+- [DBProvider.upsertItem()](db/DBProvider/upsertItem.md): Apply partial updates to an item, or create it when it is missing.
 - [DBProvider.deleteItem()](db/DBProvider/deleteItem.md): Delete an item from a collection by its id.
 - [DBProvider.countQuery()](db/DBProvider/countQuery.md): Count the items in a collection matching an optional query.
 - [DBProvider.getQuery()](db/DBProvider/getQuery.md): Get the items in a collection matching an optional query.
@@ -5714,6 +5726,26 @@ Apply partial updates to an existing item by its id.
 
 ```ts
 updateItem(collection: Collection<string, II, TT>, id: II, updates: Updates<Item<II, TT>>): Promise<void>
+```
+
+
+---
+
+# DBProvider.upsertItem()
+
+- Kind: method
+- Member of: `DBProvider`
+
+Apply partial updates to an item, or create it when it is missing.
+- When the item exists, apply `updates` to it, the same as `updateItem()`.
+- When it is missing, create it from `data` with `updates` applied, so a `+=` sum on a missing field starts from `data`'s value.
+- Two-step by default: reads the item with `getItem()`, then calls `updateItem()` or `setItem()`. Engine providers override this with a native single write where one exists (SQL `INSERT … ON CONFLICT`, a Firestore precondition write).
+- Not guaranteed atomic: wrap the call in `transact()` when two writers must not race.
+
+## Signatures
+
+```ts
+upsertItem(collection: Collection<string, II, TT>, id: II, updates: Updates<Item<II, TT>>, data: TT): Promise<void>
 ```
 
 
@@ -6133,6 +6165,7 @@ const table = provider.getTable(users);
 - [MemoryTable.setItem()](db/MemoryTable/setItem.md): Set (insert or overwrite) an item by its id.
 - [MemoryTable.setItemSequence()](db/MemoryTable/setItemSequence.md): Mirror an async sequence of item values into this table, passing each value through.
 - [MemoryTable.updateItem()](db/MemoryTable/updateItem.md): Apply partial updates to an existing item by its id.
+- [MemoryTable.upsertItem()](db/MemoryTable/upsertItem.md): Apply partial updates to an item by its id, or create it from data with the updates applied when it is missing.
 - [MemoryTable.deleteItem()](db/MemoryTable/deleteItem.md): Delete an item by its id.
 - [MemoryTable.invalidateItem()](db/MemoryTable/invalidateItem.md): Invalidate an item, so the table no longer knows anything about it.
 - [MemoryTable.countQuery()](db/MemoryTable/countQuery.md): Count the items in this table matching an optional query.
@@ -6281,6 +6314,22 @@ Apply partial updates to an existing item by its id.
 
 ```ts
 updateItem(id: I, updates: Updates<Item<I, T>>): void
+```
+
+
+---
+
+# MemoryTable.upsertItem()
+
+- Kind: method
+- Member of: `MemoryTable`
+
+Apply partial updates to an item by its id, or create it from `data` with the updates applied when it is missing.
+
+## Signatures
+
+```ts
+upsertItem(id: I, updates: Updates<Item<I, T>>, data: T): void
 ```
 
 
@@ -6520,6 +6569,7 @@ Structured log entry recording one operation performed through a `MockDBProvider
 		| "addItem"
 		| "setItem"
 		| "updateItem"
+		| "upsertItem"
 		| "deleteItem"
 		| "countQuery"
 		| "getQuery"
@@ -6539,7 +6589,7 @@ Structured log entry recording one operation performed through a `MockDBProvider
 
 | Property | Type | Description |
 | --- | --- | --- |
-| `type` | `\| "getItem" \| "addItem" \| "setItem" \| "updateItem" \| "deleteItem" \| "countQuery" \| "getQuery" \| "setQuery" \| "updateQuery" \| "deleteQuery"` | Read only. |
+| `type` | `\| "getItem" \| "addItem" \| "setItem" \| "updateItem" \| "upsertItem" \| "deleteItem" \| "countQuery" \| "getQuery" \| "setQuery" \| "updateQuery" \| "deleteQuery"` | Read only. |
 | `collection` | `string` | Read only. |
 | `id` | `Identifier \| undefined` | Read only. Optional. |
 | `query` | `unknown` | Read only. Optional. |
@@ -7029,6 +7079,7 @@ new SQLProvider<I, T>()
 - [SQLProvider.sqlSetters()](db/SQLProvider/sqlSetters.md): Define an SQL fragment for setting a list of values, e.g. "a" = 1, "b" = 2.
 - [SQLProvider.sqlUpdates()](db/SQLProvider/sqlUpdates.md): Define an SQL fragment for a set of updates, e.g. "a" = 1, "b" = "b" + 5.
 - [SQLProvider.sqlUpdate()](db/SQLProvider/sqlUpdate.md): Define an SQL fragment for a single update action.
+- [SQLProvider.sqlColumn()](db/SQLProvider/sqlColumn.md): Define an SQL fragment for a column that an expression reads, qualified with its table when one is given.
 - [SQLProvider.sqlValues()](db/SQLProvider/sqlValues.md): Define an SQL fragment for VALUES syntax, e.g. ("a", "b") VALUES (1, 2).
 - [SQLProvider.sqlWriteClauses()](db/SQLProvider/sqlWriteClauses.md): Define an SQL fragment for the clauses that select the rows an UPDATE or DELETE writes to.
 - [SQLProvider.sqlClauses()](db/SQLProvider/sqlClauses.md): Define an SQL fragment for the WHERE, ORDER BY and LIMIT clauses of a query, e.g. WHERE x = 1 ORDER BY "name" LIMIT 0, 50.
@@ -7148,7 +7199,7 @@ Define an SQL fragment for a set of updates, e.g. `"a" = 1, "b" = "b" + 5`.
 ## Signatures
 
 ```ts
-sqlUpdates(updates: Updates<TT>): SQLFragment
+sqlUpdates(updates: Updates<TT>, table?: string): SQLFragment
 ```
 
 
@@ -7167,7 +7218,23 @@ Define an SQL fragment for a single update action.
 ## Signatures
 
 ```ts
-sqlUpdate({ action, key, value }: Update): SQLFragment
+sqlUpdate({ action, key, value }: Update, table?: string): SQLFragment
+```
+
+
+---
+
+# SQLProvider.sqlColumn()
+
+- Kind: method
+- Member of: `SQLProvider`
+
+Define an SQL fragment for a column that an expression reads, qualified with its table when one is given.
+
+## Signatures
+
+```ts
+sqlColumn(column: string, table?: string): SQLFragment
 ```
 
 
@@ -7488,6 +7555,8 @@ A query write (`setQuery`, `updateQuery`, `deleteQuery`) can be implemented with
 - **Two-step** — resolve the query to its matching items with `getQuery()`, then write each item through the wrapper's own `setItem()` / `updateItem()` / `deleteItem()`, so every implied write flows through the wrapper's overrides.
 
 Two-step is the `DBProvider` default, and `ThroughDBProvider` deliberately inherits it rather than passing the query through — the same theory as `transact()` below: a wrapper's behaviour should apply to everything that happens through it. `RecordingDBProvider` relies on this to record exactly which items a query write changed. Wrappers that don't need per-item behaviour override the query writes back to passthrough (calling `source` directly) to keep the engine's native efficiency and atomicity — `ValidationDBProvider` (validates the query write's inputs up front) and `DebugDBProvider` (logs the operation the caller made) both do this.
+
+`DBProvider.upsertItem()` works the same way: its default reads the item, then calls `updateItem()` or `setItem()`, and `ThroughDBProvider` inherits that, so `RecordingDBProvider` records the read and the write it chose. `ValidationDBProvider` and `DebugDBProvider` pass it through to `source`, so an engine's native upsert (SQL `INSERT … ON CONFLICT`, a Firestore precondition write) is kept.
 
 The derived reads (`DBProvider.requireItem()`, `DBProvider.getFirst()`, `DBProvider.requireFirst()`) are inherited the same way, so they route through the wrapper's own `getItem()` / `getQuery()` — e.g. `requireItem()` through a `ValidationDBProvider` returns validated data. Only the core operations delegate directly to `source`.
 
@@ -9523,6 +9592,7 @@ const provider = new FirestoreProvider({
 
 - **Ids**: `DBProvider.addItem()` generates a random 20-character id client-side and commits with an `exists: false` precondition, so it fails rather than overwriting on the (vanishingly unlikely) collision.
 - **Updates**: `DBProvider.updateItem()` uses an update mask plus field transforms — `+=` maps to `increment`, `+[]` to `appendMissingElements`, `-[]` to `removeAllFromArray` — and fails if the item does not exist.
+- **Upserts**: `DBProvider.upsertItem()` reads nothing. It sends the update with an `exists: true` precondition, creates the document with `exists: false` when it is missing, and sends the update again if another writer created it first. So an upsert of an existing document is one write. Inside `transact()` it reads first, because writes only fail at commit.
 - **Query writes**: `setQuery()` / `updateQuery()` / `deleteQuery()` read the matching document names (a `__name__`-only query) then commit writes in batches of 500.
 - **Values**: safe integers store as Firestore integers, other finite numbers as doubles; integers beyond `Number.MAX_SAFE_INTEGER` lose precision when read back. Foreign types written by other clients (timestamps, references, bytes) read back as their string form. Data read from Firestore is unvalidated — wrap the provider in `ValidationDBProvider` to guarantee types.
 - **Vectors**: a `Float32Array` (`VectorArray`) stores as a Firestore vector, with every number as a double, and reads back as a `Float32Array`. A `key~` query sends `findNearest` with `DOT_PRODUCT` distance and the query `$limit`. Firestore needs a vector index on the prop, plus any equality filter used with it.
@@ -15924,7 +15994,7 @@ Schema that validates a `Query` against the schema of the data objects it filter
 - Each filter key, without its operator, is a prop path of `data` (e.g. `sub.num`). `getDataSchemaProp()` finds the schema for the path.
 - A plain or `!` key takes one value, or an array of values (the "in" / "out" form). Each value is validated against the prop schema.
 - A range key (`a<`, `a<=`, `a>`, `a>=`) takes one value, validated against the prop schema.
-- A contains key (`a[]`) needs an `ArraySchema` prop. Its value is validated against `ArraySchema.items`.
+- A contains key (`a[]`) needs an `ArraySchema` prop. Its value, or each value in an array of values (the "any" form), is validated against `ArraySchema.items`.
 - Each `$order` key, without its `!`, must be a prop path. `$limit` must be a positive integer.
 - An unknown key throws, because a query without one of its filters matches more items. `undefined` values are removed.
 
@@ -55053,6 +55123,7 @@ assertNot(value, null); // asserts value !== null, narrows type
 - [isInArray()](util/equal/isInArray.md): Is unknown value left in array right?
 - [notInArray()](util/equal/notInArray.md): Is unknown value left not in array right?
 - [isArrayWith()](util/equal/isArrayWith.md): Is unknown value left an array that includes right?
+- [isArrayWithAny()](util/equal/isArrayWithAny.md): Is unknown value left an array that includes any item of right?
 - [notArrayWith()](util/equal/notArrayWith.md): Is unknown value left not an array, or an array that does not include right?
 - [isObjectEqual()](util/equal/isObjectEqual.md): Are two objects equal based on their own props?
 - [isObjectMatch()](util/equal/isObjectMatch.md): Are two objects partially equal based on their own props?
@@ -55569,6 +55640,41 @@ isArrayWith(left: unknown, right: T): left is ImmutableArray<T>
 | Type | Description |
 | --- | --- |
 | `left is ImmutableArray<T>` | `true` if `left` is an array containing `right`. |
+
+
+---
+
+# isArrayWithAny()
+
+- Kind: function
+- Import: `import { isArrayWithAny } from "shelving/util/equal";`
+
+Is unknown value `left` an array that includes any item of `right`?
+
+## Signatures
+
+```ts
+isArrayWithAny(left: unknown, right: ImmutableArray<T>): left is ImmutableArray<T>
+```
+
+## Parameters
+
+| Param | Type | Description |
+| --- | --- | --- |
+| `left` | `unknown` | The value to check and narrow. |
+| `right` | `ImmutableArray<T>` | The items to look for. An empty array matches nothing. |
+
+## Returns
+
+| Type | Description |
+| --- | --- |
+| `left is ImmutableArray<T>` | `true` if `left` is an array containing one or more items of `right`. |
+
+## Examples
+
+```ts
+isArrayWithAny(["x", "y"], ["y", "z"]); // true
+```
 
 
 ---
@@ -64273,17 +64379,18 @@ A `Query<T>` is a plain object that describes filters, ordering, and a result li
 - `getQueryBefore()` / `getQueryAfter()` produce cursor queries for token-based pagination; the query must include `$order`.
 - `getQueryItemsAfter()` gives the next page query for a page of `QueryItems` (a query and the items that answer it).
 
-| Key syntax | Meaning                                |
-| ---------- | -------------------------------------- |
-| `key`      | field equals value (or is in array)    |
-| `!key`     | field does not equal value (or not in) |
-| `key[]`    | array field contains value             |
-| `key>`     | field greater than value               |
-| `key>=`    | field greater than or equal to value   |
-| `key<`     | field less than value                  |
-| `key<=`    | field less than or equal to value      |
-| `$order`   | sort field(s); prefix `!` = descending |
-| `$limit`   | maximum number of results              |
+| Key syntax      | Meaning                                |
+| --------------- | -------------------------------------- |
+| `key`           | field equals value (or is in array)    |
+| `!key`          | field does not equal value (or not in) |
+| `key[]`         | array field contains value             |
+| `key[]` + array | array field contains any of the values |
+| `key>`          | field greater than value               |
+| `key>=`         | field greater than or equal to value   |
+| `key<`          | field less than value                  |
+| `key<=`         | field less than or equal to value      |
+| `$order`        | sort field(s); prefix `!` = descending |
+| `$limit`        | maximum number of results              |
 
 ## Usage
 
@@ -64417,7 +64524,7 @@ matchQueryItem({ id: "2", status: "inactive", price: 3 }, filters); // false
 
 Query that can be applied to a list of data objects.
 
-- Keys encode filters: `key` (is), `!key` (not), arrays for in/out, `key<`/`key<=`/`key>`/`key>=` for ranges, and `key[]` for array contains.
+- Keys encode filters: `key` (is), `!key` (not), arrays for in/out, `key<`/`key<=`/`key>`/`key>=` for ranges, and `key[]` for array contains (an array value matches an array that contains any of its items).
 - `key~` with a `VectorArray` sorts by nearest: the items whose vector at `key` has the highest dot product with it come first (see `getQueryNearest()`). It replaces `$order`.
 - `$order` sets the sort order (prefix `!` for descending) and `$limit` caps the number of results.
 
@@ -64429,7 +64536,7 @@ Query that can be applied to a list of data objects.
 } & {
 	readonly [K in LeafDataPath<T> as `${K}<` | `${K}<=` | `${K}>` | `${K}>=`]?: LeafData<T>[K] | undefined; // gt/gte/lt/lte
 } & {
-	readonly [K in LeafDataPath<T> as `${K}[]`]?: LeafData<T>[K] extends ImmutableArray<infer X> ? X | undefined : never; // contains
+	readonly [K in LeafDataPath<T> as `${K}[]`]?: LeafData<T>[K] extends ImmutableArray<infer X> ? X | ImmutableArray<X> | undefined : never; // contains/any
 } & {
 	readonly [K in LeafDataPath<T> as LeafData<T>[K] extends VectorArray ? `${K}~` : never]?: VectorArray | undefined; // nearest
 } & {
@@ -64461,7 +64568,8 @@ Query that can be applied to a list of data objects.
 
 A single filter that can be applied to a list of data objects.
 
-- Discriminated by `operator`: `"is"`, `"not"`, `"in"`, `"out"`, `"contains"`, `"lt"`, `"lte"`, `"gt"`, or `"gte"`.
+- Discriminated by `operator`: `"is"`, `"not"`, `"in"`, `"out"`, `"contains"`, `"any"`, `"lt"`, `"lte"`, `"gt"`, or `"gte"`.
+- `"any"` matches an array that contains any of the values (`key[]` with an array value).
 
 ## Signatures
 
@@ -64471,6 +64579,7 @@ A single filter that can be applied to a list of data objects.
 	| { key: Segments; operator: "in"; value: ImmutableArray }
 	| { key: Segments; operator: "out"; value: ImmutableArray }
 	| { key: Segments; operator: "contains"; value: unknown }
+	| { key: Segments; operator: "any"; value: ImmutableArray }
 	| { key: Segments; operator: "lt"; value: unknown }
 	| { key: Segments; operator: "lte"; value: unknown }
 	| { key: Segments; operator: "gt"; value: unknown }

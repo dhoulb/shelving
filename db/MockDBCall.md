@@ -16,6 +16,7 @@ Structured log entry recording one operation performed through a `MockDBProvider
 		| "addItem"
 		| "setItem"
 		| "updateItem"
+		| "upsertItem"
 		| "deleteItem"
 		| "countQuery"
 		| "getQuery"
@@ -35,7 +36,7 @@ Structured log entry recording one operation performed through a `MockDBProvider
 
 | Property | Type | Description |
 | --- | --- | --- |
-| `type` | `\| "getItem" \| "addItem" \| "setItem" \| "updateItem" \| "deleteItem" \| "countQuery" \| "getQuery" \| "setQuery" \| "updateQuery" \| "deleteQuery"` | Read only. |
+| `type` | `\| "getItem" \| "addItem" \| "setItem" \| "updateItem" \| "upsertItem" \| "deleteItem" \| "countQuery" \| "getQuery" \| "setQuery" \| "updateQuery" \| "deleteQuery"` | Read only. |
 | `collection` | `string` | Read only. |
 | `id` | `Identifier \| undefined` | Read only. Optional. |
 | `query` | `unknown` | Read only. Optional. |

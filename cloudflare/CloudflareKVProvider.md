@@ -16,7 +16,7 @@ The `KVNamespace` object is provided by the Cloudflare Workers runtime environme
 ### Not supported
 - **Realtime subscriptions:** `getItemSequence()` and `getQuerySequence()` throw `UnsupportedError`.
   KV has no change feed or push notification mechanism.
-- **Updates:** `updateItem()` and `updateQuery()` throw `UnsupportedError`.
+- **Updates:** `updateItem()`, `upsertItem()` and `updateQuery()` throw `UnsupportedError`.
 - **Collection queries:** `getQuery()`, `setQuery()`, `deleteQuery()`, and `countQuery()` are not supported.
   KV does not expose efficient filtering, sorting, or collection scans, so this provider avoids the old "read everything and filter in memory" behavior.
 

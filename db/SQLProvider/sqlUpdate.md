@@ -11,5 +11,5 @@ Define an SQL fragment for a single update action.
 ## Signatures
 
 ```ts
-sqlUpdate({ action, key, value }: Update): SQLFragment
+sqlUpdate({ action, key, value }: Update, table?: string): SQLFragment
 ```

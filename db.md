@@ -30,7 +30,7 @@ const POSTS = COLLECTION("posts", STRING, {
 
 | Category               | Methods                                                                                                                                                                                   |
 | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Single item            | `DBProvider.getItem()`, `DBProvider.requireItem()`, `DBProvider.addItem()`, `DBProvider.setItem()`, `DBProvider.updateItem()`, `DBProvider.deleteItem()`                                  |
+| Single item            | `DBProvider.getItem()`, `DBProvider.requireItem()`, `DBProvider.addItem()`, `DBProvider.setItem()`, `DBProvider.updateItem()`, `DBProvider.upsertItem()`, `DBProvider.deleteItem()`       |
 | Single item (realtime) | `DBProvider.getItemSequence()`                                                                                                                                                            |
 | Queries                | `DBProvider.getQuery()`, `DBProvider.countQuery()`, `DBProvider.setQuery()`, `DBProvider.updateQuery()`, `DBProvider.deleteQuery()`, `DBProvider.getFirst()`, `DBProvider.requireFirst()` |
 | Query (realtime)       | `DBProvider.getQuerySequence()`                                                                                                                                                           |
