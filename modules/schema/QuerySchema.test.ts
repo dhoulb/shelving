@@ -43,6 +43,7 @@ describe("validate()", () => {
 	});
 	test("validates contains filters", () => {
 		expect(QUERY_SCHEMA.validate({ "tags[]": "a" })).toEqual({ "tags[]": "a" });
+		expect(QUERY_SCHEMA.validate({ "tags[]": ["a", "b"] })).toEqual({ "tags[]": ["a", "b"] });
 		expect(() => QUERY_SCHEMA.validate({ "tags[]": {} })).toThrow("tags[]: Must be string");
 		expect(() => QUERY_SCHEMA.validate({ "str[]": "a" })).toThrow("str[]: Must be array prop");
 	});

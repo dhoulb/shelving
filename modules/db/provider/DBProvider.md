@@ -16,11 +16,22 @@ async function publishPost(provider: DBProvider, id: string) {
 }
 ```
 
-The method surface covers single items (`getItem`, `requireItem`, `addItem`, `setItem`, `updateItem`, `deleteItem`), queries (`getQuery`, `countQuery`, `setQuery`, `updateQuery`, `deleteQuery`, `getFirst`, `requireFirst`), realtime (`getItemSequence`, `getQuerySequence` — iterate with `for await...of`), and transactions (`transact`).
+The method surface covers single items (`getItem`, `requireItem`, `addItem`, `setItem`, `updateItem`, `upsertItem`, `deleteItem`), queries (`getQuery`, `countQuery`, `setQuery`, `updateQuery`, `deleteQuery`, `getFirst`, `requireFirst`), realtime (`getItemSequence`, `getQuerySequence` — iterate with `for await...of`), and transactions (`transact`).
 
 Query writes (`setQuery`, `updateQuery`, `deleteQuery`) have a deliberately weak portable contract: `DBProvider` itself implements them "two-step" — resolve the matching items with `getQuery()`, then write each one concurrently through the item methods — and engines override them with a native single call where one exists (SQL's `UPDATE … WHERE`). Either way they are only guaranteed atomic inside `transact()`.
 
 The derived reads (`requireItem`, `getFirst`, `requireFirst`) and the default `countQuery` are sugar built on `getItem()` / `getQuery()`, so a provider only ever has to implement the core operations — and behaviour added by a wrapping provider (see `ThroughDBProvider`) automatically applies to them too.
+
+## Upserts
+
+`upsertItem()` updates an item, or creates it when it is missing. It takes the updates and the full data to create the item from. On create, the updates apply to that data, so a `+=` sum starts from the data's value:
+
+```ts
+// Count one more reaction from Dave to Sam, and make the row on the first one.
+await provider.upsertItem(PAIRS, "dave_sam", { "+=reactions": 1, last: Date.now() }, { reactions: 0, last: 0 });
+```
+
+Like the query writes, `DBProvider` implements it two-step (`getItem()`, then `updateItem()` or `setItem()`), and engines override it with one native write: `SQLProvider` uses `INSERT … ON CONFLICT DO UPDATE`, and `FirestoreProvider` uses precondition writes with no read. The two-step default is only atomic inside `transact()`.
 
 ## Transactions
 

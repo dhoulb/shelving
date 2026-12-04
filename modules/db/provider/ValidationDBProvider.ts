@@ -53,6 +53,19 @@ export class ValidationDBProvider<I extends Identifier, T extends Data> extends 
 		return super.updateItem(collection, id, _validateUpdates(collection, updates, this.updateItem));
 	}
 
+	/**
+	 * Validate the updates and data before writing; throws `ValueError` if they fail the collection schema.
+	 * - Passthrough, not two-step: validation applies to the write's own inputs up front, so pass through to keep the source's native upsert.
+	 */
+	override async upsertItem<II extends I, TT extends T>(
+		collection: Collection<string, II, TT>,
+		id: II,
+		updates: Updates<Item<II, TT>>,
+		data: TT,
+	): Promise<void> {
+		await this.source.upsertItem(collection, id, _validateUpdates(collection, updates, this.upsertItem), collection.validate(data));
+	}
+
 	/** Validate the query before reading; throws `ValueError` if it fails the collection schema. */
 	override countQuery<II extends I, TT extends T>(collection: Collection<string, II, TT>, query?: Query<Item<II, TT>>): Promise<number> {
 		return super.countQuery(collection, _validateQuery(collection, query, this.countQuery));

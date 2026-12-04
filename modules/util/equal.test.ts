@@ -1,5 +1,14 @@
 import { expect, test } from "bun:test";
-import { isArrayEqual, isArrayWith, isDeepEqual, isEqual, isObjectEqual, isObjectMatch, notArrayWith } from "shelving/util/equal";
+import {
+	isArrayEqual,
+	isArrayWith,
+	isArrayWithAny,
+	isDeepEqual,
+	isEqual,
+	isObjectEqual,
+	isObjectMatch,
+	notArrayWith,
+} from "shelving/util/equal";
 
 const arrFlat = [1, "b", true, false, null];
 const arrFlatSame = [1, "b", true, false, null];
@@ -220,6 +229,12 @@ test("isObjectMatch(): Matching values", () => {
 });
 test("isObjectMatch(): Non-matching values", () => {
 	expect(isObjectMatch(objFlatMissing, objFlat)).toBe(false);
+});
+test("isArrayWithAny(): Array including any of the values", () => {
+	expect(isArrayWithAny([1, 2, 3], [9, 2])).toBe(true);
+	expect(isArrayWithAny([1, 2, 3], [8, 9])).toBe(false);
+	expect(isArrayWithAny([1, 2, 3], [])).toBe(false);
+	expect(isArrayWithAny("123", ["1"])).toBe(false);
 });
 test("isArrayWith(): Array including the value", () => {
 	expect(isArrayWith([1, 2, 3], 2)).toBe(true);

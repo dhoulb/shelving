@@ -36,33 +36,34 @@ export abstract class PostgresProvider<I extends Identifier = Identifier, T exte
 	}
 
 	/** Add Postgres JSONB support for nested keys and `with` / `omit` array mutations. */
-	override sqlUpdate(update: Update): SQLFragment {
+	override sqlUpdate(update: Update, table?: string): SQLFragment {
 		const { action, key, value } = update;
-		const column = this.sqlIdentifier(key[0]);
+		const target = this.sqlIdentifier(key[0]);
+		const column = this.sqlColumn(key[0], table);
 
 		// Implement all updates for deeply nested paths.
 		if (key.length > 1) {
 			const path = this.sqlPath(key);
 			if (action === "set") {
-				return this.sql`${column} = jsonb_set(${column}, ${path}, ${this.sqlJSON(value)})`;
+				return this.sql`${target} = jsonb_set(${column}, ${path}, ${this.sqlJSON(value)})`;
 			}
 			if (action === "sum") {
 				// A value that is not a number counts as zero, so the sum sets it.
-				return this.sql`${column} = jsonb_set(${column}, ${path}, to_jsonb(
+				return this.sql`${target} = jsonb_set(${column}, ${path}, to_jsonb(
 					CASE WHEN jsonb_typeof(${column} #> ${path}) = 'number' THEN (${column} #>> ${path})::numeric ELSE 0 END + ${value}
 				))`;
 			}
 			const source = this.sql`${column} #> ${path}`;
 			const json = this.sqlJSON(value);
 			if (action === "with") {
-				return this.sql`${column} = jsonb_set(${column}, ${path}, ${source} || (
+				return this.sql`${target} = jsonb_set(${column}, ${path}, ${source} || (
 					SELECT COALESCE(jsonb_agg(elem), '[]'::jsonb)
 					FROM jsonb_array_elements(${json}) AS elem
 					WHERE NOT ${source} @> jsonb_build_array(elem)
 				), false)`;
 			}
 			if (action === "omit") {
-				return this.sql`${column} = jsonb_set(${column}, ${path}, (
+				return this.sql`${target} = jsonb_set(${column}, ${path}, (
 					SELECT COALESCE(jsonb_agg(elem), '[]'::jsonb)
 					FROM jsonb_array_elements(${source}) AS elem
 					WHERE NOT ${json} @> jsonb_build_array(elem)
@@ -73,29 +74,41 @@ export abstract class PostgresProvider<I extends Identifier = Identifier, T exte
 
 		// Implement `with` and `omit` on flat values.
 		if (action === "with") {
-			return this.sql`${column} = ${column} || (
+			return this.sql`${target} = ${column} || (
 				SELECT COALESCE(jsonb_agg(elem), '[]'::jsonb)
 				FROM jsonb_array_elements(${value}) AS elem
 				WHERE NOT ${column} @> jsonb_build_array(elem)
 			)`;
 		}
 		if (action === "omit") {
-			return this.sql`${column} = (
+			return this.sql`${target} = (
 				SELECT COALESCE(jsonb_agg(elem), '[]'::jsonb)
 				FROM jsonb_array_elements(${column}) AS elem
 				WHERE NOT ${value} @> jsonb_build_array(elem)
 			)`;
 		}
 
-		return super.sqlUpdate(update);
+		return super.sqlUpdate(update, table);
 	}
 
-	/** Add Postgres JSONB support for `contains` filters and nested keys, and boolean literals for empty `in` / `out` filters. */
+	/** Add Postgres JSONB support for `contains` and `any` filters and nested keys, and boolean literals for empty `in` / `out` filters. */
 	override sqlFilter(filter: QueryFilter): SQLFragment {
 		const { key, operator, value } = filter;
 
 		// Implement `contains` filters.
 		if (operator === "contains") return this.sql`${this.sqlExtract(key)} @> ${[value]}`;
+
+		// Implement `any` filters: the array contains one or more of the values.
+		if (operator === "any") {
+			if (!value.length) return this.sql`FALSE`;
+			const path = this.sqlExtract(key);
+			return this.sqlConcat(
+				value.map(v => this.sql`${path} @> ${[v]}`),
+				" OR ",
+				"(",
+				")",
+			);
+		}
 
 		// Postgres `WHERE` requires a boolean, so empty `in` / `out` filters can't use the base class's `0` / `1` integer literals.
 		if (operator === "in" && !value.length) return this.sql`FALSE`;

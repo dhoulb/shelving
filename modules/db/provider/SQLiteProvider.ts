@@ -74,30 +74,31 @@ export abstract class SQLiteProvider<I extends Identifier = Identifier, T extend
 	}
 
 	/** Add SQLite JSON1 support for nested keys and `with` / `omit` array mutations. */
-	override sqlUpdate(update: Update): SQLFragment {
+	override sqlUpdate(update: Update, table?: string): SQLFragment {
 		const { action, key, value } = update;
-		const column = this.sqlIdentifier(key[0]);
+		const target = this.sqlIdentifier(key[0]);
+		const column = this.sqlColumn(key[0], table);
 
 		// Implement all updates for deeply nested paths.
 		if (key.length > 1) {
 			const path = this.sqlPath(key);
 			if (action === "set") {
-				return this.sql`${column} = json_set(${column}, ${path}, json(${JSON.stringify(value)}))`;
+				return this.sql`${target} = json_set(${column}, ${path}, json(${JSON.stringify(value)}))`;
 			}
 			if (action === "sum") {
-				return this.sql`${column} = json_set(${column}, ${path}, json_extract(${column}, ${path}) + ${value})`;
+				return this.sql`${target} = json_set(${column}, ${path}, json_extract(${column}, ${path}) + ${value})`;
 			}
 			const source = this.sql`json_extract(${column}, ${path})`;
-			if (action === "with") return this.sql`${column} = json_set(${column}, ${path}, json(${this.sqlWith(source, value)}))`;
-			if (action === "omit") return this.sql`${column} = json_set(${column}, ${path}, json(${this.sqlOmit(source, value)}))`;
+			if (action === "with") return this.sql`${target} = json_set(${column}, ${path}, json(${this.sqlWith(source, value)}))`;
+			if (action === "omit") return this.sql`${target} = json_set(${column}, ${path}, json(${this.sqlOmit(source, value)}))`;
 			return action; // Never happens.
 		}
 
 		// Implement `with` and `omit` on flat values.
-		if (action === "with") return this.sql`${column} = ${this.sqlWith(column, value)}`;
-		if (action === "omit") return this.sql`${column} = ${this.sqlOmit(column, value)}`;
+		if (action === "with") return this.sql`${target} = ${this.sqlWith(column, value)}`;
+		if (action === "omit") return this.sql`${target} = ${this.sqlOmit(column, value)}`;
 
-		return super.sqlUpdate(update);
+		return super.sqlUpdate(update, table);
 	}
 
 	/** Get a JSON array of the items in `source`, in order, then the items in `value` that `source` does not have yet. */
@@ -124,7 +125,7 @@ export abstract class SQLiteProvider<I extends Identifier = Identifier, T extend
 		)`;
 	}
 
-	/** Add SQLite JSON1 support for `contains` filters and deeply-nested JSON queries. */
+	/** Add SQLite JSON1 support for `contains` and `any` filters and deeply-nested JSON queries. */
 	override sqlFilter(filter: QueryFilter): SQLFragment {
 		const { key, operator, value } = filter;
 
@@ -143,6 +144,19 @@ export abstract class SQLiteProvider<I extends Identifier = Identifier, T extend
 				SELECT 1
 				FROM json_each(${column}) as v
 				WHERE v.value = ${value}
+			)`;
+		}
+
+		// Implement `any` filters: the array contains one or more of the values.
+		if (operator === "any") {
+			if (!value.length) return this.sql`0`;
+			const column = this.sqlIdentifier(key[0]);
+			const values = this.sqlConcat(value.map(v => this.sql`${v}`));
+			const each = key.length > 1 ? this.sql`json_each(${column}, ${this.sqlPath(key)})` : this.sql`json_each(${column})`;
+			return this.sql`EXISTS (
+				SELECT 1
+				FROM ${each} as v
+				WHERE v.value IN (${values})
 			)`;
 		}
 

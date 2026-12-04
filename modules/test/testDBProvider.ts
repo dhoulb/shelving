@@ -99,6 +99,21 @@ export function testDBProvider(
 			expect((await db.requireItem(BASICS_COLLECTION, "basic1")).tags).toEqual(basic1.tags);
 		});
 
+		test("upserts items: creates a missing item, updates an existing one", async () => {
+			const db = await init();
+			// Missing: created from `data` with the updates applied.
+			await db.upsertItem(BASICS_COLLECTION, "basic1", { str: "NEW", "+=num": 5 }, basic1);
+			expect(await db.getItem(BASICS_COLLECTION, "basic1")).toMatchObject({ ...basic1, str: "NEW", num: basic1.num + 5 });
+			// Existing: only the updates apply, `data` is ignored.
+			await db.upsertItem(BASICS_COLLECTION, "basic1", { "+=num": 1 }, basic2);
+			expect(await db.getItem(BASICS_COLLECTION, "basic1")).toMatchObject({ ...basic1, str: "NEW", num: basic1.num + 6 });
+			// No updates: a missing item is created from `data`, an existing one is left as it is.
+			await db.upsertItem(BASICS_COLLECTION, "basic2", {}, basic2);
+			await db.upsertItem(BASICS_COLLECTION, "basic2", {}, basic3);
+			expect(await db.getItem(BASICS_COLLECTION, "basic2")).toMatchObject(basic2);
+			expect(await db.countQuery(BASICS_COLLECTION, {})).toBe(2);
+		});
+
 		test("gets queries with filters", async () => {
 			const db = await init();
 			for (const { id, ...data } of basics) await db.setItem(BASICS_COLLECTION, id, data);
@@ -111,6 +126,9 @@ export function testDBProvider(
 			// ArrayContains filters.
 			expectUnorderedItems(await db.getQuery(BASICS_COLLECTION, { "tags[]": "odd" }), ["basic1", "basic3", "basic5", "basic7", "basic9"]);
 			expectUnorderedItems(await db.getQuery(BASICS_COLLECTION, { "tags[]": "NOPE" }), []);
+			// ArrayContainsAny filters.
+			expectUnorderedItems(await db.getQuery(BASICS_COLLECTION, { "tags[]": ["even", "NOPE"] }), ["basic2", "basic4", "basic6", "basic8"]);
+			expectUnorderedItems(await db.getQuery(BASICS_COLLECTION, { "tags[]": [] }), []);
 			// In filters.
 			expectUnorderedItems(await db.getQuery(BASICS_COLLECTION, { num: [200, 600, 900, 999999] }), ["basic2", "basic6", "basic9"]);
 			expectUnorderedItems(await db.getQuery(BASICS_COLLECTION, { id: ["basic1", "basic5", "basicNone"] }), ["basic1", "basic5"]);
@@ -244,6 +262,17 @@ export function testDBProvider(
 				expect(await db.getItem(BASICS_COLLECTION, "basic1")).toMatchObject({ ...basic1, str: "TX", num: basic1.num + 1 });
 				expect(await db.getItem(BASICS_COLLECTION, "basic2")).toBe(undefined);
 				expect(await db.getItem(BASICS_COLLECTION, id)).toMatchObject(basic999);
+			});
+
+			test("transact(): upserts items", async () => {
+				const db = await init();
+				await db.setItem(BASICS_COLLECTION, "basic1", basic1);
+				await db.transact(async tx => {
+					await tx.upsertItem(BASICS_COLLECTION, "basic1", { "+=num": 1 }, basic999);
+					await tx.upsertItem(BASICS_COLLECTION, "basic2", { "+=num": 1 }, basic2);
+				});
+				expect(await db.getItem(BASICS_COLLECTION, "basic1")).toMatchObject({ ...basic1, num: basic1.num + 1 });
+				expect(await db.getItem(BASICS_COLLECTION, "basic2")).toMatchObject({ ...basic2, num: basic2.num + 1 });
 			});
 
 			test("transact(): commits nothing when the callback throws", async () => {

@@ -25,7 +25,7 @@ import {
 } from "../util/query.js";
 import { getRandom, getRandomKey } from "../util/random.js";
 import type { Updates } from "../util/update.js";
-import { getUpdates } from "../util/update.js";
+import { getUpdates, updateData } from "../util/update.js";
 import type { FirestoreFields, FirestoreValue } from "./value.js";
 import { toData, toFirestoreFields, toFirestoreValue, toFirestoreVector } from "./value.js";
 
@@ -41,6 +41,7 @@ const OPERATORS = {
 	in: "IN",
 	out: "NOT_IN",
 	contains: "ARRAY_CONTAINS",
+	any: "ARRAY_CONTAINS_ANY",
 	gt: "GREATER_THAN",
 	gte: "GREATER_THAN_OR_EQUAL",
 	lt: "LESS_THAN",
@@ -124,10 +125,10 @@ function _getStructuredQuery<II extends string, TT extends Data>(
 				k === "id" ? { referenceValue: `${root}/${collection}/${String(v)}` } : toFirestoreValue(v, caller);
 			if (value === null && operator === "is") filters.push({ unaryFilter: { op: "IS_NULL", field: { fieldPath } } });
 			else if (value === null && operator === "not") filters.push({ unaryFilter: { op: "IS_NOT_NULL", field: { fieldPath } } });
-			else if (operator === "in" || operator === "out") {
+			else if (operator === "in" || operator === "out" || operator === "any") {
 				const values = value as ImmutableArray<unknown>;
 				if (!values.length) {
-					if (operator === "in") return undefined; // `in []` matches nothing.
+					if (operator !== "out") return undefined; // `in []` and `any []` match nothing.
 					continue; // `out []` matches everything, so skip the filter.
 				}
 				filters.push({
@@ -205,6 +206,11 @@ function _getUpdateWrite(name: string, updates: Updates<Data>, caller: AnyCaller
 		...(transforms.length ? { updateTransforms: transforms } : {}),
 		currentDocument: { exists: true },
 	};
+}
+
+/** Whether a thrown value is a Firestore `ResponseError` with a given status, e.g. `"NOT_FOUND"` from a failed `exists: true` precondition. */
+function _isStatus(thrown: unknown, status: string): boolean {
+	return thrown instanceof ResponseError && thrown.status === status;
 }
 
 /** Set a value into nested Firestore fields at a deep key, creating intermediate maps. */
@@ -370,6 +376,34 @@ export class FirestoreProvider<I extends string = string, T extends Data = Data>
 		updates: Updates<Item<II, TT>>,
 	): Promise<void> {
 		await this._write([_getUpdateWrite(this._getDocumentName(collection, id), updates, this.updateItem)]);
+	}
+
+	/**
+	 * Upsert with no read: send the update with an `exists: true` precondition; when the document is missing, create it with an `exists: false` precondition; when another writer created it first, send the update again.
+	 * - The usual case (the document exists) is one write. The first upsert of a document is two requests.
+	 * - Inside a transaction, writes only fail at commit, so this reads the item first (the two-step default).
+	 */
+	override async upsertItem<II extends I, TT extends T>(
+		collection: Collection<string, II, TT>,
+		id: II,
+		updates: Updates<Item<II, TT>>,
+		data: TT,
+	): Promise<void> {
+		if (this._transaction) return super.upsertItem(collection, id, updates, data);
+		const name = this._getDocumentName(collection, id);
+		const update = _getUpdateWrite(name, updates, this.upsertItem);
+		try {
+			return await this._write([update]);
+		} catch (thrown) {
+			if (!_isStatus(thrown, "NOT_FOUND")) throw thrown;
+		}
+		try {
+			const fields = toFirestoreFields(updateData(data, updates as Updates<TT>), this.upsertItem);
+			return await this._write([{ update: { name, fields }, currentDocument: { exists: false } }]);
+		} catch (thrown) {
+			if (!_isStatus(thrown, "ALREADY_EXISTS")) throw thrown;
+		}
+		await this._write([update]); // Another writer created the document first, so it exists now.
 	}
 
 	override async deleteItem<II extends I, TT extends T>(collection: Collection<string, II, TT>, id: II): Promise<void> {

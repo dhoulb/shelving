@@ -79,6 +79,20 @@ describe("ValidationDBProvider", () => {
 		expect(source.calls).toHaveLength(0);
 	});
 
+	test("validates upsertItem() updates and data, then passes the upsert to the source provider", async () => {
+		const source = new MockDBProvider();
+		const provider = new ValidationDBProvider(source);
+
+		await expect(provider.upsertItem(BASICS_COLLECTION, "basic1", { num: "bad" } as never, basic1)).rejects.toBeInstanceOf(ValueError);
+		await expect(provider.upsertItem(BASICS_COLLECTION, "basic1", {}, { ...basic1, num: "bad" } as never)).rejects.toBe(
+			"num: Must be number",
+		);
+		expect(source.calls).toHaveLength(0);
+
+		await provider.upsertItem(BASICS_COLLECTION, "basic1", { "+=num": 1 }, basic1);
+		expect(source.calls.map(({ type }) => type)).toEqual(["upsertItem"]); // Passthrough, not two-step.
+	});
+
 	test("keeps sum, array and path updates for the source provider", async () => {
 		const source = new MockDBProvider();
 		await source.setItem(BASICS_COLLECTION, "basic1", basic1);

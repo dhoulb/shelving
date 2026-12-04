@@ -80,6 +80,15 @@ export class MemoryDBProvider<I extends Identifier = Identifier, T extends Data 
 		this.getTable(collection).updateItem(id, updates);
 	}
 
+	override async upsertItem<II extends I, TT extends T>(
+		collection: Collection<string, II, TT>,
+		id: II,
+		updates: Updates<Item<II, TT>>,
+		data: TT,
+	): Promise<void> {
+		this.getTable(collection).upsertItem(id, updates, data);
+	}
+
 	override async deleteItem<II extends I, TT extends T>(collection: Collection<string, II, TT>, id: II): Promise<void> {
 		this.getTable(collection).deleteItem(id);
 	}
@@ -353,6 +362,20 @@ export class MemoryTable<I extends Identifier, T extends Data> implements AsyncD
 		const oldItem = this._data.get(id);
 		if (!oldItem) return;
 		this.setItem(id, updateData(oldItem, updates));
+	}
+
+	/**
+	 * Apply partial updates to an item by its id, or create it from `data` with the updates applied when it is missing.
+	 *
+	 * @param id Identifier of the item to update or create.
+	 * @param updates Updates to apply to the item.
+	 * @param data Full data for the item when it is missing (before `updates` are applied).
+	 * @example table.upsertItem(123, { "+=count": 1 }, { count: 0 });
+	 * @see https://shelving.cc/db/MemoryTable/upsertItem
+	 */
+	upsertItem(id: I, updates: Updates<Item<I, T>>, data: T): void {
+		const oldItem = this._data.get(id);
+		this.setItem(id, oldItem ? updateData(oldItem, updates) : updateData(data, updates as Updates<T>));
 	}
 
 	/**
