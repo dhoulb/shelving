@@ -1,0 +1,2 @@
+import{Pt}from"./chunk-597ack03.js";import{eo,te}from"./chunk-am27msxf.js";import{an}from"./chunk-z663j4g2.js";import{r}from"./chunk-jgyg79tg.js";function Ke(t,e,i=e){if(!t)return;if(Pt(t))return t;if(typeof t!=="string")return;if(an(t)&&!t.startsWith("//"))return te(`.${t}`,i);return eo(t,e??i)}function Nr(t,e,i,m=Nr){let n=Ke(t,e,i);if(!n)throw new r("Invalid link",{received:t,caller:m});return n}
+export{Ke,Nr};
