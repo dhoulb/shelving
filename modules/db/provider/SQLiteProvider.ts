@@ -125,7 +125,7 @@ export abstract class SQLiteProvider<I extends Identifier = Identifier, T extend
 		)`;
 	}
 
-	/** Add SQLite JSON1 support for `contains` filters and deeply-nested JSON queries. */
+	/** Add SQLite JSON1 support for `contains` and `any` filters and deeply-nested JSON queries. */
 	override sqlFilter(filter: QueryFilter): SQLFragment {
 		const { key, operator, value } = filter;
 
@@ -144,6 +144,19 @@ export abstract class SQLiteProvider<I extends Identifier = Identifier, T extend
 				SELECT 1
 				FROM json_each(${column}) as v
 				WHERE v.value = ${value}
+			)`;
+		}
+
+		// Implement `any` filters: the array contains one or more of the values.
+		if (operator === "any") {
+			if (!value.length) return this.sql`0`;
+			const column = this.sqlIdentifier(key[0]);
+			const values = this.sqlConcat(value.map(v => this.sql`${v}`));
+			const each = key.length > 1 ? this.sql`json_each(${column}, ${this.sqlPath(key)})` : this.sql`json_each(${column})`;
+			return this.sql`EXISTS (
+				SELECT 1
+				FROM ${each} as v
+				WHERE v.value IN (${values})
 			)`;
 		}
 

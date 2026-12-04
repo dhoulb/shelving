@@ -126,6 +126,9 @@ export function testDBProvider(
 			// ArrayContains filters.
 			expectUnorderedItems(await db.getQuery(BASICS_COLLECTION, { "tags[]": "odd" }), ["basic1", "basic3", "basic5", "basic7", "basic9"]);
 			expectUnorderedItems(await db.getQuery(BASICS_COLLECTION, { "tags[]": "NOPE" }), []);
+			// ArrayContainsAny filters.
+			expectUnorderedItems(await db.getQuery(BASICS_COLLECTION, { "tags[]": ["even", "NOPE"] }), ["basic2", "basic4", "basic6", "basic8"]);
+			expectUnorderedItems(await db.getQuery(BASICS_COLLECTION, { "tags[]": [] }), []);
 			// In filters.
 			expectUnorderedItems(await db.getQuery(BASICS_COLLECTION, { num: [200, 600, 900, 999999] }), ["basic2", "basic6", "basic9"]);
 			expectUnorderedItems(await db.getQuery(BASICS_COLLECTION, { id: ["basic1", "basic5", "basicNone"] }), ["basic1", "basic5"]);

@@ -244,6 +244,19 @@ export function isArrayWith<T>(left: unknown, right: T): left is ImmutableArray<
 }
 
 /**
+ * Is unknown value `left` an array that includes any item of `right`?
+ *
+ * @param left The value to check and narrow.
+ * @param right The items to look for. An empty array matches nothing.
+ * @returns `true` if `left` is an array containing one or more items of `right`.
+ * @example isArrayWithAny(["x", "y"], ["y", "z"]); // true
+ * @see https://shelving.cc/util/equal/isArrayWithAny
+ */
+export function isArrayWithAny<T>(left: unknown, right: ImmutableArray<T>): left is ImmutableArray<T> {
+	return isArray(left) && right.some(item => left.includes(item));
+}
+
+/**
  * Is unknown value `left` not an array, or an array that does not include `right`?
  *
  * @param left The value to check.

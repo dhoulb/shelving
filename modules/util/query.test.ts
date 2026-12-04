@@ -156,6 +156,25 @@ describe("filterQueryItems()", () => {
 		]);
 		expectUnorderedItems(filterQueryItems(basics, getQueryFilters<BasicData>({ "tags[]": "NOPE" })), []);
 	});
+	test("any", () => {
+		expectUnorderedItems(filterQueryItems(basics, getQueryFilters<BasicData>({ "tags[]": ["even", "NOPE"] })), [
+			"basic2",
+			"basic4",
+			"basic6",
+			"basic8",
+		]);
+		expectUnorderedItems(filterQueryItems(basics, getQueryFilters<BasicData>({ "tags[]": ["prime", "even"] })), [
+			"basic1",
+			"basic2",
+			"basic3",
+			"basic4",
+			"basic5",
+			"basic6",
+			"basic7",
+			"basic8",
+		]);
+		expectUnorderedItems(filterQueryItems(basics, getQueryFilters<BasicData>({ "tags[]": [] })), []);
+	});
 	test("lt", () => {
 		expectUnorderedItems(filterQueryItems(basics, getQueryFilters({ "num<": 500 })), ["basic1", "basic2", "basic3", "basic4"]);
 		expectUnorderedItems(filterQueryItems(basics, getQueryFilters({ "num<": 0 })), []);

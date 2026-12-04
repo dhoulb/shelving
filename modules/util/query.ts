@@ -3,7 +3,18 @@ import type { ImmutableArray } from "./array.js";
 import { isArray, limitArray, requireFirst } from "./array.js";
 import type { Data, LeafData, LeafDataPath } from "./data.js";
 import { getDataProp, joinDataPath, splitDataPath } from "./data.js";
-import { isArrayWith, isEqual, isEqualGreater, isEqualLess, isGreater, isInArray, isLess, notEqual, notInArray } from "./equal.js";
+import {
+	isArrayWith,
+	isArrayWithAny,
+	isEqual,
+	isEqualGreater,
+	isEqualLess,
+	isGreater,
+	isInArray,
+	isLess,
+	notEqual,
+	notInArray,
+} from "./equal.js";
 import type { Match } from "./filter.js";
 import type { AnyCaller } from "./function.js";
 import type { Identifier, Item, Items } from "./item.js";
@@ -17,7 +28,7 @@ import { getDotProduct, getVectorArray, isVectorArray, type VectorArray } from "
 /**
  * Query that can be applied to a list of data objects.
  *
- * - Keys encode filters: `key` (is), `!key` (not), arrays for in/out, `key<`/`key<=`/`key>`/`key>=` for ranges, and `key[]` for array contains.
+ * - Keys encode filters: `key` (is), `!key` (not), arrays for in/out, `key<`/`key<=`/`key>`/`key>=` for ranges, and `key[]` for array contains (an array value matches an array that contains any of its items).
  * - `key~` with a `VectorArray` sorts by nearest: the items whose vector at `key` has the highest dot product with it come first (see `getQueryNearest()`). It replaces `$order`.
  * - `$order` sets the sort order (prefix `!` for descending) and `$limit` caps the number of results.
  *
@@ -28,7 +39,7 @@ export type Query<T extends Data = Data> = {
 } & {
 	readonly [K in LeafDataPath<T> as `${K}<` | `${K}<=` | `${K}>` | `${K}>=`]?: LeafData<T>[K] | undefined; // gt/gte/lt/lte
 } & {
-	readonly [K in LeafDataPath<T> as `${K}[]`]?: LeafData<T>[K] extends ImmutableArray<infer X> ? X | undefined : never; // contains
+	readonly [K in LeafDataPath<T> as `${K}[]`]?: LeafData<T>[K] extends ImmutableArray<infer X> ? X | ImmutableArray<X> | undefined : never; // contains/any
 } & {
 	readonly [K in LeafDataPath<T> as LeafData<T>[K] extends VectorArray ? `${K}~` : never]?: VectorArray | undefined; // nearest
 } & {
@@ -43,7 +54,8 @@ export type Query<T extends Data = Data> = {
 /**
  * A single filter that can be applied to a list of data objects.
  *
- * - Discriminated by `operator`: `"is"`, `"not"`, `"in"`, `"out"`, `"contains"`, `"lt"`, `"lte"`, `"gt"`, or `"gte"`.
+ * - Discriminated by `operator`: `"is"`, `"not"`, `"in"`, `"out"`, `"contains"`, `"any"`, `"lt"`, `"lte"`, `"gt"`, or `"gte"`.
+ * - `"any"` matches an array that contains any of the values (`key[]` with an array value).
  *
  * @see https://shelving.cc/util/query/QueryFilter
  */
@@ -53,6 +65,7 @@ export type QueryFilter =
 	| { key: Segments; operator: "in"; value: ImmutableArray }
 	| { key: Segments; operator: "out"; value: ImmutableArray }
 	| { key: Segments; operator: "contains"; value: unknown }
+	| { key: Segments; operator: "any"; value: ImmutableArray }
 	| { key: Segments; operator: "lt"; value: unknown }
 	| { key: Segments; operator: "lte"; value: unknown }
 	| { key: Segments; operator: "gt"; value: unknown }
@@ -87,6 +100,7 @@ const MATCHERS: {
 	in: isInArray,
 	out: notInArray,
 	contains: isArrayWith,
+	any: isArrayWithAny,
 	lt: isLess,
 	lte: isEqualLess,
 	gt: isGreater,
@@ -110,7 +124,10 @@ function* yieldQueryFilters<T extends Data>(query: Query<T>): Iterable<QueryFilt
 			yield isArray(value)
 				? { key: splitDataPath(key.slice(1)), operator: "out", value }
 				: { key: splitDataPath(key.slice(1)), operator: "not", value };
-		else if (key.endsWith("[]")) yield { key: splitDataPath(key.slice(0, -2)), operator: "contains", value };
+		else if (key.endsWith("[]"))
+			yield isArray(value)
+				? { key: splitDataPath(key.slice(0, -2)), operator: "any", value }
+				: { key: splitDataPath(key.slice(0, -2)), operator: "contains", value };
 		else if (key.endsWith(">")) yield { key: splitDataPath(key.slice(0, -1)), operator: "gt", value };
 		else if (key.endsWith(">=")) yield { key: splitDataPath(key.slice(0, -2)), operator: "gte", value };
 		else if (key.endsWith("<")) yield { key: splitDataPath(key.slice(0, -1)), operator: "lt", value };

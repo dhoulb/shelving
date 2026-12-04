@@ -41,6 +41,7 @@ const OPERATORS = {
 	in: "IN",
 	out: "NOT_IN",
 	contains: "ARRAY_CONTAINS",
+	any: "ARRAY_CONTAINS_ANY",
 	gt: "GREATER_THAN",
 	gte: "GREATER_THAN_OR_EQUAL",
 	lt: "LESS_THAN",
@@ -124,10 +125,10 @@ function _getStructuredQuery<II extends string, TT extends Data>(
 				k === "id" ? { referenceValue: `${root}/${collection}/${String(v)}` } : toFirestoreValue(v, caller);
 			if (value === null && operator === "is") filters.push({ unaryFilter: { op: "IS_NULL", field: { fieldPath } } });
 			else if (value === null && operator === "not") filters.push({ unaryFilter: { op: "IS_NOT_NULL", field: { fieldPath } } });
-			else if (operator === "in" || operator === "out") {
+			else if (operator === "in" || operator === "out" || operator === "any") {
 				const values = value as ImmutableArray<unknown>;
 				if (!values.length) {
-					if (operator === "in") return undefined; // `in []` matches nothing.
+					if (operator !== "out") return undefined; // `in []` and `any []` match nothing.
 					continue; // `out []` matches everything, so skip the filter.
 				}
 				filters.push({

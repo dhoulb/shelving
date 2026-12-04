@@ -91,12 +91,24 @@ export abstract class PostgresProvider<I extends Identifier = Identifier, T exte
 		return super.sqlUpdate(update, table);
 	}
 
-	/** Add Postgres JSONB support for `contains` filters and nested keys, and boolean literals for empty `in` / `out` filters. */
+	/** Add Postgres JSONB support for `contains` and `any` filters and nested keys, and boolean literals for empty `in` / `out` filters. */
 	override sqlFilter(filter: QueryFilter): SQLFragment {
 		const { key, operator, value } = filter;
 
 		// Implement `contains` filters.
 		if (operator === "contains") return this.sql`${this.sqlExtract(key)} @> ${[value]}`;
+
+		// Implement `any` filters: the array contains one or more of the values.
+		if (operator === "any") {
+			if (!value.length) return this.sql`FALSE`;
+			const path = this.sqlExtract(key);
+			return this.sqlConcat(
+				value.map(v => this.sql`${path} @> ${[v]}`),
+				" OR ",
+				"(",
+				")",
+			);
+		}
 
 		// Postgres `WHERE` requires a boolean, so empty `in` / `out` filters can't use the base class's `0` / `1` integer literals.
 		if (operator === "in" && !value.length) return this.sql`FALSE`;
