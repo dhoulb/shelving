@@ -9,7 +9,7 @@
 	"main": "./index.js",
 	"module": "./index.js",
 	"devDependencies": {
-		"@biomejs/biome": "^2.6.9",
+		"@biomejs/biome": "^2.6.10",
 		"@heroicons/react": "^2.2.0",
 		"@types/bun": "^1.4.5",
 		"@types/react": "^19.3.3",
