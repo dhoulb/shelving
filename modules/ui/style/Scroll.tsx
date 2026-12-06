@@ -19,6 +19,7 @@ const SCROLL_REVERSE_CLASS = getModuleClass(SCROLLABLE_CSS, "reverse");
 const SCROLL_PULL_CLASS = getModuleClass(SCROLLABLE_CSS, "pull");
 const SCROLL_PULLING_CLASS = getModuleClass(SCROLLABLE_CSS, "pulling");
 const SCROLL_HIDE_CLASS = getModuleClass(SCROLLABLE_CSS, "hide");
+const SCROLL_LOCK_CLASS = getModuleClass(SCROLLABLE_CSS, "lock");
 
 /**
  * Variant props for a scroll region: which axes scroll, plus `cover` and `reverse`.
@@ -58,7 +59,7 @@ export function getScrollClass({ horizontal, vertical, cover, reverse }: ScrollV
  * @see https://shelving.cc/ui/ScrollComponentProps
  */
 export interface ScrollComponentProps extends ChildProps, ScrollVariants {
-	/** Mark the main scroll area of the page: it scrolls to the top on `scrollToTop()`, or to the bottom on `scrollToBottom()` when `reverse` (defaults to `false`). */
+	/** Mark the main scroll area of the page: the root (`<html>`) stops scrolling while it shows, and it scrolls to the top on `scrollToTop()`, or to the bottom on `scrollToBottom()` when `reverse` (defaults to `false`). */
 	main?: boolean | undefined;
 	/** Call this when a person pulls the box down from the top and lets go, for example to load the page again. A spinner shows until it settles, then a tick. */
 	onPull?: (() => Promise<void> | void) | undefined;
@@ -182,6 +183,28 @@ function usePull(ref: RefObject<HTMLDivElement | null>, onPull: (() => Promise<v
 	return state;
 }
 
+/** How many `<Scroll main>` boxes show now. The root is locked while there is one or more. */
+let _locks = 0;
+
+/**
+ * Lock the root (`<html>`) while `lock` is true, so only the main scroll box scrolls, and the root does not scroll or drag.
+ * - It is an effect, so a page hidden in a `<RouteCache>` lets go of its lock until it shows again.
+ * - It counts the boxes that hold a lock, so two pages in a transition do not unlock the root too early.
+ * - It is on `<html>`, not `<body>`: iOS Safari ignores `overflow` on `<body>` for touch.
+ */
+function useScrollLock(lock: boolean): void {
+	useEffect(() => {
+		if (!lock || !SCROLL_LOCK_CLASS) return;
+		const root = document.documentElement;
+		_locks++;
+		root.classList.add(SCROLL_LOCK_CLASS);
+		return () => {
+			_locks--;
+			if (!_locks) root.classList.remove(SCROLL_LOCK_CLASS);
+		};
+	}, [lock]);
+}
+
 /** The icon in the pull button for each state. */
 const _PULL_ICONS: { readonly [K in PullState]: ReactElement } = {
 	pull: <Icon icon={DownIcon} />,
@@ -194,7 +217,7 @@ const _PULL_ICONS: { readonly [K in PullState]: ReactElement } = {
 /**
  * Wrap children in a scrollable container with horizontal and/or vertical scrolling enabled.
  * - With `cover`, it fills a layout's content slot, so each page in a `<RouteCache>` scrolls in its own box.
- * - With `main`, it is the page's main scroll area: `scrollToTop()` scrolls it to the top, or `scrollToBottom()` to the bottom when `reverse`.
+ * - With `main`, it is the page's main scroll area: the root (`<html>`) stops scrolling while it shows, and `scrollToTop()` scrolls it to the top, or `scrollToBottom()` to the bottom when `reverse`.
  * - With `onPull`, a pull down from the top shows a round button, and letting go past 64px calls `onPull` (pull to refresh).
  *
  * @returns A `<div>` element with the computed scroll class.
@@ -204,6 +227,7 @@ const _PULL_ICONS: { readonly [K in PullState]: ReactElement } = {
 export function Scroll({ children, main = false, onPull, ...props }: ScrollComponentProps): ReactElement {
 	const ref = useRef<HTMLDivElement>(null);
 	useScrollToEvents(ref, main, props.reverse);
+	useScrollLock(main);
 	const state = usePull(ref, onPull);
 	return (
 		<div ref={ref} className={getScrollClass(props)}>

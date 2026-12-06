@@ -105,6 +105,12 @@
 		}
 	}
 
+	/* Set on the root (`<html>`) while a `<Scroll main>` box shows: only that box scrolls. The root does not scroll, and a drag outside a scroll box (for example on a fixed bar) does nothing. Without it iOS Safari drags the whole screen a little. */
+	.lock {
+		overflow: hidden;
+		touch-action: none;
+	}
+
 	/* Start at the end and stay there when the content grows (for example a chat). Only the scroll is reversed: the content keeps its own order inside its one child. */
 	.reverse {
 		display: flex;

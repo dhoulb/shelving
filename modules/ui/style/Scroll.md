@@ -8,7 +8,7 @@ A box that scrolls its content on one or both axes. Use it for a wide table on a
 - Set `cover` to fill the nearest positioned ancestor (`position: absolute; inset: 0`). A layout's content slot is positioned, so `<Scroll vertical cover>` fills it.
 - A `cover` box pads its top by `--scroll-inset-top`, and the content scrolls up under that space. `<AppLayout>` and `<FixedLayout>` set it to the notch (the top safe-area inset). A `cover` box inside another one has no top inset.
 - Set `reverse` to start at the end and stay there when the content grows, for example a chat. Put the content in one child: only the scroll is reversed, so the child keeps its own order. No script is needed.
-- Set `main` on the main scroll area of a page. `scrollToTop()` scrolls it to the top, for example on a tap on the status bar or on the current tab. With `reverse`, it listens for `scrollToBottom()` instead, for example for a "go to the end" button in a chat. Only the visible page listens: a page hidden in a `<RouteCache>` stops its effects.
+- Set `main` on the main scroll area of a page. While it shows, the root (`<html>`) does not scroll: it gets `overflow: hidden` and `touch-action: none`, so a drag outside a scroll box (for example on a fixed bar) does nothing, and iOS Safari does not drag the whole screen. A page with no `main` box lets the root scroll as usual. `scrollToTop()` scrolls it to the top, for example on a tap on the status bar or on the current tab. With `reverse`, it listens for `scrollToBottom()` instead, for example for a "go to the end" button in a chat. Only the visible page listens: a page hidden in a `<RouteCache>` stops its effects.
 - Set `onPull` for pull to refresh. When the box is at the top, a touch that drags down pulls the content down with the finger, and a round button with a down arrow shows in the gap above it. The finger move writes straight to the page (like `useSwipe()`), so the page does not render again on each move. A sideways move or a second finger does not start a pull. Past 64px the button lights up (the `solid` look) and shows a refresh arrow. Let go then, and it calls `onPull` and shows a spinner until the promise it returns settles. Then it shows a green tick (or a red cross when the promise rejects), and the content slides back up. A new pull cannot start before then. Do not use it with `reverse`.
 - Overscroll stops at the box edge (`overscroll-behavior: none`), so a scroll inside the box never scrolls the page behind it.
 - When the box has keyboard focus, it shows a focus outline.
@@ -74,7 +74,7 @@ const MANY = ["Posts", "Photos", "People", "Places", "Events", "Groups", "Pages"
 
 ### A scroll box for each page
 
-Put `<Scroll vertical cover>` inside `<RouteCache>`, so each kept page has its own scroll box and keeps its own scroll position. The layout gives its content slot `position: relative`, and the scroll box fills it.
+Put `<Scroll vertical cover main>` inside `<RouteCache>`, so each kept page has its own scroll box and keeps its own scroll position, and the root does not scroll. The layout gives its content slot `position: relative`, and the scroll box fills it.
 
 ```tsx
 import { AppLayout, HorizontalTransition, PageLoader, RouteCache, Router, Scroll } from "shelving/ui";
@@ -82,7 +82,7 @@ import { AppLayout, HorizontalTransition, PageLoader, RouteCache, Router, Scroll
 <AppLayout nav={<StackBar />}>
 	<HorizontalTransition>
 		<RouteCache>
-			<Scroll vertical cover>
+			<Scroll vertical cover main>
 				<PageLoader>
 					<Router routes={ROUTES} />
 				</PageLoader>
