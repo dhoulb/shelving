@@ -8,7 +8,7 @@ Layout with a fixed-width side column (typically navigation) next to a content s
 - On narrow viewports the sidebar becomes an off-canvas drawer toggled by a single menu button that switches between a burger and a close icon.
 - While the drawer is open an overlay dims the rest of the page; clicking the overlay closes the drawer.
 - Inside a `<Navigation>` the drawer closes itself whenever the route changes (e.g. tapping a sidebar link).
-- It is a frame only: the content slot does not scroll. Fill it with `<Scroll vertical cover>`, inside `<RouteCache>`, so each page scrolls in its own box. The sidebar stays outside the cache, so it keeps its own state and scroll.
+- The document scrolls, and the sidebar sticks to the screen. With a `<Scroll vertical cover main>` in the slot (inside `<RouteCache>`), it is a fixed frame, and each page scrolls in its own box. The sidebar stays outside the cache, so it keeps its own state and scroll.
 
 A full-viewport layout with a fixed-width side column next to a content slot. The sidebar renders as a `<nav>` landmark — it almost always holds the primary navigation. On narrow viewports it collapses to an off-canvas drawer toggled by a single burger/close button.
 
@@ -19,7 +19,8 @@ A full-viewport layout with a fixed-width side column next to a content slot. Th
 - While the drawer is open an overlay dims the page; clicking the overlay closes it.
 - Under `prefers-reduced-motion: reduce` the drawer snaps open/closed instead of sliding off-canvas; the overlay keeps its dimming fade, which is opacity-only and therefore reduced-motion-safe.
 - Inside a `<Navigation>` context the drawer closes itself whenever the route changes (e.g. tapping a sidebar link).
-- It is a frame only. The content slot does not scroll: fill it with `<Scroll vertical cover>` inside `<RouteCache>`, so each page scrolls in its own box. Content put in the slot without a scroll box does not scroll.
+- The document scrolls as usual, so a page put straight in the slot scrolls with it. Put a `<Scroll vertical cover main>` in the slot to make it a fixed frame: the main box locks the root (see `<Scroll>`), the layout fills the screen, and only that box scrolls. For an app, put the main box inside `<RouteCache>`, so each page scrolls in its own box.
+- Without a main box, the sidebar is sticky at the top of the screen and scrolls on its own. On a narrow screen the menu button scrolls away with the page.
 - The sidebar stays outside the page cache, so it keeps its own scroll position and state as pages change.
 - The sidebar paints above the content slot, so its shadow (`--sidebar-layout-sidebar-shadow`) shows over the pages, even a page with its own background. The column is full height, so only the blur at the side of its shadow shows, over the content. A 1px tinted border (`--sidebar-layout-border`) divides the sidebar from the content by default.
 - On a narrow screen the menu button floats at the top right of the content slot, above the page.

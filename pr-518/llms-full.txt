@@ -34203,7 +34203,7 @@ Props for `<AppLayout>`: the `nav` bar content and the content slot `children`.
 - Import: `import { AppLayout } from "shelving/ui";`
 
 Layout with a content slot above a bar of the app's main sections, like the tab bar of a phone app.
-- It is a frame only: the content slot does not scroll. Fill it with `<Scroll vertical cover>`, inside `<RouteCache>`, so each page scrolls in its own box.
+- The document scrolls, and the bar sticks to the bottom of the screen. With a `<Scroll vertical cover main>` in the slot (inside `<RouteCache>`), it is a fixed frame, and each page scrolls in its own box.
 - The bar sits below the content slot, not over it.
 - During a page slide, the bar stays still when both pages have it, and slides with its page when only one page has it.
 - Render it once above the router, or let each page render its own layout inside `<RouteCache>`, so pages with no bar can use another layout.
@@ -34212,7 +34212,8 @@ A full-viewport layout with a content slot above a bar of the app's main section
 
 **Things to know:**
 
-- The content slot does not scroll. Fill it with `<Scroll vertical cover>` inside `<RouteCache>`, so each page scrolls in its own box and keeps its own scroll position.
+- The document scrolls as usual, so a page put straight in the slot scrolls with it. Put a `<Scroll vertical cover main>` in the slot to make it a fixed frame: the main box locks the root (see `<Scroll>`), the layout fills the screen, and only that box scrolls. For an app, put the main box inside `<RouteCache>`, so each page scrolls in its own box and keeps its own scroll position.
+- Without a main box, the bar is sticky at the bottom of the screen.
 - The bar sits below the content slot, not over it. So pages need no extra space at the bottom for the bar.
 - The bar shows at every screen size.
 - The bar paints above the content slot, so its shadow (`--app-layout-nav-shadow`) shows over the pages, even a page with its own background.
@@ -34411,14 +34412,14 @@ Props for `<FixedLayout>`: the content slot `children`.
 - Import: `import { FixedLayout } from "shelving/ui";`
 
 Layout with no chrome: the whole screen is one content slot.
-- It locks the document and gives a full-height slot inside the safe areas. It does not scroll or centre.
-- Fill the slot with `<Scroll vertical cover>`. Used for e.g. log-in and error screens, and full-screen pages.
+- It gives a slot at least the height of the screen, inside the safe areas, and the document scrolls. It does not centre.
+- With a `<Scroll vertical cover main>` in the slot, it is a fixed frame, and only that box scrolls. Used for e.g. log-in and error screens, and full-screen pages.
 
-A full-viewport layout with no chrome: the whole screen is one content slot. It locks the document, so the page behind never scrolls or rubber-bands, and gives a full-height slot inside the safe areas. Use it for log-in and error screens, and other full-screen pages.
+A full-viewport layout with no chrome: the whole screen is one content slot. It gives a slot at least the height of the screen, inside the safe areas. Use it for log-in and error screens, and other full-screen pages.
 
 **Things to know:**
 
-- It is a frame only. It does not scroll or centre. Fill the slot with `<Scroll vertical cover>`, so the content scrolls inside it.
+- The document scrolls as usual, so a page put straight in the slot scrolls with it. Put a `<Scroll vertical cover main>` in the slot to make it a fixed frame: the main box locks the root (see `<Scroll>`), the layout fills the screen, and only that box scrolls. It does not centre.
 - Centre the content in the page itself, for example with `<Block height="full" middle width="narrow">`: it puts the content in the middle of the screen, and it still scrolls when it is taller.
 - The slot stays clear of the home bar and the rounded screen corners (safe-area insets).
 - The slot goes up to the top of the screen. It sets `--scroll-inset-top` to the notch, so `<Scroll vertical cover>` starts its content below the notch, and the content scrolls up under it.
@@ -34654,7 +34655,7 @@ Layout with a fixed-width side column (typically navigation) next to a content s
 - On narrow viewports the sidebar becomes an off-canvas drawer toggled by a single menu button that switches between a burger and a close icon.
 - While the drawer is open an overlay dims the rest of the page; clicking the overlay closes the drawer.
 - Inside a `<Navigation>` the drawer closes itself whenever the route changes (e.g. tapping a sidebar link).
-- It is a frame only: the content slot does not scroll. Fill it with `<Scroll vertical cover>`, inside `<RouteCache>`, so each page scrolls in its own box. The sidebar stays outside the cache, so it keeps its own state and scroll.
+- The document scrolls, and the sidebar sticks to the screen. With a `<Scroll vertical cover main>` in the slot (inside `<RouteCache>`), it is a fixed frame, and each page scrolls in its own box. The sidebar stays outside the cache, so it keeps its own state and scroll.
 
 A full-viewport layout with a fixed-width side column next to a content slot. The sidebar renders as a `<nav>` landmark — it almost always holds the primary navigation. On narrow viewports it collapses to an off-canvas drawer toggled by a single burger/close button.
 
@@ -34665,7 +34666,8 @@ A full-viewport layout with a fixed-width side column next to a content slot. Th
 - While the drawer is open an overlay dims the page; clicking the overlay closes it.
 - Under `prefers-reduced-motion: reduce` the drawer snaps open/closed instead of sliding off-canvas; the overlay keeps its dimming fade, which is opacity-only and therefore reduced-motion-safe.
 - Inside a `<Navigation>` context the drawer closes itself whenever the route changes (e.g. tapping a sidebar link).
-- It is a frame only. The content slot does not scroll: fill it with `<Scroll vertical cover>` inside `<RouteCache>`, so each page scrolls in its own box. Content put in the slot without a scroll box does not scroll.
+- The document scrolls as usual, so a page put straight in the slot scrolls with it. Put a `<Scroll vertical cover main>` in the slot to make it a fixed frame: the main box locks the root (see `<Scroll>`), the layout fills the screen, and only that box scrolls. For an app, put the main box inside `<RouteCache>`, so each page scrolls in its own box.
+- Without a main box, the sidebar is sticky at the top of the screen and scrolls on its own. On a narrow screen the menu button scrolls away with the page.
 - The sidebar stays outside the page cache, so it keeps its own scroll position and state as pages change.
 - The sidebar paints above the content slot, so its shadow (`--sidebar-layout-sidebar-shadow`) shows over the pages, even a page with its own background. The column is full height, so only the blur at the side of its shadow shows, over the content. A 1px tinted border (`--sidebar-layout-border`) divides the sidebar from the content by default.
 - On a narrow screen the menu button floats at the top right of the content slot, above the page.
@@ -39682,7 +39684,7 @@ A box that scrolls its content on one or both axes. Use it for a wide table on a
 - Set `cover` to fill the nearest positioned ancestor (`position: absolute; inset: 0`). A layout's content slot is positioned, so `<Scroll vertical cover>` fills it.
 - A `cover` box pads its top by `--scroll-inset-top`, and the content scrolls up under that space. `<AppLayout>` and `<FixedLayout>` set it to the notch (the top safe-area inset). A `cover` box inside another one has no top inset.
 - Set `reverse` to start at the end and stay there when the content grows, for example a chat. Put the content in one child: only the scroll is reversed, so the child keeps its own order. No script is needed.
-- Set `main` on the main scroll area of a page. While it shows, the root (`<html>`) does not scroll: it gets `overflow: hidden` and `touch-action: none`, so a drag outside a scroll box (for example on a fixed bar) does nothing, and iOS Safari does not drag the whole screen. `<AppLayout>`, `<FixedLayout>` and `<SidebarLayout>` already stop the root scrolling, so there `main` adds only the touch lock. A page with no `main` box in a layout of its own lets the root scroll as usual. The lock is set in an effect, so it starts when the page hydrates, not in the server-rendered HTML. `scrollToTop()` scrolls it to the top, for example on a tap on the status bar or on the current tab. With `reverse`, it listens for `scrollToBottom()` instead, for example for a "go to the end" button in a chat. Only the visible page listens: a page hidden in a `<RouteCache>` stops its effects.
+- Set `main` on the main scroll area of a page. While it shows, it sets `data-scroll-lock` on the root (`<html>`), and the root does not scroll: `<html>` is pinned to the screen with `overflow: hidden` and `touch-action: none`, and `<body>` is fixed. So a drag outside a scroll box (for example on a fixed bar) does nothing, iOS Safari does not drag the whole screen, and it does not scroll the screen when an input gets focus. `<AppLayout>`, `<FixedLayout>` and `<SidebarLayout>` then turn into a fixed frame. A page with no `main` box lets the document scroll as usual. The lock is set in an effect, so it starts when the page hydrates, not in the server-rendered HTML. `scrollToTop()` scrolls it to the top, for example on a tap on the status bar or on the current tab. With `reverse`, it listens for `scrollToBottom()` instead, for example for a "go to the end" button in a chat. Only the visible page listens: a page hidden in a `<RouteCache>` stops its effects.
 - Set `onPull` for pull to refresh. When the box is at the top, a touch that drags down pulls the content down with the finger, and a round button with a down arrow shows in the gap above it. The finger move writes straight to the page (like `useSwipe()`), so the page does not render again on each move. A sideways move or a second finger does not start a pull. Past 64px the button lights up (the `solid` look) and shows a refresh arrow. Let go then, and it calls `onPull` and shows a spinner until the promise it returns settles. Then it shows a green tick (or a red cross when the promise rejects), and the content slides back up. A new pull cannot start before then. Do not use it with `reverse`.
 - Overscroll stops at the box edge (`overscroll-behavior: none`), so a scroll inside the box never scrolls the page behind it.
 - When the box has keyboard focus, it shows a focus outline.

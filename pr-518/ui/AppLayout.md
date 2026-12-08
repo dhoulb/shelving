@@ -4,7 +4,7 @@
 - Import: `import { AppLayout } from "shelving/ui";`
 
 Layout with a content slot above a bar of the app's main sections, like the tab bar of a phone app.
-- It is a frame only: the content slot does not scroll. Fill it with `<Scroll vertical cover>`, inside `<RouteCache>`, so each page scrolls in its own box.
+- The document scrolls, and the bar sticks to the bottom of the screen. With a `<Scroll vertical cover main>` in the slot (inside `<RouteCache>`), it is a fixed frame, and each page scrolls in its own box.
 - The bar sits below the content slot, not over it.
 - During a page slide, the bar stays still when both pages have it, and slides with its page when only one page has it.
 - Render it once above the router, or let each page render its own layout inside `<RouteCache>`, so pages with no bar can use another layout.
@@ -13,7 +13,8 @@ A full-viewport layout with a content slot above a bar of the app's main section
 
 **Things to know:**
 
-- The content slot does not scroll. Fill it with `<Scroll vertical cover>` inside `<RouteCache>`, so each page scrolls in its own box and keeps its own scroll position.
+- The document scrolls as usual, so a page put straight in the slot scrolls with it. Put a `<Scroll vertical cover main>` in the slot to make it a fixed frame: the main box locks the root (see `<Scroll>`), the layout fills the screen, and only that box scrolls. For an app, put the main box inside `<RouteCache>`, so each page scrolls in its own box and keeps its own scroll position.
+- Without a main box, the bar is sticky at the bottom of the screen.
 - The bar sits below the content slot, not over it. So pages need no extra space at the bottom for the bar.
 - The bar shows at every screen size.
 - The bar paints above the content slot, so its shadow (`--app-layout-nav-shadow`) shows over the pages, even a page with its own background.
