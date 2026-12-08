@@ -17,6 +17,7 @@ const R_HTTP_EQUIV = /^[A-Z][a-zA-Z0-9]*(-[A-Z][a-zA-Z0-9]*)*$/;
  * - In the browser, it emits only links, stylesheets and scripts, and sets `document.title`. The browser ignores the other tags after the page loads (only crawlers and link previews read them, from the server HTML), and React never removes duplicate `<title>` and `<meta>` tags, so each nested or stacked `<Page>` would add its own copies.
  * - In the browser, the title is the title of the deepest `<Page>` on the page the browser history is on (the same `stack` and `ordinal`). It updates on each navigation, so a page kept in its stack (for swipe-back) gets its title back when you return to it.
  * - Does not render `<base>` (not hoistable — that lives in `<Head>` in the `<HTML>` shell component).
+ * - On the server, writes the meta `url` as the canonical link and the `og:url` tag, without its query and hash. A `canonical` link or `og:url` tag set in meta wins. The browser does not get these, because only crawlers and link previews read them.
  * - When the meta `url` differs from the browser URL (a page that knows its canonical URL), calls `NavigationSequence.replace()` with it. It only does this for the page the browser history is on (the same `stack` and `ordinal`), so a page shown ahead of history, such as a swipe-back preview, leaves history alone. Outside `<Navigation>` it does not touch history.
  *
  * @kind component
@@ -54,10 +55,13 @@ export function Head(): ReactElement {
 	}, [fullTitle, depth, stack, ordinal, nav]);
 
 	const server = typeof document === "undefined";
+	const canonical = server && url ? _getCanonical(url) : undefined;
 	return (
 		<>
 			{server && fullTitle && <title>{fullTitle}</title>}
 			{server && description && <meta name="description" content={description} />}
+			{canonical && !links?.canonical && <link rel="canonical" href={canonical} />}
+			{canonical && !tags?.["og:url"] && <meta property="og:url" content={canonical} />}
 			{server && tags && getProps(tags).map(_renderTag)}
 			{links && getProps(links).map(_renderLink)}
 			{stylesheets?.map(_renderStylesheet)}
@@ -100,6 +104,14 @@ function _queueTitle(): void {
 		}
 		if (title !== undefined && document.title !== title) document.title = title;
 	});
+}
+
+/** The canonical form of a page URL: no query and no hash. */
+function _getCanonical(url: URL): string {
+	const canonical = new URL(url.href);
+	canonical.search = "";
+	canonical.hash = "";
+	return canonical.href;
 }
 
 function _renderTag([k, x]: Prop<MetaTags>): ReactElement | null {
