@@ -21,8 +21,8 @@
 
 @layer components {
 	/*
-	 * The document scrolls as usual, unless a `<Scroll main>` box locks the root (`data-scroll-lock`, see `Scroll.module.css`).
-	 * Then <html> and <body> are pinned to the viewport (no rubber-band on iOS), and the layout is a fixed frame.
+	 * The document scrolls as usual, unless a `<Scroll main>` box locks the root (see `Scroll.module.css`).
+	 * Then <html> and <body> are pinned to the viewport (no rubber-band on iOS), and the layout is one screen high.
 	 */
 	html:has(.layout) {
 		/* Box */
@@ -61,12 +61,5 @@
 		border-bottom: env(safe-area-inset-bottom, 0) solid transparent;
 		border-left: env(safe-area-inset-left, 0) solid transparent;
 		border-right: env(safe-area-inset-right, 0) solid transparent;
-	}
-
-	/* With a `<Scroll main>` box, fill the locked body as a fixed frame, even inside a mount element such as `<div id="root">`. `absolute`, not `fixed`: iOS Safari paints the status bar from a fixed element at the top edge. */
-	:root[data-scroll-lock] .layout {
-		position: absolute;
-		inset: 0;
-		min-height: 0;
 	}
 }

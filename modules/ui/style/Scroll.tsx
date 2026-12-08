@@ -19,6 +19,7 @@ const SCROLL_REVERSE_CLASS = getModuleClass(SCROLLABLE_CSS, "reverse");
 const SCROLL_PULL_CLASS = getModuleClass(SCROLLABLE_CSS, "pull");
 const SCROLL_PULLING_CLASS = getModuleClass(SCROLLABLE_CSS, "pulling");
 const SCROLL_HIDE_CLASS = getModuleClass(SCROLLABLE_CSS, "hide");
+const SCROLL_MAIN_CLASS = getModuleClass(SCROLLABLE_CSS, "main");
 
 /**
  * Variant props for a scroll region: which axes scroll, plus `cover` and `reverse`.
@@ -182,29 +183,6 @@ function usePull(ref: RefObject<HTMLDivElement | null>, onPull: (() => Promise<v
 	return state;
 }
 
-/** How many `<Scroll main>` boxes show now. The root is locked while there is one or more. */
-let _locks = 0;
-
-/**
- * Lock the root (`<html>`) while `lock` is true, so only the main scroll box scrolls, and the root does not scroll or drag.
- * - Sets `data-scroll-lock` on `<html>`. The rules for it are in `Scroll.module.css`, and the layouts read it to turn into a fixed frame.
- * - It is an effect, so a page hidden in a `<RouteCache>` lets go of its lock until it shows again.
- * - It counts the boxes that hold a lock, so two pages in a transition do not unlock the root too early.
- * - It is on `<html>`, not `<body>`: iOS Safari ignores `overflow` on `<body>` for touch.
- */
-function useScrollLock(lock: boolean): void {
-	useEffect(() => {
-		if (!lock) return;
-		const root = document.documentElement;
-		_locks++;
-		root.toggleAttribute("data-scroll-lock", true);
-		return () => {
-			_locks--;
-			if (!_locks) root.toggleAttribute("data-scroll-lock", false);
-		};
-	}, [lock]);
-}
-
 /** The icon in the pull button for each state. */
 const _PULL_ICONS: { readonly [K in PullState]: ReactElement } = {
 	pull: <Icon icon={DownIcon} />,
@@ -227,10 +205,9 @@ const _PULL_ICONS: { readonly [K in PullState]: ReactElement } = {
 export function Scroll({ children, main = false, onPull, ...props }: ScrollComponentProps): ReactElement {
 	const ref = useRef<HTMLDivElement>(null);
 	useScrollToEvents(ref, main, props.reverse);
-	useScrollLock(main);
 	const state = usePull(ref, onPull);
 	return (
-		<div ref={ref} className={getScrollClass(props)}>
+		<div ref={ref} className={getClass(getScrollClass(props), main && SCROLL_MAIN_CLASS)}>
 			{onPull && (
 				<div className={SCROLL_PULL_CLASS} aria-hidden="true">
 					<span

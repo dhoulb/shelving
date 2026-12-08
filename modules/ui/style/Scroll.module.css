@@ -106,12 +106,12 @@
 	}
 
 	/*
-	 * Lock the root while a `<Scroll main>` box shows (`Scroll.tsx` sets `data-scroll-lock` on `<html>`), so only that box scrolls.
+	 * Lock the root while a `<Scroll main>` box shows, so only that box scrolls.
 	 * - `<html>` is pinned to the screen and does not scroll. A drag outside a scroll box (for example on a fixed bar) does nothing. Without it iOS Safari drags the whole screen a little.
 	 * - `<body>` is fixed, so iOS Safari does not scroll the viewport when an input gets focus.
-	 * - A layout fills the fixed body as a frame (for example `<AppLayout>`), and its content slot holds the main box.
+	 * - A page hidden in a `<RouteCache>` does not count: React hides it with an inline `display: none`.
 	 */
-	:root[data-scroll-lock] {
+	html:has(.main:not([style*="display: none"] *)) {
 		height: 100vh;
 		height: 100dvh; /* Expand and contract as the address bar shows and hides on iOS. */
 		width: 100vw;

@@ -37,8 +37,8 @@
 
 @layer components {
 	/*
-	 * The document scrolls as usual, unless a `<Scroll main>` box locks the root (`data-scroll-lock`, see `Scroll.module.css`).
-	 * Then <html> and <body> are pinned to the viewport (no rubber-band on iOS), and the layout is a fixed frame.
+	 * The document scrolls as usual, unless a `<Scroll main>` box locks the root (see `Scroll.module.css`).
+	 * Then <html> and <body> are pinned to the viewport (no rubber-band on iOS), and the layout is one screen high.
 	 */
 	html:has(.layout) {
 		/* Box */
@@ -71,13 +71,6 @@
 
 		/* Clip the frame. `clip`, not `hidden`, so it is not a scroll box, and the sticky bar sticks to the screen. Also, React only names a revealed box for a view transition when its size, position or clip changes, so without a clip a page kept in `<RouteCache>` with its own layout never slides in. */
 		overflow: clip;
-	}
-
-	/* With a `<Scroll main>` box, fill the locked body as a fixed frame, even inside a mount element such as `<div id="root">`. `absolute`, not `fixed`: iOS Safari paints the status bar from a fixed element at the top edge. */
-	:root[data-scroll-lock] .layout {
-		position: absolute;
-		inset: 0;
-		min-height: 0;
 	}
 
 	/* The content slot: a positioned box that `<Scroll vertical cover>` fills. Without one, the page sits in it and the document scrolls. */
