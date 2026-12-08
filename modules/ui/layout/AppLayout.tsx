@@ -19,7 +19,7 @@ export interface AppLayoutProps extends OptionalChildProps {
 
 /**
  * Layout with a content slot above a bar of the app's main sections, like the tab bar of a phone app.
- * - It is a frame only: the content slot does not scroll. Fill it with `<Scroll vertical cover>`, inside `<RouteCache>`, so each page scrolls in its own box.
+ * - The document scrolls, and the bar sticks to the bottom of the screen. With a `<Scroll vertical cover main>` in the slot (inside `<RouteCache>`), it is a fixed frame, and each page scrolls in its own box.
  * - The bar sits below the content slot, not over it.
  * - During a page slide, the bar stays still when both pages have it, and slides with its page when only one page has it.
  * - Render it once above the router, or let each page render its own layout inside `<RouteCache>`, so pages with no bar can use another layout.

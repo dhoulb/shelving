@@ -19,7 +19,6 @@ const SCROLL_REVERSE_CLASS = getModuleClass(SCROLLABLE_CSS, "reverse");
 const SCROLL_PULL_CLASS = getModuleClass(SCROLLABLE_CSS, "pull");
 const SCROLL_PULLING_CLASS = getModuleClass(SCROLLABLE_CSS, "pulling");
 const SCROLL_HIDE_CLASS = getModuleClass(SCROLLABLE_CSS, "hide");
-const SCROLL_LOCK_CLASS = getModuleClass(SCROLLABLE_CSS, "lock");
 
 /**
  * Variant props for a scroll region: which axes scroll, plus `cover` and `reverse`.
@@ -188,19 +187,20 @@ let _locks = 0;
 
 /**
  * Lock the root (`<html>`) while `lock` is true, so only the main scroll box scrolls, and the root does not scroll or drag.
+ * - Sets `data-scroll-lock` on `<html>`. The rules for it are in `Scroll.module.css`, and the layouts read it to turn into a fixed frame.
  * - It is an effect, so a page hidden in a `<RouteCache>` lets go of its lock until it shows again.
  * - It counts the boxes that hold a lock, so two pages in a transition do not unlock the root too early.
  * - It is on `<html>`, not `<body>`: iOS Safari ignores `overflow` on `<body>` for touch.
  */
 function useScrollLock(lock: boolean): void {
 	useEffect(() => {
-		if (!lock || !SCROLL_LOCK_CLASS) return;
+		if (!lock) return;
 		const root = document.documentElement;
 		_locks++;
-		root.classList.add(SCROLL_LOCK_CLASS);
+		root.toggleAttribute("data-scroll-lock", true);
 		return () => {
 			_locks--;
-			if (!_locks) root.classList.remove(SCROLL_LOCK_CLASS);
+			if (!_locks) root.toggleAttribute("data-scroll-lock", false);
 		};
 	}, [lock]);
 }

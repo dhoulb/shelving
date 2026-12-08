@@ -53,7 +53,7 @@ export function TreeApp({ tree, routes, sidebar = <TreeSidebar />, ...meta }: Tr
 					<TreeProvider tree={tree}>
 						<SidebarLayout sidebar={sidebar}>
 							<RouteCache>
-								<Scroll vertical cover>
+								<Scroll vertical cover main>
 									<PageLoader>
 										<TreeRouter fallback={fallback} />
 									</PageLoader>
