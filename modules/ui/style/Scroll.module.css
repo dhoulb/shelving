@@ -105,6 +105,26 @@
 		}
 	}
 
+	/*
+	 * Lock the root while a `<Scroll main>` box shows, so only that box scrolls.
+	 * - `<html>` is pinned to the screen and does not scroll. A drag outside a scroll box (for example on a fixed bar) does nothing. Without it iOS Safari drags the whole screen a little.
+	 * - `<body>` is fixed, so iOS Safari does not scroll the viewport when an input gets focus.
+	 * - A page hidden in a `<RouteCache>` does not count: React hides it with an inline `display: none`.
+	 */
+	html:has(.main:not([style*="display: none"] *)) {
+		height: 100vh;
+		height: 100dvh; /* Expand and contract as the address bar shows and hides on iOS. */
+		width: 100vw;
+		width: 100dvw;
+		overflow: hidden;
+		touch-action: none;
+
+		> body {
+			position: fixed;
+			inset: 0;
+		}
+	}
+
 	/* Start at the end and stay there when the content grows (for example a chat). Only the scroll is reversed: the content keeps its own order inside its one child. */
 	.reverse {
 		display: flex;

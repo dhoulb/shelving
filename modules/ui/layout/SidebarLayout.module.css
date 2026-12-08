@@ -43,21 +43,15 @@
 
 @layer components {
 	/*
-	 * Lock the document and let `.main` own the page scroll.
-	 * - <html> and <body> are pinned to the viewport (no rubber-band on iOS).
-	 * - The `.main` element grows to fill the body.
+	 * The document scrolls as usual, unless a `<Scroll main>` box locks the root (see `Scroll.module.css`).
+	 * Then <html> and <body> are pinned to the viewport (no rubber-band on iOS), and `.main` is one screen high.
 	 */
 	html:has(.main) {
 		/* Box */
 		margin: 0;
 		padding: 0;
-		height: 100vh;
-		height: 100dvh; /* Make the height dynamically expand/contract as the address bar shows/hides on iOS. */
-		width: 100vw;
-		width: 100dvw;
 
 		/* Contents */
-		overflow: hidden;
 		overflow-wrap: break-word; /* Break overlong words only as a last resort. */
 	}
 
@@ -65,10 +59,6 @@
 		/* Box */
 		margin: 0;
 		padding: 0;
-
-		/* Lock body to prevent iOS Safari triggering viewport scrolling on focus change. */
-		position: fixed;
-		inset: 0;
 
 		/* Style */
 
@@ -79,21 +69,26 @@
 	}
 
 	.main {
-		/* Fill the locked body, even inside a mount element such as `<div id="root">`. */
-		position: absolute;
-		inset: 0;
+		/* At least the full screen. The page grows it, and the document scrolls. */
+		position: relative;
+		min-height: 100vh;
+		min-height: 100dvh;
 		display: grid;
 		grid-template-columns: var(--sidebar-layout-width) 1fr;
 		gap: 0;
 		padding: 0;
-		overflow: hidden;
+		overflow: clip; /* `clip`, not `hidden`, so it is not a scroll box, and the sticky sidebar sticks to the screen. */
 	}
 
 	.sidebar {
 		/* Box */
-		position: relative;
+		position: sticky; /* Stays on the screen when the document scrolls. */
+		inset-block-start: 0;
 		z-index: 1; /* Paint above the content slot, so the sidebar's shadow shows over the pages, even a page with its own background. */
 		display: flow-root;
+		box-sizing: border-box;
+		height: 100vh;
+		height: 100dvh;
 		border-right: var(--sidebar-layout-stroke) solid var(--sidebar-layout-border);
 
 		/* Scrolling */
@@ -116,7 +111,7 @@
 		min-width: 0;
 		min-height: 0;
 		padding: 0;
-		overflow: hidden;
+		overflow: clip;
 
 		/* Style */
 

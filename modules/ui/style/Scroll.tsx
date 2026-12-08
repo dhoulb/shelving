@@ -19,6 +19,7 @@ const SCROLL_REVERSE_CLASS = getModuleClass(SCROLLABLE_CSS, "reverse");
 const SCROLL_PULL_CLASS = getModuleClass(SCROLLABLE_CSS, "pull");
 const SCROLL_PULLING_CLASS = getModuleClass(SCROLLABLE_CSS, "pulling");
 const SCROLL_HIDE_CLASS = getModuleClass(SCROLLABLE_CSS, "hide");
+const SCROLL_MAIN_CLASS = getModuleClass(SCROLLABLE_CSS, "main");
 
 /**
  * Variant props for a scroll region: which axes scroll, plus `cover` and `reverse`.
@@ -58,7 +59,7 @@ export function getScrollClass({ horizontal, vertical, cover, reverse }: ScrollV
  * @see https://shelving.cc/ui/ScrollComponentProps
  */
 export interface ScrollComponentProps extends ChildProps, ScrollVariants {
-	/** Mark the main scroll area of the page: it scrolls to the top on `scrollToTop()`, or to the bottom on `scrollToBottom()` when `reverse` (defaults to `false`). */
+	/** Mark the main scroll area of the page: the root (`<html>`) stops scrolling while it shows, and it scrolls to the top on `scrollToTop()`, or to the bottom on `scrollToBottom()` when `reverse` (defaults to `false`). */
 	main?: boolean | undefined;
 	/** Call this when a person pulls the box down from the top and lets go, for example to load the page again. A spinner shows until it settles, then a tick. */
 	onPull?: (() => Promise<void> | void) | undefined;
@@ -194,7 +195,7 @@ const _PULL_ICONS: { readonly [K in PullState]: ReactElement } = {
 /**
  * Wrap children in a scrollable container with horizontal and/or vertical scrolling enabled.
  * - With `cover`, it fills a layout's content slot, so each page in a `<RouteCache>` scrolls in its own box.
- * - With `main`, it is the page's main scroll area: `scrollToTop()` scrolls it to the top, or `scrollToBottom()` to the bottom when `reverse`.
+ * - With `main`, it is the page's main scroll area: the root (`<html>`) stops scrolling while it shows, and `scrollToTop()` scrolls it to the top, or `scrollToBottom()` to the bottom when `reverse`.
  * - With `onPull`, a pull down from the top shows a round button, and letting go past 64px calls `onPull` (pull to refresh).
  *
  * @returns A `<div>` element with the computed scroll class.
@@ -206,7 +207,7 @@ export function Scroll({ children, main = false, onPull, ...props }: ScrollCompo
 	useScrollToEvents(ref, main, props.reverse);
 	const state = usePull(ref, onPull);
 	return (
-		<div ref={ref} className={getScrollClass(props)}>
+		<div ref={ref} className={getClass(getScrollClass(props), main && SCROLL_MAIN_CLASS)}>
 			{onPull && (
 				<div className={SCROLL_PULL_CLASS} aria-hidden="true">
 					<span

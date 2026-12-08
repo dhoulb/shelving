@@ -37,20 +37,15 @@
 
 @layer components {
 	/*
-	 * Lock the document so the content slot is the only place that scrolls.
-	 * - <html> and <body> are pinned to the viewport (no rubber-band on iOS).
+	 * The document scrolls as usual, unless a `<Scroll main>` box locks the root (see `Scroll.module.css`).
+	 * Then <html> and <body> are pinned to the viewport (no rubber-band on iOS), and the layout is one screen high.
 	 */
 	html:has(.layout) {
 		/* Box */
 		margin: 0;
 		padding: 0;
-		height: 100vh;
-		height: 100dvh; /* Expand and contract as the address bar shows and hides on iOS. */
-		width: 100vw;
-		width: 100dvw;
 
 		/* Contents */
-		overflow: hidden;
 		overflow-wrap: break-word; /* Break overlong words only as a last resort. */
 	}
 
@@ -59,34 +54,34 @@
 		margin: 0;
 		padding: 0;
 
-		/* Lock body to prevent iOS Safari triggering viewport scrolling on focus change. */
-		position: fixed;
-		inset: 0;
-
 		/* Style */
 		background: var(--app-layout-background);
 		color: var(--app-layout-color);
 	}
 
 	.layout {
-		/* Fill the locked body, even inside a mount element such as `<div id="root">`. `absolute`, not `fixed`: iOS Safari paints the status bar from a fixed element at the top edge. */
-		position: absolute;
-		inset: 0;
+		/* At least the full screen. The page grows it, and the document scrolls. */
+		position: relative;
+		min-height: 100vh;
+		min-height: 100dvh;
 
 		/* Stack the content slot above the bar. */
 		display: flex;
 		flex-direction: column;
 
-		/* Clip the frame. Also, React only names a revealed box for a view transition when its size, position or clip changes, so without a clip a page kept in `<RouteCache>` with its own layout never slides in. */
-		overflow: hidden;
+		/* Clip the frame. `clip`, not `hidden`, so it is not a scroll box, and the sticky bar sticks to the screen. Also, React only names a revealed box for a view transition when its size, position or clip changes, so without a clip a page kept in `<RouteCache>` with its own layout never slides in. */
+		overflow: clip;
 	}
 
-	/* The content slot: a positioned box that `<Scroll vertical cover>` fills. */
+	/* The content slot: a positioned box that `<Scroll vertical cover>` fills. Without one, the page sits in it and the document scrolls. */
 	.content {
 		position: relative;
 		flex: 1;
 		min-height: 0;
-		overflow: hidden;
+		overflow: clip;
+
+		/* Start a page in the slot below the notch. A `<Scroll vertical cover>` box fills the padding too, and starts its own content below the notch (`--scroll-inset-top`). */
+		padding-top: env(safe-area-inset-top, 0);
 
 		/* The slot goes up to the top of the screen. The page's scroll box starts its content below the notch, and the content scrolls up under it. */
 		--scroll-inset-top: env(safe-area-inset-top, 0px);
@@ -99,7 +94,8 @@
 	/* The bar. Its transparent bottom border keeps the items clear of the home bar, and its background fills that area. */
 	.nav {
 		/* Box */
-		position: relative; /* Positioned like the content slot, and after it, so the bar and its shadow paint above the pages (for example a page with its own background during a swipe). */
+		position: sticky; /* Positioned like the content slot, and after it, so the bar and its shadow paint above the pages (for example a page with its own background during a swipe). Sticky, so it stays at the bottom of the screen when the document scrolls. */
+		inset-block-end: 0;
 		display: flex;
 		justify-content: center;
 		border-block-start: var(--app-layout-nav-stroke) solid var(--app-layout-nav-border);
