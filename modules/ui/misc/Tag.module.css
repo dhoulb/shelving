@@ -86,5 +86,10 @@
 		&:not(:focus-visible) {
 			outline-color: transparent;
 		}
+
+		/* An icon sits on the baseline, so it rides high. Centre it on the capital letters instead. */
+		> svg {
+			vertical-align: calc((1cap - 1em) / 2);
+		}
 	}
 }
