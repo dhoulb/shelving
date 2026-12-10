@@ -36217,6 +36217,7 @@ A small inline label used to annotate other content. Accepts a status variant or
 - Accepts a status variant (`success`, `info`, `error`, etc.) _or_ a raw colour (`color="red"`, `color="purple"`, etc.). Use `status` for semantic meaning and `color` for purely decorative differentiation.
 - Composes status, colour, and typography styling variants.
 - `light` gives a pale fill with dark text, for a quiet tag such as a count with an icon.
+- An icon (an `<svg>` child) is centred on the height of the capital letters. Give it `1em` width and height so it matches the text.
 - `getTagClass()` gives the same classes for your own element, for example one you animate.
 
 ## Usage
