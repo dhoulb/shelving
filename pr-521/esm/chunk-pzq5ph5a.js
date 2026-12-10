@@ -1,2 +1,0 @@
-import{r}from"./chunk-mr7bk32y.js";function Ad(t){return typeof t==="function"&&t.toString().startsWith("class")}function kd(t,e){return t instanceof e}function Kl(t,e){if(!(t instanceof e))throw new r(`Must be instance of class "${e.name}"`,{received:t,expected:e,caller:Kl})}function q(t,e){let n=Object.getOwnPropertyDescriptor(t,e);return n&&typeof n.get==="function"?n.get:void 0}function zn(t,e){let n=Object.getOwnPropertyDescriptor(t.constructor.prototype,e);return n&&typeof n.set==="function"?n.set:void 0}
-export{Ad,kd,Kl,q,zn};
