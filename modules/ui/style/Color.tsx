@@ -9,18 +9,7 @@ import { TINT_CLASS } from "./Tint.js";
  * @see https://shelving.cc/ui/ColorVariant
  */
 export type ColorVariant =
-	| "primary"
-	| "secondary"
-	| "tertiary"
-	| "red"
-	| "orange"
-	| "yellow"
-	| "green"
-	| "aqua"
-	| "blue"
-	| "purple"
-	| "pink"
-	| "gray";
+	"primary" | "secondary" | "tertiary" | "red" | "orange" | "yellow" | "green" | "aqua" | "blue" | "purple" | "pink" | "gray";
 
 /**
  * Variant props for colouring an element, e.g. `color="purple"`.

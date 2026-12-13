@@ -10,22 +10,7 @@ import HEIGHT_CSS from "./Height.module.css";
  * @see https://shelving.cc/ui/HeightVariant
  */
 export type HeightVariant =
-	| "full"
-	| "1x"
-	| "2x"
-	| "3x"
-	| "4x"
-	| "5x"
-	| "6x"
-	| "7x"
-	| "8x"
-	| "10x"
-	| "12x"
-	| "16x"
-	| "20x"
-	| "24x"
-	| "28x"
-	| "32x";
+	"full" | "1x" | "2x" | "3x" | "4x" | "5x" | "6x" | "7x" | "8x" | "10x" | "12x" | "16x" | "20x" | "24x" | "28x" | "32x";
 
 /**
  * Variant props that set a component's height, and where its content sits inside that height, e.g. `height="full" middle`.
