@@ -8,14 +8,7 @@ Union of the numeric `TypedArray` views over an `ArrayBufferLike` (excludes `Dat
 ## Signatures
 
 ```ts
-| Uint8Array<T>
-	| Uint16Array<T>
-	| Uint32Array<T>
-	| Int8Array<T>
-	| Int16Array<T>
-	| Int32Array<T>
-	| Float32Array<T>
-	| Float64Array<T>
+Uint8Array<T> | Uint16Array<T> | Uint32Array<T> | Int8Array<T> | Int16Array<T> | Int32Array<T> | Float32Array<T> | Float64Array<T>
 ```
 
 ## Types

@@ -37436,6 +37436,7 @@ Props for `<Navigation>`: the initial `Meta` (url, root and stack), the `stacks`
 Top-level navigation provider, with one stack of pages for each tab.
 - Owns a single `NavigationSequence` made from the surrounding `<Meta>` url and root.
 - Turns clicks on same-origin links into `NavigationSequence.forward()`, or `NavigationSequence.back()` for a link with `className="back"`, or `NavigationSequence.replace()` for a link with `className="replace"`. Clicks with a modifier key, or on links with `download` or a `target`, are left to the browser.
+- Opens links to another origin in a new window, unless the link sets its own `target`.
 - Holds the page it shows in its own state, and publishes its `url`, `stack` and `ordinal` into `Meta`. Read the current page from `Meta`.
 - Each move lowers the on-screen keyboard before it changes the history: see `NavigationSequence.forward()`.
 - Takes each `NavigationEvent` with `useSequenceTransition()`. A move is set inside `startTransition()` with its `"forward"` or `"back"` type, so a `<Transition>` around the routes runs a view transition. A replace has no transition. An event for the page already shown is skipped.
@@ -37454,6 +37455,7 @@ Give it `stacks` for an app with a tab bar. Each stack is one tab with its own h
 - A link with `className="back"` calls `NavigationSequence.back()`, so the page slides back. `<BackButton>` sets this class for you.
 - A link with `className="replace"` calls `NavigationSequence.replace()`. It changes the URL with no new history entry and no slide, and keeps the same page mounted. Use it for tabs inside a page.
 - Clicks with a modifier key (Cmd, Ctrl, Shift, Alt), a middle-click, and links with `download` or a `target` other than `_self` go to the browser as usual.
+- A link to another origin (another website) opens in a new window, so the app stays open behind it. Set `target="_self"` on the link to open it in the same window instead. `mailto:` and `tel:` links go to the browser as usual.
 - It takes each `NavigationEvent` with `useSequenceTransition()`. A move is set inside `startTransition()` with its `"forward"` or `"back"` transition type, so a `<Transition>` such as `<HorizontalTransition>` slides the page. A replace has no transition. An event for the page already shown is skipped.
 - The browser back and forward buttons slide too. Inside a stack the direction comes from the ordinal of the page. Across stacks it comes from tab order.
 - When the browser already animated the change (for example a swipe-back on a phone), there is no view transition, so the page does not slide twice.
@@ -38701,18 +38703,7 @@ Enumerated colour names selectable via the `color="purple"` prop for components 
 ## Signatures
 
 ```ts
-| "primary"
-	| "secondary"
-	| "tertiary"
-	| "red"
-	| "orange"
-	| "yellow"
-	| "green"
-	| "aqua"
-	| "blue"
-	| "purple"
-	| "pink"
-	| "gray"
+"primary" | "secondary" | "tertiary" | "red" | "orange" | "yellow" | "green" | "aqua" | "blue" | "purple" | "pink" | "gray"
 ```
 
 
@@ -39212,22 +39203,7 @@ Enumerated height selectable via the `height` variant prop.
 ## Signatures
 
 ```ts
-| "full"
-	| "1x"
-	| "2x"
-	| "3x"
-	| "4x"
-	| "5x"
-	| "6x"
-	| "7x"
-	| "8x"
-	| "10x"
-	| "12x"
-	| "16x"
-	| "20x"
-	| "24x"
-	| "28x"
-	| "32x"
+"full" | "1x" | "2x" | "3x" | "4x" | "5x" | "6x" | "7x" | "8x" | "10x" | "12x" | "16x" | "20x" | "24x" | "28x" | "32x"
 ```
 
 
@@ -47755,14 +47731,7 @@ Union of the numeric `TypedArray` views over an `ArrayBufferLike` (excludes `Dat
 ## Signatures
 
 ```ts
-| Uint8Array<T>
-	| Uint16Array<T>
-	| Uint32Array<T>
-	| Int8Array<T>
-	| Int16Array<T>
-	| Int32Array<T>
-	| Float32Array<T>
-	| Float64Array<T>
+Uint8Array<T> | Uint16Array<T> | Uint32Array<T> | Int8Array<T> | Int16Array<T> | Int32Array<T> | Float32Array<T> | Float64Array<T>
 ```
 
 ## Types

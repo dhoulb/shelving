@@ -9,16 +9,5 @@ Enumerated colour names selectable via the `color="purple"` prop for components 
 ## Signatures
 
 ```ts
-| "primary"
-	| "secondary"
-	| "tertiary"
-	| "red"
-	| "orange"
-	| "yellow"
-	| "green"
-	| "aqua"
-	| "blue"
-	| "purple"
-	| "pink"
-	| "gray"
+"primary" | "secondary" | "tertiary" | "red" | "orange" | "yellow" | "green" | "aqua" | "blue" | "purple" | "pink" | "gray"
 ```
