@@ -49,6 +49,7 @@ type _NavigationScope = { readonly stacks?: undefined } | { readonly stacks: rea
  * Top-level navigation provider, with one stack of pages for each tab.
  * - Owns a single `NavigationSequence` made from the surrounding `<Meta>` url and root.
  * - Turns clicks on same-origin links into `NavigationSequence.forward()`, or `NavigationSequence.back()` for a link with `className="back"`, or `NavigationSequence.replace()` for a link with `className="replace"`. Clicks with a modifier key, or on links with `download` or a `target`, are left to the browser.
+ * - Opens links to another origin in a new window, unless the link sets its own `target`.
  * - Holds the page it shows in its own state, and publishes its `url`, `stack` and `ordinal` into `Meta`. Read the current page from `Meta`.
  * - Each move lowers the on-screen keyboard before it changes the history: see `NavigationSequence.forward()`.
  * - Takes each `NavigationEvent` with `useSequenceTransition()`. A move is set inside `startTransition()` with its `"forward"` or `"back"` type, so a `<Transition>` around the routes runs a view transition. A replace has no transition. An event for the page already shown is skipped.
@@ -86,8 +87,15 @@ export function Navigation({ children, stacks = [], scope, expires, ...meta }: N
 			const anchor =
 				e.target.closest("a") ||
 				(!e.target.closest("button, label") && e.target.closest(".targeted")?.querySelector<HTMLAnchorElement>("a.target[href]"));
-			if (!(anchor instanceof HTMLAnchorElement) || anchor.origin !== window.location.origin) return;
-			if (anchor.hasAttribute("download") || (anchor.target && anchor.target !== "_self")) return;
+			if (!(anchor instanceof HTMLAnchorElement) || anchor.hasAttribute("download")) return;
+			if (anchor.origin !== window.location.origin) {
+				// A link to another website opens in a new window, unless it sets its own `target` (or is `mailto:`, `tel:` etc).
+				if (anchor.target || (anchor.protocol !== "https:" && anchor.protocol !== "http:")) return;
+				e.preventDefault();
+				window.open(anchor.href, "_blank", "noopener");
+				return false;
+			}
+			if (anchor.target && anchor.target !== "_self") return;
 			e.preventDefault();
 			const { classList, href } = anchor;
 			if (classList.contains("back")) nav.back(href);
