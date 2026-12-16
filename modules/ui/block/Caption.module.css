@@ -10,7 +10,7 @@
 		--caption-weight: var(--weight-normal);
 		--caption-size: var(--size-small);
 		--caption-leading: var(--leading-auto);
-		--caption-align: left;
+		--caption-align: start;
 	}
 }
 

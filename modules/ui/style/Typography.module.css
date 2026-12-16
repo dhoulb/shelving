@@ -358,7 +358,7 @@
 
 	/* Text-alignment variants. */
 	.left {
-		text-align: left;
+		text-align: start;
 	}
 
 	.center {
@@ -366,7 +366,7 @@
 	}
 
 	.right {
-		text-align: right;
+		text-align: end;
 	}
 
 	/* Whitespace variants */

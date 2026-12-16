@@ -10,7 +10,7 @@
 		--mark-indent: var(--space-xxsmall);
 		--mark-radius: var(--radius-xxsmall);
 		--mark-tint: var(--color-yellow);
-		--mark-background: color-mix(in oklch, var(--mark-tint), transparent);
+		--mark-background: color-mix(in oklab, var(--mark-tint), transparent);
 		--mark-weight: var(--weight-strong);
 	}
 

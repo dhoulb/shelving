@@ -55,7 +55,7 @@ Override these hooks at `:root`. The tint hooks (`--definitions-color`, `--defin
 | `--definitions-font`         | Value font family                   | `var(--font-body)`              |
 | `--definitions-weight`       | Value font weight                   | `var(--weight-normal)` (400)    |
 | `--definitions-size`         | Value font size                     | `var(--size-normal)` (16px)     |
-| `--definitions-align`        | Text alignment                      | `left`                          |
+| `--definitions-align`        | Text alignment                      | `start`                         |
 | `--definitions-label-color`  | Term text colour                    | `var(--tint-70)`                |
 | `--definitions-label-font`   | Term font family                    | `var(--font-label)`             |
 | `--definitions-label-weight` | Term font weight                    | `var(--weight-label)` (700)     |

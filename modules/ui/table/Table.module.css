@@ -37,7 +37,7 @@
 		border-collapse: collapse;
 
 		/* Text */
-		text-align: left;
+		text-align: start;
 
 		/* Children */
 		th,
@@ -45,6 +45,11 @@
 			padding-block: var(--table-padding);
 			padding-inline: var(--table-indent);
 			border-block: var(--table-stroke) solid var(--table-border);
+		}
+
+		/* A header cell takes the alignment of the table. Without this rule, the browser centres a `<th>` when that alignment is `start`. A cell with an `align` attribute keeps its own alignment. */
+		th:not([align]) {
+			text-align: inherit;
 		}
 
 		th:first-child,

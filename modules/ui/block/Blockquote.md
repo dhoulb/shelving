@@ -61,6 +61,6 @@ Override these hooks at `:root`. The tint hook (`--blockquote-border`) is declar
 | `--blockquote-weight`  | Font weight                               | `var(--weight-normal)` (400)    |
 | `--blockquote-size`    | Font size                                 | `inherit`                       |
 | `--blockquote-leading` | Line height                               | `inherit`                       |
-| `--blockquote-align`   | Text alignment                            | `left`                          |
+| `--blockquote-align`   | Text alignment                            | `start`                         |
 
 **Global tokens it reads:** `--tint-90`, `--stroke-normal`, `--space-paragraph`, `--space-small`, `--space-normal`, `--weight-normal`.

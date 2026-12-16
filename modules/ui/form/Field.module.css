@@ -34,7 +34,7 @@
 		flex-direction: column;
 		justify-content: start;
 		align-items: stretch;
-		text-align: left;
+		text-align: start;
 		gap: var(--field-gap);
 
 		/* Children */

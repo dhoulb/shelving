@@ -9,7 +9,7 @@
 	/* Every hook the rules below read. Override any of them at `:root`. */
 	:root {
 		--definitions-space: var(--space-paragraph);
-		--definitions-align: left;
+		--definitions-align: start;
 		--definitions-font: var(--font-body);
 		--definitions-weight: var(--weight-normal);
 		--definitions-size: var(--size-normal);
