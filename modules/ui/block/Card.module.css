@@ -102,8 +102,10 @@
 		outline: var(--stroke-focus) solid var(--card-focus-border);
 		outline-offset: calc(var(--card-stroke) - var(--stroke-focus));
 
-		/* Typography — hide the link's text visually but keep it in the accessibility tree. */
+		/* Typography — hide the link's text visually but keep it in the accessibility tree.
+		 * `forced-color-adjust: none` keeps the text transparent in forced colors (e.g. Windows High Contrast). */
 		color: transparent;
+		forced-color-adjust: none;
 		font: inherit;
 		overflow: hidden;
 		text-decoration: none;
@@ -121,6 +123,13 @@
 
 		&:focus-visible {
 			z-index: 3;
+		}
+
+		/* The overlay opts out of forced colors, so give its focus ring the system highlight colour there. */
+		@media (forced-colors: active) {
+			&:focus-visible {
+				outline-color: Highlight;
+			}
 		}
 	}
 }
