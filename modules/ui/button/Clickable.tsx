@@ -8,10 +8,13 @@ import type { Path } from "../../util/path.js";
 import type { ImmutableURI, URIString } from "../../util/uri.js";
 import { LOADING } from "../misc/Icon.js";
 import { requireMeta } from "../misc/MetaContext.js";
-import { getClass } from "../util/css.js";
+import { getClass, getModuleClass } from "../util/css.js";
 import { callNotifiedElement } from "../util/notice.js";
 import type { ClassProps, OptionalChildProps } from "../util/props.js";
 import { type SecondaryCallback, useSecondary } from "../util/secondary.js";
+import CLICKABLE_CSS from "./Clickable.module.css";
+
+const CLICKABLE_BUSY_CLASS = getModuleClass(CLICKABLE_CSS, "busy");
 
 /**
  * Handler for a clickable `onClick` event.
@@ -46,6 +49,8 @@ export interface ClickableProps extends OptionalChildProps {
 	title?: string | undefined;
 	/** Whether this is the selected item in a group. Sets `aria-pressed` on a `<button>`, or `aria-current` on an `<a>`. */
 	selected?: boolean | undefined;
+	/** Whether the content this `<button>` controls (for example a popover) is open. Sets `aria-expanded` on a `<button>`. */
+	expanded?: boolean | undefined;
 }
 
 /**
@@ -123,6 +128,7 @@ export function LinkClickable({
  * Render a `<button>` element that runs its `onClick` handler through a `BusyStore` and shows a loading spinner while busy.
  * - Notifies the user of the handler's returned value (success) or thrown value (error).
  * - Disabled and ignores clicks while a previous click is still pending.
+ * - While busy, the label stays in the accessibility tree but is not seen, so the button keeps its name.
  *
  * @example <ButtonClickable onClick={save} className="btn">Save</ButtonClickable>
  * @see https://shelving.cc/ui/ButtonClickable
@@ -132,6 +138,7 @@ export function ButtonClickable({
 	disabled = !onClick,
 	title,
 	selected,
+	expanded,
 	children = "Click",
 	className,
 	onSecondary,
@@ -150,6 +157,7 @@ export function ButtonClickable({
 			type="button"
 			title={title}
 			aria-pressed={selected}
+			aria-expanded={expanded}
 			disabled={busy || disabled}
 			className={getClass(className) || undefined}
 			onClick={
@@ -163,7 +171,14 @@ export function ButtonClickable({
 						}
 			}
 		>
-			{busy ? LOADING : children}
+			{busy ? (
+				<>
+					{LOADING}
+					<span className={CLICKABLE_BUSY_CLASS}>{children}</span>
+				</>
+			) : (
+				children
+			)}
 		</button>
 	);
 }
