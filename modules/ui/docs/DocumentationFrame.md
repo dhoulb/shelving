@@ -9,6 +9,9 @@ Show a live preview of TSX and CSS in an `<iframe>` of the playground frame page
 - The frame page loads the TypeScript compiler from esm.sh to transpile the code, and imports it as a module. Its import map resolves `shelving/*` to the shelving build of the same docs site, and `react` and `react-dom` to esm.sh. Any other import fails.
 - The frame grows to fit its content. The frame page posts its height as a `PLAYGROUND_HEIGHT_MESSAGE` message.
 - The frame loads lazily, when it scrolls near the screen.
+- The frame has `sandbox="allow-scripts allow-forms"`, so it runs with an opaque origin. The code cannot read or change the docs site, its storage, or its cookies. Forms work, but links that open a new tab and pop-ups do not.
+- The frame page runs code only when its origin is opaque. If you open `frame.html#code=…` directly, it runs nothing.
+- The frame page and its modules must be served with `Access-Control-Allow-Origin: *`, because requests from an opaque origin are cross-origin. GitHub Pages and `bun run docs:start` both do this.
 
 ## Usage
 
