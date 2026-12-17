@@ -8,7 +8,8 @@ Match the current URL against `routes` and render the matched element.
 - When `base` is set, the effective path is the URL after stripping the base prefix.
 - Nest by putting another `<Router>` inside a route's value; pass `base="/section"` (or wrap in `<Meta>`) to scope.
 - Route `{placeholders}` are passed as props to function/component route values along with merged URL `?query` params. They are not published into context — descendants of a `ReactElement`-valued route can't see them automatically.
-- Inside `<Navigation>` with the Navigation API, each page in a stack is a new page: a link mounts a new page, and `NavigationSequence.replace()` keeps the same page mounted (it re-renders with the new URL). A replace that renders another component still mounts it fresh.
+- Inside `<Navigation>` with the Navigation API, each page in a stack is a new page: a link mounts a new page, and `NavigationSequence.replace()` keeps the same page mounted (it re-renders with the new URL).
+- A replace that matches a route with another component mounts that component fresh, and throws the old page away. So the URLs of one page (for example `/squad/{squad}` and `/{username}`) must use the same component. To go to another page in place of this one, use `NavigationSequence.redirect()`.
 - Elsewhere, each path is a new page, so a component route remounts when the path changes.
 - Returns `null` when there's no URL in context or the URL is outside the base.
 
@@ -21,6 +22,7 @@ A pure URL matcher: it reads the current URL from the surrounding `<Meta>` conte
 - With a `base` set, the path used for matching is the URL after `matchURLPrefix()` strips the base prefix; URLs outside the base render as `null`.
 - Pass `fallback` to control no-match behaviour. An explicit `null` renders nothing; leaving it `undefined` throws a `NotFoundError`.
 - Inside `<Navigation>` with stacks, each page in a stack is a new page: a link mounts a new page, and `NavigationSequence.replace()` keeps the same page mounted (it re-renders with the new URL). Elsewhere each path is a new page.
+- A replace must keep the same route component. A page may replace its URL with its official URL (for example `/squad/{squad}` to `/{username}`), but both routes must give the same component, or React throws away the page and mounts it again mid-slide. To go to another page in place of this one (after a form makes something), use `NavigationSequence.redirect()`, which mounts a fresh page and slides it in. Give the route params a name that says their type (`{squad}`, `{user}`), so one component can take either.
 - `<Router>` itself does not cache pages — wrap it in a `<RouteCache>` (with a `<Scroll vertical cover>` between them) to keep recently-visited pages mounted but hidden so back/forward navigation restores their state.
 
 ## Usage

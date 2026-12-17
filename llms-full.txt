@@ -12356,6 +12356,7 @@ Options for `useSequenceTransition()`.
 	readonly current: () => T;
 	readonly transition?: string | ((value: T) => string | null | undefined) | undefined;
 	readonly equal?: ((a: T, b: T) => boolean) | undefined;
+	readonly startTransition?: ((callback: () => void) => void) | undefined;
 }
 ```
 
@@ -12366,6 +12367,7 @@ Options for `useSequenceTransition()`.
 | `current` | `() => T` | Read the current value. - Called for the first render, and again when the subscription starts, to catch up on values sent before it started. Read only. |
 | `transition` | `string \| ((value: T) => string \| null \| undefined) \| undefined` | Transition type for a value, or a fixed type for every value. - A value with a type is set inside `startTransition()` with that type, so a `<ViewTransition>` can animate it. - A value with no type (`undefined` or `null`) is set at once, with no transition. Read only. Optional. |
 | `equal` | `((a: T, b: T) => boolean) \| undefined` | Is a new value the same as the shown value? A value that is the same is skipped, so it starts no second transition. Read only. Defaults to `Object.is`. |
+| `startTransition` | `((callback: () => void) => void) \| undefined` | Function that starts each transition, for example the second item `useTransition()` returns, so the caller can read its pending state. Read only. Defaults to `startTransition`. |
 
 
 ---
@@ -12428,6 +12430,7 @@ useSequenceTransition(sequence: AsyncIterable<T>, options: SequenceTransitionOpt
 | `.current` | `() => T` | Read the current value. - Called for the first render, and again when the subscription starts, to catch up on values sent before it started. Read only. |
 | `.transition` | `string \| ((value: T) => string \| null \| undefined) \| undefined` | Transition type for a value, or a fixed type for every value. - A value with a type is set inside `startTransition()` with that type, so a `<ViewTransition>` can animate it. - A value with no type (`undefined` or `null`) is set at once, with no transition. Read only. Optional. |
 | `.equal` | `((a: T, b: T) => boolean) \| undefined` | Is a new value the same as the shown value? A value that is the same is skipped, so it starts no second transition. Read only. Defaults to `Object.is`. |
+| `.startTransition` | `((callback: () => void) => void) \| undefined` | Function that starts each transition, for example the second item `useTransition()` returns, so the caller can read its pending state. Read only. Defaults to `startTransition`. |
 
 ## Returns
 
@@ -21195,7 +21198,7 @@ The components below are listed in the index following this page; this is the sh
 - [BackButton](ui/BackButton.md): Back button for the current stack.
 - [BackSwipe](ui/BackSwipe.md): Swipe from the left edge of the screen to go back one page in the current stack, by scrubbing the normal back slide.
 - [Navigation](ui/Navigation.md): Top-level navigation provider, with one stack of pages for each tab.
-- [RouteCache](ui/RouteCache.md): Keep-alive page cache for the pages in the navigation stacks. Put it in a layout's content slot, around a <Scroll vertical cover> box.
+- [RouteCache](ui/RouteCache.md): Keep-alive page cache for the pages in the navigation stacks, which also slides the pages when they change.
 - [Router](ui/Router.md): Match the current URL against routes and render the matched element.
 - [StackButton](ui/StackButton.md): Button for one stack in a tab bar.
 - [Scroll](ui/Scroll.md): Wrap children in a scrollable container with horizontal and/or vertical scrolling enabled.
@@ -21685,21 +21688,22 @@ An app is built from layers, each with one job. Write them in plain sight in `Ap
 2. **App-level catcher**: a last resort, outside every layout.
 3. **Layout picker**: your own component that picks the layout (and its props) from the session, the path, or any other state.
 4. **Layout**: `<AppLayout>`, `<SidebarLayout>` or `<FixedLayout>`. It draws the chrome (tab bar, sidebar) and gives a content slot. It knows nothing about the cache.
-5. **Content**: transition, then `<RouteCache>`, then `<Scroll vertical cover>`, then `<PageLoader>`, then `<Router>`. Put it in a small component of your own, and reuse it in each layout.
+5. **Content**: `<PageLoader>`, then `<RouteCache>`, then `<Scroll vertical cover>`, then `<Router>`. Put it in a small component of your own, and reuse it in each layout.
 6. **Page**: `<Page>` with its title, then the page content. A page renders no layout, unless the app puts a layout in each page (below).
 
 Nesting rules:
 
 - The layout sits **above** the router, or **in each page** (below).
-- The transition goes **around** `<RouteCache>`, not inside it.
+- `<RouteCache>` slides each page. Put no other page transition around it.
+- `<PageLoader>` goes **above** `<RouteCache>`. A page has no `<Suspense>` at its root, so a page change waits for the new page (with a progress bar) and the page never slides in as a spinner.
 - `<Scroll vertical cover>` goes **inside** `<RouteCache>`, so each page keeps its own scroll.
 - To swap layouts between sections you do not move back and forth in, such as log-in and the main app, pick the layout above the router.
 
 **A layout in each page.** When some pages in a stack need other chrome (a full-screen chat with no tab bar), let each page render its own layout, inside `<RouteCache>`:
 
-- Make one small component for each layout, with the layout, `<Scroll vertical cover>` and `<PageLoader>` inside it, and wrap each route's page in one of them.
-- Then `<Content>` is only the transition, `<RouteCache>` and `<Router>`.
-- During a page slide, a tab bar that both pages have stays still, and a tab bar that only one page has slides with its page. See `<AppLayout>`.
+- Make one small component for each layout, with the layout and `<Scroll vertical cover>` inside it, and wrap each route's page in one of them.
+- Then `<Content>` is only `<PageLoader>`, `<RouteCache>` and `<Router>`.
+- During a page slide, a tab bar that both pages have stays still, and a tab bar that only one page has slides with its page. To keep another part still, wrap it in `<Transition name="…">` on both pages. See `<Transition>`.
 - Each page has its own copy of the chrome, so keep chrome state (an unread count) in a store, not in the chrome.
 
 ```tsx
@@ -21712,7 +21716,6 @@ import {
 	Dialogs,
 	ErrorPage,
 	FixedLayout,
-	HorizontalTransition,
 	Navigation,
 	Notices,
 	PageLoader,
@@ -21764,15 +21767,13 @@ function Shell({ signedIn }: { signedIn: boolean }) {
 /** 5. The content of a layout's slot. */
 function Content({ routes }: { routes: Routes }) {
 	return (
-		<HorizontalTransition>
+		<PageLoader>
 			<RouteCache>
 				<Scroll vertical cover>
-					<PageLoader>
-						<Router routes={routes} />
-					</PageLoader>
+					<Router routes={routes} />
 				</Scroll>
 			</RouteCache>
-		</HorizontalTransition>
+		</PageLoader>
 	);
 }
 
@@ -34205,7 +34206,7 @@ Props for `<AppLayout>`: the `nav` bar content and the content slot `children`.
 Layout with a content slot above a bar of the app's main sections, like the tab bar of a phone app.
 - The document scrolls, and the bar sticks to the bottom of the screen. With a `<Scroll vertical cover main>` in the slot (inside `<RouteCache>`), it is a fixed frame, and each page scrolls in its own box.
 - The bar sits below the content slot, not over it.
-- During a page slide, the bar stays still when both pages have it, and slides with its page when only one page has it.
+- During a page slide, the bar stays still when both pages have it, and slides with its page when only one page has it (it is a `<Transition name="app-layout-nav">`).
 - Render it once above the router, or let each page render its own layout inside `<RouteCache>`, so pages with no bar can use another layout.
 
 A full-viewport layout with a content slot above a bar of the app's main sections, like the tab bar of a phone app. It is a frame only: it draws the bar and gives the content slot, and the app fills the slot.
@@ -34220,10 +34221,10 @@ A full-viewport layout with a content slot above a bar of the app's main section
 - The content slot stays clear of the rounded screen corners, and the bar stays clear of the home bar (safe-area insets).
 - The content slot goes up to the top of the screen. It sets `--scroll-inset-top` to the notch, so the page's `<Scroll vertical cover>` starts its content below the notch, and the content scrolls up under it. A page can pull a full-bleed header up behind the notch: see "Use the top inset" on `<Scroll>`.
 - Each item in the bar takes an equal share of its width, up to `--app-layout-nav-item-width` each.
-- During a page slide (a `"forward"` or `"back"` transition), the bar has its own view-transition name, so it leaves the sliding page:
-  - When both pages have a bar, the old bar fades into the new one in place, so the bar stays still.
+- The bar is in `<Transition name="app-layout-nav">`, so it is a named part during a page slide:
+  - When both pages have a bar, the old bar morphs into the new one in place, so the bar stays still.
   - When only one page has a bar (for example, a full-screen page with another layout), the bar slides with its page, so the page comes in or leaves as one piece.
-- At other times the bar has no view-transition name, so it never draws above a dialog or notice that covers it.
+- In a transition that does not change the bar (a dialog or a notice), React gives it no name, so it never draws above a dialog or notice that covers it.
 - Leave out `nav`, or set it to `false`, to show no bar. The content slot then fills the screen.
 - Put the layout in one of two places. See "Composing an app" on `<App>`:
   - **Above the router**, once. The bar has one copy and keeps its state. Every page has the bar.
@@ -34315,7 +34316,7 @@ function App() {
 ### With a router
 
 ```tsx
-import { AppLayout, HorizontalTransition, PageLoader, RouteCache, Router, Scroll, StackButton } from "shelving/ui";
+import { AppLayout, PageLoader, RouteCache, Router, Scroll, StackButton } from "shelving/ui";
 
 function StackBar() {
 	return (
@@ -34334,15 +34335,13 @@ function StackBar() {
 }
 
 <AppLayout nav={<StackBar />}>
-	<HorizontalTransition>
+	<PageLoader>
 		<RouteCache>
 			<Scroll vertical cover>
-				<PageLoader>
-					<Router routes={ROUTES} />
-				</PageLoader>
+				<Router routes={ROUTES} />
 			</Scroll>
 		</RouteCache>
-	</HorizontalTransition>
+	</PageLoader>
 </AppLayout>;
 ```
 
@@ -34819,13 +34818,13 @@ function AppShell() {
 	);
 	return (
 		<SidebarLayout sidebar={nav}>
-			<RouteCache>
-				<Scroll vertical cover>
-					<PageLoader>
+			<PageLoader>
+				<RouteCache>
+					<Scroll vertical cover>
 						<Router routes={ROUTES} />
-					</PageLoader>
-				</Scroll>
-			</RouteCache>
+					</Scroll>
+				</RouteCache>
+			</PageLoader>
 		</SidebarLayout>
 	);
 }
@@ -36939,6 +36938,7 @@ setMetaDepth(meta: Meta, parent: Meta): void
 | `.url` | `ImmutableURL \| undefined` | URL of the current page (used as the initial URL for routing, and as the page's canonical URL in `<Head>`). Read only. Optional. |
 | `.stack` | `AbsolutePath \| null \| undefined` | Root path of the current stack (for example `"/home"`). Set it above `<Navigation>` to choose the stack the app opens in. `<Navigation>` publishes the live stack, which is `null` for a floating page. Read only. Optional. |
 | `.ordinal` | `number \| undefined` | Position of the current page in its stack, where `0` is the root. `<Navigation>` publishes it, and `<RouteCache>` and `<Router>` key each page by its stack and ordinal. `undefined` without the Navigation API. Read only. Optional. |
+| `.redirects` | `number \| undefined` | Count of redirects so far (`NavigationSequence.redirect()`). `<Navigation>` publishes it, and `<RouteCache>` mounts the current page again when it changes. Read only. Optional. |
 | `.app` | `string \| undefined` | Title of the entire application. Read only. Optional. |
 | `.title` | `string \| undefined` | Title of the current page (set as `<title>` in `<Head>` Read only. Optional. |
 | `.description` | `string \| undefined` | Description of the current page. Read only. Optional. |
@@ -36955,6 +36955,7 @@ setMetaDepth(meta: Meta, parent: Meta): void
 | `.url` | `ImmutableURL \| undefined` | URL of the current page (used as the initial URL for routing, and as the page's canonical URL in `<Head>`). Read only. Optional. |
 | `.stack` | `AbsolutePath \| null \| undefined` | Root path of the current stack (for example `"/home"`). Set it above `<Navigation>` to choose the stack the app opens in. `<Navigation>` publishes the live stack, which is `null` for a floating page. Read only. Optional. |
 | `.ordinal` | `number \| undefined` | Position of the current page in its stack, where `0` is the root. `<Navigation>` publishes it, and `<RouteCache>` and `<Router>` key each page by its stack and ordinal. `undefined` without the Navigation API. Read only. Optional. |
+| `.redirects` | `number \| undefined` | Count of redirects so far (`NavigationSequence.redirect()`). `<Navigation>` publishes it, and `<RouteCache>` mounts the current page again when it changes. Read only. Optional. |
 | `.app` | `string \| undefined` | Title of the entire application. Read only. Optional. |
 | `.title` | `string \| undefined` | Title of the current page (set as `<title>` in `<Head>` Read only. Optional. |
 | `.description` | `string \| undefined` | Description of the current page. Read only. Optional. |
@@ -36992,6 +36993,7 @@ getMetaDepth(meta: Meta): number
 | `.url` | `ImmutableURL \| undefined` | URL of the current page (used as the initial URL for routing, and as the page's canonical URL in `<Head>`). Read only. Optional. |
 | `.stack` | `AbsolutePath \| null \| undefined` | Root path of the current stack (for example `"/home"`). Set it above `<Navigation>` to choose the stack the app opens in. `<Navigation>` publishes the live stack, which is `null` for a floating page. Read only. Optional. |
 | `.ordinal` | `number \| undefined` | Position of the current page in its stack, where `0` is the root. `<Navigation>` publishes it, and `<RouteCache>` and `<Router>` key each page by its stack and ordinal. `undefined` without the Navigation API. Read only. Optional. |
+| `.redirects` | `number \| undefined` | Count of redirects so far (`NavigationSequence.redirect()`). `<Navigation>` publishes it, and `<RouteCache>` mounts the current page again when it changes. Read only. Optional. |
 | `.app` | `string \| undefined` | Title of the entire application. Read only. Optional. |
 | `.title` | `string \| undefined` | Title of the current page (set as `<title>` in `<Head>` Read only. Optional. |
 | `.description` | `string \| undefined` | Description of the current page. Read only. Optional. |
@@ -37439,7 +37441,8 @@ Top-level navigation provider, with one stack of pages for each tab.
 - Opens links to another origin in a new window, unless the link sets its own `target`.
 - Holds the page it shows in its own state, and publishes its `url`, `stack` and `ordinal` into `Meta`. Read the current page from `Meta`.
 - Each move lowers the on-screen keyboard before it changes the history: see `NavigationSequence.forward()`.
-- Takes each `NavigationEvent` with `useSequenceTransition()`. A move is set inside `startTransition()` with its `"forward"` or `"back"` type, so a `<Transition>` around the routes runs a view transition. A replace has no transition. An event for the page already shown is skipped.
+- Takes each `NavigationEvent` with `useSequenceTransition()`. A move is set inside a transition with its `"forward"` or `"back"` type, so `<RouteCache>` slides the pages. A replace has no transition. An event for the page already shown is skipped.
+- A move waits until the new page is ready (React holds a transition while the page suspends), so the old page stays until the new one slides in. While it waits, a thin progress bar shows at the top of the screen, below the notch. A move that is ready within a moment shows no bar.
 - Each tab starts again at its root after a session change (`scope`), or after the app is away longer than `expires`.
 - Uses the browser Navigation API. Without it (older browsers, server renders) there are no stacks and no transitions.
 
@@ -37456,7 +37459,8 @@ Give it `stacks` for an app with a tab bar. Each stack is one tab with its own h
 - A link with `className="replace"` calls `NavigationSequence.replace()`. It changes the URL with no new history entry and no slide, and keeps the same page mounted. Use it for tabs inside a page.
 - Clicks with a modifier key (Cmd, Ctrl, Shift, Alt), a middle-click, and links with `download` or a `target` other than `_self` go to the browser as usual.
 - A link to another origin (another website) opens in a new window, so the app stays open behind it. Set `target="_self"` on the link to open it in the same window instead. `mailto:` and `tel:` links go to the browser as usual.
-- It takes each `NavigationEvent` with `useSequenceTransition()`. A move is set inside `startTransition()` with its `"forward"` or `"back"` transition type, so a `<Transition>` such as `<HorizontalTransition>` slides the page. A replace has no transition. An event for the page already shown is skipped.
+- It takes each `NavigationEvent` with `useSequenceTransition()`. A move is set inside `startTransition()` with its `"forward"` or `"back"` transition type, so `<RouteCache>` slides the page. A replace has no transition. An event for the page already shown is skipped.
+- A page change waits until the new page is ready. While it waits, a thin progress bar shows across the top of the screen, below the safe area. It shows only after a short delay (`--duration-fast`), so a fast page change shows no bar. It takes no taps.
 - The browser back and forward buttons slide too. Inside a stack the direction comes from the ordinal of the page. Across stacks it comes from tab order.
 - When the browser already animated the change (for example a swipe-back on a phone), there is no view transition, so the page does not slide twice.
 - It publishes `url`, `stack` (the root of the current stack) and `ordinal` (the page's place in its stack) into `<Meta>`, so any component can read the page on screen with `requireMeta()`. On a floating page (outside every stack) `stack` is `null`. With no `stacks`, every page floats.
@@ -37491,7 +37495,7 @@ import { App, Navigation, Router } from "shelving/ui";
 List the root path of each stack in tab order. Put a `<StackButton>` for each stack in the tab bar. Pass the signed-in account as the `scope` (or `undefined` for an app with no accounts).
 
 ```tsx
-import { App, AppLayout, HorizontalTransition, Navigation, PageLoader, RouteCache, Router, Scroll, StackButton } from "shelving/ui";
+import { App, AppLayout, Navigation, PageLoader, RouteCache, Router, Scroll, StackButton } from "shelving/ui";
 
 const STACKS = ["/home", "/discover", "/profile"] as const;
 
@@ -37506,15 +37510,13 @@ const TABS = (
 <App root="https://example.com/">
 	<Navigation stacks={STACKS} scope={session?.id}>
 		<AppLayout nav={TABS}>
-			<HorizontalTransition default="none">
+			<PageLoader>
 				<RouteCache>
 					<Scroll vertical cover>
-						<PageLoader>
-							<Router routes={ROUTES} />
-						</PageLoader>
+						<Router routes={ROUTES} />
 					</Scroll>
 				</RouteCache>
-			</HorizontalTransition>
+			</PageLoader>
 		</AppLayout>
 	</Navigation>
 </App>;
@@ -37580,6 +37582,21 @@ nav.replace("/login"); // Change the URL of the current page.
 ```
 
 See `NavigationSequence` for what each method does.
+
+## Styling
+
+Override these hooks at `:root`. They style the progress bar that shows while the next page loads.
+
+| Variable                         | Styles                                                                | Default                |
+| -------------------------------- | --------------------------------------------------------------------- | ---------------------- |
+| `--navigation-progress-color`    | Colour of the bar                                                     | `var(--color-primary)` |
+| `--navigation-progress-height`   | Height of the bar                                                     | `3px`                  |
+| `--navigation-progress-delay`    | Time before the bar shows, so a fast page change shows no bar         | `var(--duration-fast)` |
+| `--navigation-progress-duration` | Time the bar takes to grow to 90%. It never reaches the end by itself | `10s`                  |
+
+The bar sits below the safe area (`env(safe-area-inset-top)`), above notices (`z-index: 1001`), and takes no taps.
+
+**Global tokens it reads** — `--color-primary` and `--duration-fast`.
 
 
 ## Signatures
@@ -37710,6 +37727,7 @@ One change of page, published by `NavigationSequence`.
 	readonly stack: AbsolutePath | null;
 	readonly ordinal: number | undefined;
 	readonly direction?: NavigationDirection | undefined;
+	readonly redirects?: number | undefined;
 }
 ```
 
@@ -37721,6 +37739,7 @@ One change of page, published by `NavigationSequence`.
 | `stack` | `AbsolutePath \| null` | Root path of the stack the page is in, or `null` for a floating page. Read only. |
 | `ordinal` | `number \| undefined` | Position of the page in its stack, where `0` is the root, or `undefined` without the Navigation API. Read only. |
 | `direction` | `NavigationDirection \| undefined` | Direction of the move, or `undefined` for a replace or a change with no slide. Read only. Optional. |
+| `redirects` | `number \| undefined` | Count of redirects so far (`NavigationSequence.redirect()`). When it changes, `<RouteCache>` mounts the current page again. Read only. Optional. |
 
 
 ---
@@ -37768,6 +37787,7 @@ The sequence of navigation events that drives browser history and keeps one stac
 | `forward(href, stack?)` | Opens `href` as a new page on top of the stack. If `href` is the top page of another stack, it switches to that stack (a tab switch). If `href` is the current URL, it is a replace.                                                                                                                                        | Forward. Across stacks, by tab order. |
 | `back(href, stack?)`    | Goes back to `href`. If `href` is in the stack, the stack goes back to it, and the pages above it leave the stack. If `href` is the root of the stack, the stack goes to its root. Otherwise `href` takes the place of the top page of the stack. If the browser refuses the Navigation API back, it uses `history.back()`. | Back                                  |
 | `replace(href, stack?)` | Changes the URL of the current page. The stack, the ordinal and the mounted page stay the same. No new history entry. With another `stack`, the page moves into that stack: at its root if `href` is the root, else on top of its pages.                                                                                    | None                                  |
+| `redirect(href)`        | Opens `href` as a new page in place of the current one: same place in the stack, no new history entry, so back skips the old page. The new page mounts fresh and slides in. Use it after a form makes or deletes something.                                                                                                 | Forward                               |
 | `history(stack?)`       | Returns the pages in `stack`, root first.                                                                                                                                                                                                                                                                                   | —                                     |
 | `current()`             | Returns where the browser history is now, as an event with no direction.                                                                                                                                                                                                                                                    | —                                     |
 | `publish(event)`        | Sends an event by hand. Resolves when `<Navigation>` has committed it.                                                                                                                                                                                                                                                      | The event's `direction`               |
@@ -37917,6 +37937,7 @@ new NavigationSequence(url: PossibleURL = typeof window === "undefined" ? "/" : 
 - [NavigationSequence.forward()](ui/NavigationSequence/forward.md): Go forward to a URL, as a link does.
 - [NavigationSequence.back()](ui/NavigationSequence/back.md): Go back to a URL, as a back button does.
 - [NavigationSequence.replace()](ui/NavigationSequence/replace.md): Replace the current URL, with no transition.
+- [NavigationSequence.redirect()](ui/NavigationSequence/redirect.md): Go to a new page in place of the current one: it slides forward, and the current history entry changes to the new URL.
 
 
 ---
@@ -38074,6 +38095,26 @@ replace(possible: PossibleURL, stack: AbsolutePath | null = this._stack): void
 
 ---
 
+# NavigationSequence.redirect()
+
+- Kind: method
+- Member of: `NavigationSequence`
+
+Go to a new page in place of the current one: it slides forward, and the current history entry changes to the new URL.
+- Use it after a form makes or deletes something, so back skips the form (for example `/squads/new` to the new squad).
+- The new page takes the place of the old one in the stack, but mounts fresh, so `<RouteCache>` slides it in. Back goes to the page before the old one.
+- Use `replace()` instead for the same page at another URL (a canonical URL, an in-page tab), so the page stays mounted.
+- Without the Navigation API it is the same as `replace()`.
+
+## Signatures
+
+```ts
+redirect(possible: PossibleURL): void
+```
+
+
+---
+
 # RouteCacheProps
 
 - Kind: interface
@@ -38105,9 +38146,11 @@ Props for `<RouteCache>`: the `maxCached` size and the content `children` to kee
 - Kind: component
 - Import: `import { RouteCache } from "shelving/ui";`
 
-Keep-alive page cache for the pages in the navigation stacks. Put it in a layout's content slot, around a `<Scroll vertical cover>` box.
+Keep-alive page cache for the pages in the navigation stacks, which also slides the pages when they change.
 
-- Put a page transition around it, and a `<Scroll vertical cover>` inside it, so each kept page scrolls in its own box.
+- Each page slides as one piece: in from the right on a `"forward"` move, in from the left on a `"back"` move (`<HorizontalTransition>`). Any other change (a replace, data that loads) does not slide it.
+- A part of a page that stays still while the pages slide, for example a tab bar that both pages have, is a named `<Transition name>`. Every other part slides with its page.
+- Put a `<Scroll vertical cover>` inside each page, so each kept page scrolls in its own box.
 - Keeps each page mounted but hidden (with React's `<Activity>`), so going back to a page, or switching back to a tab, shows it exactly as you left it.
 - Each page is keyed by the `stack` and `ordinal` in `Meta`, not by its URL. So `NavigationSequence.replace()` (a canonical URL, an in-page tab) keeps the same page mounted, and the same URL open in two tabs is two separate pages.
 - When you arrive at a cached position from another page with a different URL (back to the stack, then forward to another page), the old page there is dropped and a new one mounts, at the top. Only a URL change on the page you are already on (a replace) keeps it.
@@ -38131,32 +38174,33 @@ Layouts do not include a cache. The app composes it, so it can also choose the t
 - Keep `maxCached` at `2` or more, so a swipe-back can show the page below and still keep the page you are leaving.
 - When the current page is deeper than its stack's root and the root page is not cached (for example after a deep link), the cache renders the root page hidden, so a swipe-back can show it. A hidden page runs no effects until it is shown.
 - `NavigationSequence.replace()` and `className="replace"` links keep the same page mounted. A replace to another URL for the same component (for example from `/post/1` to `/post/2`) keeps its state. To reset the state, wrap the page content in an element with a `key`, for example `<Fragment key={id}>`.
+- `NavigationSequence.redirect()` (a new page in place of the current one, for example after a form makes something) drops the old page, and the new page mounts fresh and slides in.
 - The same URL open in two stacks is two separate pages.
 - When you go back and then forward to a different URL at the same place in a stack, the old page there is dropped, and the new page mounts fresh, at the top.
 - A form that makes something stays in the cache with its input. Clear it after a successful submit, so it is empty the next time you see it (see the example below).
 - Each kept page is frozen under its own `<Meta>`, so a hidden page never re-renders for another page's URL.
 - `<Activity mode="hidden">` keeps a hidden page's state but unmounts its effects, so subscriptions, observers (for example infinite scroll) and timers pause and resume as the page is hidden and shown.
-- **Nesting:** layout, then transition, then `<RouteCache>`, then `<Scroll vertical cover>`, then `<PageLoader>`, then `<Router>`. See the usage below.
+- **Each page slides as one piece.** The cache wraps each kept page in its own `<HorizontalTransition default="none">`, so a page slides in and out on a `"forward"` or `"back"` page change, and does not move for any other change. Do not put another page transition around the cache.
+- **Parts that stay are named.** A part that must not slide with its page (a header that two pages share, a tab bar) goes in `<Transition name="…">`. Two pages with the same name morph from one to the other and the part stays still. A part with a name that only one page has slides with its page. Nothing stays still by accident.
+- **Nesting:** layout, then `<PageLoader>`, then `<RouteCache>`, then `<Scroll vertical cover>`, then `<Router>`. See the usage below.
+- **No `<Suspense>` at the root of a page.** Keep `<PageLoader>` **above** the cache. A page change waits in its transition until the new page is ready, and `<Navigation>` shows a progress bar while it waits. A `<Suspense>` at the root of a page shows its fallback instead, so the page slides in as a spinner and changes again when it loads. Inner `<Loader>` boundaries for parts of a page are fine.
 - The scroll box goes **inside** the cache, so each kept page has its own scroll box and keeps its own scroll position. A scroll box outside the cache is shared by every page, so pages lose their scroll.
-- Put a page `<Transition>` **around** the `<RouteCache>`, not inside it. Safari (iOS 18) loses the exit animation when each page has its own `<ViewTransition>`.
 - Keep the layout **outside** the cache. Chrome in the layout (a sidebar, a tab bar) then has one copy, keeps its own state, and plays its own CSS transitions. Chrome inside the cache gets one copy per kept page.
 - With no `ordinal` in `Meta` (no browser Navigation API, or a server render), or with `maxCached={0}`, there is no cache: the current page renders directly and unmounts when you leave it.
 
 ## Usage
 
 ```tsx
-import { AppLayout, HorizontalTransition, PageLoader, RouteCache, Router, Scroll } from "shelving/ui";
+import { AppLayout, PageLoader, RouteCache, Router, Scroll } from "shelving/ui";
 
 <AppLayout nav={<StackBar />}>
-	<HorizontalTransition default="none">
+	<PageLoader>
 		<RouteCache>
 			<Scroll vertical cover>
-				<PageLoader>
-					<Router routes={ROUTES} />
-				</PageLoader>
+				<Router routes={ROUTES} />
 			</Scroll>
 		</RouteCache>
-	</HorizontalTransition>
+	</PageLoader>
 </AppLayout>;
 ```
 
@@ -38256,7 +38300,8 @@ Match the current URL against `routes` and render the matched element.
 - When `base` is set, the effective path is the URL after stripping the base prefix.
 - Nest by putting another `<Router>` inside a route's value; pass `base="/section"` (or wrap in `<Meta>`) to scope.
 - Route `{placeholders}` are passed as props to function/component route values along with merged URL `?query` params. They are not published into context — descendants of a `ReactElement`-valued route can't see them automatically.
-- Inside `<Navigation>` with the Navigation API, each page in a stack is a new page: a link mounts a new page, and `NavigationSequence.replace()` keeps the same page mounted (it re-renders with the new URL). A replace that renders another component still mounts it fresh.
+- Inside `<Navigation>` with the Navigation API, each page in a stack is a new page: a link mounts a new page, and `NavigationSequence.replace()` keeps the same page mounted (it re-renders with the new URL).
+- A replace that matches a route with another component mounts that component fresh, and throws the old page away. So the URLs of one page (for example `/squad/{squad}` and `/{username}`) must use the same component. To go to another page in place of this one, use `NavigationSequence.redirect()`.
 - Elsewhere, each path is a new page, so a component route remounts when the path changes.
 - Returns `null` when there's no URL in context or the URL is outside the base.
 
@@ -38269,6 +38314,7 @@ A pure URL matcher: it reads the current URL from the surrounding `<Meta>` conte
 - With a `base` set, the path used for matching is the URL after `matchURLPrefix()` strips the base prefix; URLs outside the base render as `null`.
 - Pass `fallback` to control no-match behaviour. An explicit `null` renders nothing; leaving it `undefined` throws a `NotFoundError`.
 - Inside `<Navigation>` with stacks, each page in a stack is a new page: a link mounts a new page, and `NavigationSequence.replace()` keeps the same page mounted (it re-renders with the new URL). Elsewhere each path is a new page.
+- A replace must keep the same route component. A page may replace its URL with its official URL (for example `/squad/{squad}` to `/{username}`), but both routes must give the same component, or React throws away the page and mounts it again mid-slide. To go to another page in place of this one (after a form makes something), use `NavigationSequence.redirect()`, which mounts a fresh page and slides it in. Give the route params a name that says their type (`{squad}`, `{user}`), so one component can take either.
 - `<Router>` itself does not cache pages — wrap it in a `<RouteCache>` (with a `<Scroll vertical cover>` between them) to keep recently-visited pages mounted but hidden so back/forward navigation restores their state.
 
 ## Usage
@@ -41450,6 +41496,7 @@ React props for `<Transition>` component.
 
 ```ts
 {
+	name?: string | undefined;
 	default?: string | undefined;
 	forward?: string | undefined;
 	back?: string | undefined;
@@ -41460,6 +41507,7 @@ React props for `<Transition>` component.
 
 | Property | Type | Description |
 | --- | --- | --- |
+| `name` | `string \| undefined` | Name of a part that two pages share, so it stays still while the pages slide (for example `"app-layout-nav"` for the tab bar). - Both pages have a part with this name: the old part turns into the new one in place, above the sliding pages. - Only one page has it: it is part of its page, and slides with it. - With a name and no classes, it animates nothing of its own. - Each name must be unique on one page. Optional. |
 | `default` | `string \| undefined` | The default CSS class. Optional. |
 | `forward` | `string \| undefined` | The CSS class to apply when the transition is moving forward. Optional. |
 | `back` | `string \| undefined` | The CSS class to apply when the transition is moving backward. Optional. |
@@ -41477,12 +41525,14 @@ Wrap children in a React View Transition, applying the configured transition cla
 - Allows known view transition types in `TransitionClasses` (`default`/`forward`/`back`) to be overridden.
   - These must correspond to a `::view-transition(.className)` that is set in CSS.
 - Supports variant classes, e.g. `<Transition overlay>` applies `::view-transition-group(.overlay)` from `Transition.module.css`.
+- With a `name`, it marks a part that stays still while the pages around it slide (see `TransitionProps.name`).
 
 The base View Transition wrapper. It wraps its children in React 19's `<ViewTransition>` and applies named CSS transition classes, so swapping content between renders produces a smooth animation. Use it directly to specify any transition class names, or reach for a preset variant — `<FadeTransition>`, `<CollapseTransition>`, `<VerticalTransition>`, `<HorizontalTransition>`.
 
 **Things to know:**
 
 - Set `default` for the base transition; `forward` and `back` default to it and let you pick a direction-aware variant. The class names must correspond to `::view-transition-old(.className)` / `::view-transition-new(.className)` rules in your CSS.
+- Pass `name` to mark a part that stays still while the page around it slides, for example a header that two pages share. Two pages with a part of the same name morph from one to the other in place, above the sliding pages. A name that only one page has slides with its page. A part with no name always moves with its page: nothing stays still by accident.
 - Pass `overlay` to raise the transition group above surrounding content during the animation (`z-index: 100`, from `Transition.module.css`).
 - If iOS Safari leaves part of the old content on screen until a transition ends (an "echo" below shorter new content), look at the margins first. A rule that changes a margin when content hides or shows, for example a `:first-child` rule, can cause it. If the echo stays, `contain: paint` on the box around the changing content can also stop it.
 - Direction is driven by the active view-transition type. `<Navigation>` sets it for each page change (`"forward"` for a link or `NavigationSequence.forward()`, `"back"` for the browser back button). For any other change, call `setTransitionType("forward")` (or `"back"`) inside a `startTransition()` callback; the variants read that type to choose the correct slide.
@@ -41513,7 +41563,7 @@ import { FadeTransition } from "shelving/ui";
 
 ### Page transitions
 
-`<Navigation>` publishes each page change as a transition with a direction type:
+`<Navigation>` publishes each page change as a transition with a direction type, and `<RouteCache>` slides each page as one piece. With no cache, wrap the router yourself:
 
 ```tsx
 import { HorizontalTransition, Navigation, Router } from "shelving/ui";
@@ -41524,6 +41574,25 @@ import { HorizontalTransition, Navigation, Router } from "shelving/ui";
 		<Router routes={ROUTES} />
 	</HorizontalTransition>
 </Navigation>;
+```
+
+### Parts that stay still
+
+Give a part the same `name` on both pages. It stays in place while the rest of each page slides:
+
+```tsx
+import { Transition } from "shelving/ui";
+
+function ChatPage() {
+	return (
+		<>
+			<Transition name="squad-header">
+				<SquadHeader />
+			</Transition>
+			<ChatMessages />
+		</>
+	);
+}
 ```
 
 ### Setting the direction with `setTransitionType()`
@@ -41557,7 +41626,7 @@ Override these hooks at `:root`.
 | -------- | ----------------------------------------------- | ------- |
 | _(none)_ | `<Transition>` exposes no own custom properties | —       |
 
-The `overlay` variant sets `z-index: 100` on `::view-transition-group(.overlay)`. The preset variants document their own timing/distance hooks (`--fade-transition-duration`, `--vertical-transition-size` / `-duration`, `--horizontal-transition-size` / `-duration`) on their pages.
+A named part's group (`.shared`) has `z-index: 1`, so it paints above the sliding pages. The `overlay` variant sets `z-index: 100` on `::view-transition-group(.overlay)`. The preset variants document their own timing/distance hooks (`--fade-transition-duration`, `--vertical-transition-size` / `-duration`, `--horizontal-transition-size` / `-duration`) on their pages.
 
 **Global tokens it reads** — none directly; the preset variants fall back to `--duration-fast` / `--duration-normal`.
 
@@ -41565,7 +41634,7 @@ The `overlay` variant sets `z-index: 100` on `::view-transition-group(.overlay)`
 ## Signatures
 
 ```ts
-Transition({ children, default: d, forward = d, back = d, overlay = false }: TransitionProps): ReactElement
+Transition({ children, name, default: d, forward = d, back = d, overlay = false }: TransitionProps): ReactElement
 ```
 
 ## Parameters
@@ -41573,6 +41642,7 @@ Transition({ children, default: d, forward = d, back = d, overlay = false }: Tra
 | Param | Type | Description |
 | --- | --- | --- |
 | `props` | `TransitionProps` |  |
+| `.name` | `string \| undefined` | Name of a part that two pages share, so it stays still while the pages slide (for example `"app-layout-nav"` for the tab bar). - Both pages have a part with this name: the old part turns into the new one in place, above the sliding pages. - Only one page has it: it is part of its page, and slides with it. - With a name and no classes, it animates nothing of its own. - Each name must be unique on one page. Optional. |
 | `.default` | `string \| undefined` | The default CSS class. Optional. |
 | `.forward` | `string \| undefined` | The CSS class to apply when the transition is moving forward. Optional. |
 | `.back` | `string \| undefined` | The CSS class to apply when the transition is moving backward. Optional. |
@@ -43639,6 +43709,7 @@ Combined meta data for a website page — title, URLs, description, CSP, tags, l
 	readonly url?: ImmutableURL | undefined;
 	readonly stack?: AbsolutePath | null | undefined;
 	readonly ordinal?: number | undefined;
+	readonly redirects?: number | undefined;
 	readonly app?: string | undefined;
 	readonly title?: string | undefined;
 	readonly description?: string | undefined;
@@ -43661,6 +43732,7 @@ Combined meta data for a website page — title, URLs, description, CSP, tags, l
 | `url` | `ImmutableURL \| undefined` | URL of the current page (used as the initial URL for routing, and as the page's canonical URL in `<Head>`). Read only. Optional. |
 | `stack` | `AbsolutePath \| null \| undefined` | Root path of the current stack (for example `"/home"`). Set it above `<Navigation>` to choose the stack the app opens in. `<Navigation>` publishes the live stack, which is `null` for a floating page. Read only. Optional. |
 | `ordinal` | `number \| undefined` | Position of the current page in its stack, where `0` is the root. `<Navigation>` publishes it, and `<RouteCache>` and `<Router>` key each page by its stack and ordinal. `undefined` without the Navigation API. Read only. Optional. |
+| `redirects` | `number \| undefined` | Count of redirects so far (`NavigationSequence.redirect()`). `<Navigation>` publishes it, and `<RouteCache>` mounts the current page again when it changes. Read only. Optional. |
 | `app` | `string \| undefined` | Title of the entire application. Read only. Optional. |
 | `title` | `string \| undefined` | Title of the current page (set as `<title>` in `<Head>` Read only. Optional. |
 | `description` | `string \| undefined` | Description of the current page. Read only. Optional. |
@@ -43808,6 +43880,7 @@ mergeMeta(meta1: Meta, meta2: PossibleMeta, caller: AnyCaller = mergeMeta): Meta
 | `.url` | `ImmutableURL \| undefined` | URL of the current page (used as the initial URL for routing, and as the page's canonical URL in `<Head>`). Read only. Optional. |
 | `.stack` | `AbsolutePath \| null \| undefined` | Root path of the current stack (for example `"/home"`). Set it above `<Navigation>` to choose the stack the app opens in. `<Navigation>` publishes the live stack, which is `null` for a floating page. Read only. Optional. |
 | `.ordinal` | `number \| undefined` | Position of the current page in its stack, where `0` is the root. `<Navigation>` publishes it, and `<RouteCache>` and `<Router>` key each page by its stack and ordinal. `undefined` without the Navigation API. Read only. Optional. |
+| `.redirects` | `number \| undefined` | Count of redirects so far (`NavigationSequence.redirect()`). `<Navigation>` publishes it, and `<RouteCache>` mounts the current page again when it changes. Read only. Optional. |
 | `.app` | `string \| undefined` | Title of the entire application. Read only. Optional. |
 | `.title` | `string \| undefined` | Title of the current page (set as `<title>` in `<Head>` Read only. Optional. |
 | `.description` | `string \| undefined` | Description of the current page. Read only. Optional. |

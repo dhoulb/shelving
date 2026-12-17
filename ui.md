@@ -219,7 +219,7 @@ The components below are listed in the index following this page; this is the sh
 - [BackButton](ui/BackButton.md): Back button for the current stack.
 - [BackSwipe](ui/BackSwipe.md): Swipe from the left edge of the screen to go back one page in the current stack, by scrubbing the normal back slide.
 - [Navigation](ui/Navigation.md): Top-level navigation provider, with one stack of pages for each tab.
-- [RouteCache](ui/RouteCache.md): Keep-alive page cache for the pages in the navigation stacks. Put it in a layout's content slot, around a <Scroll vertical cover> box.
+- [RouteCache](ui/RouteCache.md): Keep-alive page cache for the pages in the navigation stacks, which also slides the pages when they change.
 - [Router](ui/Router.md): Match the current URL against routes and render the matched element.
 - [StackButton](ui/StackButton.md): Button for one stack in a tab bar.
 - [Scroll](ui/Scroll.md): Wrap children in a scrollable container with horizontal and/or vertical scrolling enabled.

@@ -9,7 +9,8 @@ Top-level navigation provider, with one stack of pages for each tab.
 - Opens links to another origin in a new window, unless the link sets its own `target`.
 - Holds the page it shows in its own state, and publishes its `url`, `stack` and `ordinal` into `Meta`. Read the current page from `Meta`.
 - Each move lowers the on-screen keyboard before it changes the history: see `NavigationSequence.forward()`.
-- Takes each `NavigationEvent` with `useSequenceTransition()`. A move is set inside `startTransition()` with its `"forward"` or `"back"` type, so a `<Transition>` around the routes runs a view transition. A replace has no transition. An event for the page already shown is skipped.
+- Takes each `NavigationEvent` with `useSequenceTransition()`. A move is set inside a transition with its `"forward"` or `"back"` type, so `<RouteCache>` slides the pages. A replace has no transition. An event for the page already shown is skipped.
+- A move waits until the new page is ready (React holds a transition while the page suspends), so the old page stays until the new one slides in. While it waits, a thin progress bar shows at the top of the screen, below the notch. A move that is ready within a moment shows no bar.
 - Each tab starts again at its root after a session change (`scope`), or after the app is away longer than `expires`.
 - Uses the browser Navigation API. Without it (older browsers, server renders) there are no stacks and no transitions.
 
@@ -26,7 +27,8 @@ Give it `stacks` for an app with a tab bar. Each stack is one tab with its own h
 - A link with `className="replace"` calls `NavigationSequence.replace()`. It changes the URL with no new history entry and no slide, and keeps the same page mounted. Use it for tabs inside a page.
 - Clicks with a modifier key (Cmd, Ctrl, Shift, Alt), a middle-click, and links with `download` or a `target` other than `_self` go to the browser as usual.
 - A link to another origin (another website) opens in a new window, so the app stays open behind it. Set `target="_self"` on the link to open it in the same window instead. `mailto:` and `tel:` links go to the browser as usual.
-- It takes each `NavigationEvent` with `useSequenceTransition()`. A move is set inside `startTransition()` with its `"forward"` or `"back"` transition type, so a `<Transition>` such as `<HorizontalTransition>` slides the page. A replace has no transition. An event for the page already shown is skipped.
+- It takes each `NavigationEvent` with `useSequenceTransition()`. A move is set inside `startTransition()` with its `"forward"` or `"back"` transition type, so `<RouteCache>` slides the page. A replace has no transition. An event for the page already shown is skipped.
+- A page change waits until the new page is ready. While it waits, a thin progress bar shows across the top of the screen, below the safe area. It shows only after a short delay (`--duration-fast`), so a fast page change shows no bar. It takes no taps.
 - The browser back and forward buttons slide too. Inside a stack the direction comes from the ordinal of the page. Across stacks it comes from tab order.
 - When the browser already animated the change (for example a swipe-back on a phone), there is no view transition, so the page does not slide twice.
 - It publishes `url`, `stack` (the root of the current stack) and `ordinal` (the page's place in its stack) into `<Meta>`, so any component can read the page on screen with `requireMeta()`. On a floating page (outside every stack) `stack` is `null`. With no `stacks`, every page floats.
@@ -61,7 +63,7 @@ import { App, Navigation, Router } from "shelving/ui";
 List the root path of each stack in tab order. Put a `<StackButton>` for each stack in the tab bar. Pass the signed-in account as the `scope` (or `undefined` for an app with no accounts).
 
 ```tsx
-import { App, AppLayout, HorizontalTransition, Navigation, PageLoader, RouteCache, Router, Scroll, StackButton } from "shelving/ui";
+import { App, AppLayout, Navigation, PageLoader, RouteCache, Router, Scroll, StackButton } from "shelving/ui";
 
 const STACKS = ["/home", "/discover", "/profile"] as const;
 
@@ -76,15 +78,13 @@ const TABS = (
 <App root="https://example.com/">
 	<Navigation stacks={STACKS} scope={session?.id}>
 		<AppLayout nav={TABS}>
-			<HorizontalTransition default="none">
+			<PageLoader>
 				<RouteCache>
 					<Scroll vertical cover>
-						<PageLoader>
-							<Router routes={ROUTES} />
-						</PageLoader>
+						<Router routes={ROUTES} />
 					</Scroll>
 				</RouteCache>
-			</HorizontalTransition>
+			</PageLoader>
 		</AppLayout>
 	</Navigation>
 </App>;
@@ -150,6 +150,21 @@ nav.replace("/login"); // Change the URL of the current page.
 ```
 
 See `NavigationSequence` for what each method does.
+
+## Styling
+
+Override these hooks at `:root`. They style the progress bar that shows while the next page loads.
+
+| Variable                         | Styles                                                                | Default                |
+| -------------------------------- | --------------------------------------------------------------------- | ---------------------- |
+| `--navigation-progress-color`    | Colour of the bar                                                     | `var(--color-primary)` |
+| `--navigation-progress-height`   | Height of the bar                                                     | `3px`                  |
+| `--navigation-progress-delay`    | Time before the bar shows, so a fast page change shows no bar         | `var(--duration-fast)` |
+| `--navigation-progress-duration` | Time the bar takes to grow to 90%. It never reaches the end by itself | `10s`                  |
+
+The bar sits below the safe area (`env(safe-area-inset-top)`), above notices (`z-index: 1001`), and takes no taps.
+
+**Global tokens it reads** — `--color-primary` and `--duration-fast`.
 
 
 ## Signatures
