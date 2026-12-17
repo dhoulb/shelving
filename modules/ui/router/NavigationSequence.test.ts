@@ -407,12 +407,13 @@ describe("NavigationSequence", () => {
 			expect(nav.history("/home")).toEqual(["/home", "/home/post/1", "/home/post/2"]);
 		});
 
-		test("redirect to a new page one place deeper, sliding forward, in place of the current entry", () => {
+		test("redirect to a new page in place of the current one, sliding forward", () => {
 			const nav = setup("/home");
 			nav.forward("/home/new");
 			nav.redirect("/home/post/1");
 			expect(nav.last?.direction).toBe("forward");
-			expect(getEntries()).toEqual(["/home /home@0", "/home/post/1 /home@2"]);
+			expect(nav.last?.redirects).toBe(1);
+			expect(getEntries()).toEqual(["/home /home@0", "/home/post/1 /home@1"]);
 			expect(nav.history("/home")).toEqual(["/home", "/home/post/1"]);
 		});
 

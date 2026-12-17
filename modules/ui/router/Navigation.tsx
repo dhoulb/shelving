@@ -118,10 +118,10 @@ export function Navigation({ children, stacks = [], scope, expires, ...meta }: N
 		};
 	}, [nav]);
 
-	const { url, stack, ordinal } = page;
+	const { url, stack, ordinal, redirects } = page;
 	return (
 		<NavigationContext value={nav}>
-			<MetaContext value={mergeMeta(current, { url, stack, ordinal }, Navigation)}>{children}</MetaContext>
+			<MetaContext value={mergeMeta(current, { url, stack, ordinal, redirects }, Navigation)}>{children}</MetaContext>
 			{pending && <div className={NAVIGATION_PROGRESS_CLASS} role="progressbar" aria-label="Loading page" />}
 		</NavigationContext>
 	);

@@ -10,6 +10,7 @@ interface _CacheEntry {
 	used: number;
 	href: string;
 	mount: number;
+	redirects: number | undefined;
 	readonly stack: AbsolutePath | null;
 	readonly ordinal: number;
 }
@@ -56,7 +57,7 @@ export interface RouteCacheProps {
 export function RouteCache({ maxCached = 10, children }: RouteCacheProps): ReactNode {
 	// Read the page from meta; each navigation re-renders this with the new page.
 	const meta = requireMetaURL();
-	const { stack = null, ordinal } = meta;
+	const { stack = null, ordinal, redirects } = meta;
 	const mapRef = useRef<Map<string, _CacheEntry>>(undefined);
 	const usedRef = useRef(0);
 	const keyRef = useRef<string>(undefined);
@@ -72,13 +73,14 @@ export function RouteCache({ maxCached = 10, children }: RouteCacheProps): React
 	const map = (mapRef.current ??= new Map());
 	const key = `${stack} ${ordinal}`;
 	const href = meta.url.href;
-	const entry = map.get(key) ?? { node: null, used: 0, href, mount: 0, stack, ordinal };
+	const entry = map.get(key) ?? { node: null, used: 0, href, mount: 0, redirects, stack, ordinal };
 	map.set(key, entry);
 
 	// Arriving from another page at a cached position with a different URL is a new page: mount it again, so it starts fresh (scroll, state).
-	// A different URL on the page that is already showing is a replace, which keeps the page.
-	if (entry.href !== href && keyRef.current !== key) entry.mount++;
+	// A different URL on the page that is already showing is a replace, which keeps the page, unless it is a redirect (a new page in its place).
+	if (entry.href !== href && (keyRef.current !== key || entry.redirects !== redirects)) entry.mount++;
 	entry.href = href;
+	entry.redirects = redirects;
 	keyRef.current = key;
 
 	// Snapshot the children under the live meta (frozen), so each kept page keeps rendering for the URL it last had.
@@ -94,6 +96,7 @@ export function RouteCache({ maxCached = 10, children }: RouteCacheProps): React
 			used: 0,
 			href: rootMeta.url?.href ?? "",
 			mount: 0,
+			redirects,
 			stack,
 			ordinal: 0,
 		});
