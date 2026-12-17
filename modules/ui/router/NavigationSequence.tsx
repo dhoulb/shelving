@@ -415,10 +415,13 @@ export class NavigationSequence extends DeferredSequence<NavigationEvent> {
 	redirect(possible: PossibleURL): void {
 		const url = requireURL(possible, this.base, this.redirect);
 		const saved = this._navigation?.currentEntry?.getState();
-		if (!this._isOwnState(saved)) return this.replace(url);
-		const state: NavigationEntryState = { stack: saved.stack, ordinal: saved.ordinal + 1 };
-		this._write(() => window.history.replaceState(null, "", url.href), state);
-		this._change(url, "forward", state.stack);
+		if (this._isOwnState(saved)) {
+			const state: NavigationEntryState = { stack: saved.stack, ordinal: saved.ordinal + 1 };
+			this._write(() => window.history.replaceState(null, "", url.href), state);
+			this._change(url, "forward", state.stack);
+		} else {
+			this.replace(url);
+		}
 	}
 
 	/** Push a URL as a new history entry, with an optional state. */
