@@ -1,12 +1,16 @@
-import { type ReactElement, useEffect, useLayoutEffect } from "react";
+import { type ReactElement, useEffect, useLayoutEffect, useTransition } from "react";
 import { useInstance } from "../../react/useInstance.js";
 import { useSequenceTransition } from "../../react/useSequenceTransition.js";
 import type { AbsolutePath } from "../../util/path.js";
 import { MetaContext, requireMeta } from "../misc/MetaContext.js";
+import { getModuleClass } from "../util/css.js";
 import { mergeMeta, type PossibleMeta } from "../util/index.js";
 import type { OptionalChildProps } from "../util/props.js";
+import NAVIGATION_CSS from "./Navigation.module.css";
 import { NavigationContext } from "./NavigationContext.js";
 import { type NavigationEvent, NavigationSequence } from "./NavigationSequence.js";
+
+const NAVIGATION_PROGRESS_CLASS = getModuleClass(NAVIGATION_CSS, "progress");
 
 /**
  * Props for `<Navigation>`: the initial `Meta` (url, root and stack), the `stacks`, and optional `children`.
@@ -52,7 +56,8 @@ type _NavigationScope = { readonly stacks?: undefined } | { readonly stacks: rea
  * - Opens links to another origin in a new window, unless the link sets its own `target`.
  * - Holds the page it shows in its own state, and publishes its `url`, `stack` and `ordinal` into `Meta`. Read the current page from `Meta`.
  * - Each move lowers the on-screen keyboard before it changes the history: see `NavigationSequence.forward()`.
- * - Takes each `NavigationEvent` with `useSequenceTransition()`. A move is set inside `startTransition()` with its `"forward"` or `"back"` type, so a `<Transition>` around the routes runs a view transition. A replace has no transition. An event for the page already shown is skipped.
+ * - Takes each `NavigationEvent` with `useSequenceTransition()`. A move is set inside a transition with its `"forward"` or `"back"` type, so `<RouteCache>` slides the pages. A replace has no transition. An event for the page already shown is skipped.
+ * - A move waits until the new page is ready (React holds a transition while the page suspends), so the old page stays until the new one slides in. While it waits, a thin progress bar shows at the top of the screen, below the notch. A move that is ready within a moment shows no bar.
  * - Each tab starts again at its root after a session change (`scope`), or after the app is away longer than `expires`.
  * - Uses the browser Navigation API. Without it (older browsers, server renders) there are no stacks and no transitions.
  *
@@ -66,11 +71,13 @@ export function Navigation({ children, stacks = [], scope, expires, ...meta }: N
 	const nav = useInstance(NavigationSequence, current.url, current.root, current.stack ?? null, scope, ...stacks);
 	if (expires !== undefined) nav.expires = expires;
 
-	// Keep the page shown in state, set inside a transition for each move.
+	// Keep the page shown in state, set inside a transition for each move. `pending` is true while the new page loads.
+	const [pending, startTransition] = useTransition();
 	const page = useSequenceTransition(nav, {
 		current: () => nav.current(),
 		transition: _getDirection,
 		equal: _isSamePage,
+		startTransition,
 	});
 
 	// Tell a waiting `NavigationSequence.publish()` that its page is committed.
@@ -115,6 +122,7 @@ export function Navigation({ children, stacks = [], scope, expires, ...meta }: N
 	return (
 		<NavigationContext value={nav}>
 			<MetaContext value={mergeMeta(current, { url, stack, ordinal }, Navigation)}>{children}</MetaContext>
+			{pending && <div className={NAVIGATION_PROGRESS_CLASS} role="progressbar" aria-label="Loading page" />}
 		</NavigationContext>
 	);
 }
