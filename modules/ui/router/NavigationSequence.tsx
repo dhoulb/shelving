@@ -400,6 +400,27 @@ export class NavigationSequence extends DeferredSequence<NavigationEvent> {
 		this._change(url, null, state?.stack);
 	}
 
+	/**
+	 * Go to a new page in place of the current one: it slides forward, and the current history entry changes to the new URL.
+	 * - Use it after a form makes or deletes something, so back skips the form (for example `/squads/new` to the new squad).
+	 * - The new page mounts fresh, one place deeper in the stack, so `<RouteCache>` slides it in. Back goes to the page before the old one.
+	 * - Use `replace()` instead for the same page at another URL (a canonical URL, an in-page tab), so the page stays mounted.
+	 * - Without the Navigation API it is the same as `replace()`.
+	 *
+	 * @param possible The destination URL, resolved against `base`.
+	 * @throws RequiredError If `possible` cannot be resolved to a valid URL.
+	 * @example nav.redirect(`/squad/${id}`);
+	 * @see https://shelving.cc/ui/NavigationSequence/redirect
+	 */
+	redirect(possible: PossibleURL): void {
+		const url = requireURL(possible, this.base, this.redirect);
+		const saved = this._navigation?.currentEntry?.getState();
+		if (!this._isOwnState(saved)) return this.replace(url);
+		const state: NavigationEntryState = { stack: saved.stack, ordinal: saved.ordinal + 1 };
+		this._write(() => window.history.replaceState(null, "", url.href), state);
+		this._change(url, "forward", state.stack);
+	}
+
 	/** Push a URL as a new history entry, with an optional state. */
 	private _push(url: ImmutableURL, transition: NavigationDirection, state?: NavigationEntryState): void {
 		this._write(() => window.history.pushState(null, "", url.href), state);

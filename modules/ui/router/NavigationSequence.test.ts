@@ -407,6 +407,15 @@ describe("NavigationSequence", () => {
 			expect(nav.history("/home")).toEqual(["/home", "/home/post/1", "/home/post/2"]);
 		});
 
+		test("redirect to a new page one place deeper, sliding forward, in place of the current entry", () => {
+			const nav = setup("/home");
+			nav.forward("/home/new");
+			nav.redirect("/home/post/1");
+			expect(nav.last?.direction).toBe("forward");
+			expect(getEntries()).toEqual(["/home /home@0", "/home/post/1 /home@2"]);
+			expect(nav.history("/home")).toEqual(["/home", "/home/post/1"]);
+		});
+
 		test("move into a stack when back names it", () => {
 			const nav = setup("/home/post/1");
 			nav.back("/home", "/home");

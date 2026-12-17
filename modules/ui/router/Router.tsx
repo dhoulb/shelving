@@ -30,7 +30,7 @@ export interface RouterProps extends PossibleMeta {
  * - Nest by putting another `<Router>` inside a route's value; pass `base="/section"` (or wrap in `<Meta>`) to scope.
  * - Route `{placeholders}` are passed as props to function/component route values along with merged URL `?query` params. They are not published into context — descendants of a `ReactElement`-valued route can't see them automatically.
  * - Inside `<Navigation>` with the Navigation API, each page in a stack is a new page: a link mounts a new page, and `NavigationSequence.replace()` keeps the same page mounted (it re-renders with the new URL).
- * - A replace that matches a route with another component mounts that component fresh, and throws the old page away. It logs a `console.error()`, because the URLs of one page (for example `/squad/{squad}` and `/{username}`) must use the same component.
+ * - A replace that matches a route with another component mounts that component fresh, and throws the old page away. It logs a `console.error()`, because the URLs of one page (for example `/squad/{squad}` and `/{username}`) must use the same component. To go to another page in place of this one, use `NavigationSequence.redirect()`.
  * - Elsewhere, each path is a new page, so a component route remounts when the path changes.
  * - Returns `null` when there's no URL in context or the URL is outside the base.
  *
