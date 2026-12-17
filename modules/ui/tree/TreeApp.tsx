@@ -52,13 +52,13 @@ export function TreeApp({ tree, routes, sidebar = <TreeSidebar />, ...meta }: Tr
 				<PageCatcher>
 					<TreeProvider tree={tree}>
 						<SidebarLayout sidebar={sidebar}>
-							<RouteCache>
-								<Scroll vertical cover main>
-									<PageLoader>
+							<PageLoader>
+								<RouteCache>
+									<Scroll vertical cover main>
 										<TreeRouter fallback={fallback} />
-									</PageLoader>
-								</Scroll>
-							</RouteCache>
+									</Scroll>
+								</RouteCache>
+							</PageLoader>
 						</SidebarLayout>
 					</TreeProvider>
 				</PageCatcher>

@@ -407,6 +407,16 @@ describe("NavigationSequence", () => {
 			expect(nav.history("/home")).toEqual(["/home", "/home/post/1", "/home/post/2"]);
 		});
 
+		test("redirect to a new page in place of the current one, sliding forward", () => {
+			const nav = setup("/home");
+			nav.forward("/home/new");
+			nav.redirect("/home/post/1");
+			expect(nav.last?.direction).toBe("forward");
+			expect(nav.last?.redirects).toBe(1);
+			expect(getEntries()).toEqual(["/home /home@0", "/home/post/1 /home@1"]);
+			expect(nav.history("/home")).toEqual(["/home", "/home/post/1"]);
+		});
+
 		test("move into a stack when back names it", () => {
 			const nav = setup("/home/post/1");
 			nav.back("/home", "/home");
@@ -636,7 +646,7 @@ describe("NavigationSequence", () => {
 		nav.forward("/home/post/1");
 		nav.forward("/profile", "/profile");
 		nav.forward("/home/post/1", "/home");
-		expect(nav.current()).toEqual({ url: nav.url, stack: "/home", ordinal: 1 });
+		expect(nav.current()).toEqual({ url: nav.url, stack: "/home", ordinal: 1, redirects: 0 });
 		expect(nav.history().at(-2)).toBe("/home");
 	});
 
@@ -645,7 +655,7 @@ describe("NavigationSequence", () => {
 		const next = nav.next();
 		nav.forward("/home/post/1");
 		const { value } = await next;
-		expect(value).toEqual({ url: nav.url, stack: "/home", ordinal: 1, direction: "forward" });
+		expect(value).toEqual({ url: nav.url, stack: "/home", ordinal: 1, direction: "forward", redirects: 0 });
 	});
 
 	test("publish() resolves when committed() is called", async () => {

@@ -1,4 +1,5 @@
 import type { ReactElement, ReactNode } from "react";
+import { Transition } from "../transition/Transition.js";
 import { getModuleClass } from "../util/css.js";
 import type { OptionalChildProps } from "../util/props.js";
 import LAYOUT_CSS from "./AppLayout.module.css";
@@ -21,7 +22,7 @@ export interface AppLayoutProps extends OptionalChildProps {
  * Layout with a content slot above a bar of the app's main sections, like the tab bar of a phone app.
  * - The document scrolls, and the bar sticks to the bottom of the screen. With a `<Scroll vertical cover main>` in the slot (inside `<RouteCache>`), it is a fixed frame, and each page scrolls in its own box.
  * - The bar sits below the content slot, not over it.
- * - During a page slide, the bar stays still when both pages have it, and slides with its page when only one page has it.
+ * - During a page slide, the bar stays still when both pages have it, and slides with its page when only one page has it (it is a `<Transition name="app-layout-nav">`).
  * - Render it once above the router, or let each page render its own layout inside `<RouteCache>`, so pages with no bar can use another layout.
  *
  * @kind component
@@ -31,7 +32,11 @@ export function AppLayout({ nav, children }: AppLayoutProps): ReactElement {
 	return (
 		<div className={LAYOUT_CLASS}>
 			<main className={LAYOUT_CONTENT_CLASS}>{children}</main>
-			{nav ? <nav className={LAYOUT_NAV_CLASS}>{nav}</nav> : null}
+			{nav ? (
+				<Transition name="app-layout-nav">
+					<nav className={LAYOUT_NAV_CLASS}>{nav}</nav>
+				</Transition>
+			) : null}
 		</div>
 	);
 }

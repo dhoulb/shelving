@@ -162,13 +162,13 @@ function AppShell() {
 	);
 	return (
 		<SidebarLayout sidebar={nav}>
-			<RouteCache>
-				<Scroll vertical cover>
-					<PageLoader>
+			<PageLoader>
+				<RouteCache>
+					<Scroll vertical cover>
 						<Router routes={ROUTES} />
-					</PageLoader>
-				</Scroll>
-			</RouteCache>
+					</Scroll>
+				</RouteCache>
+			</PageLoader>
 		</SidebarLayout>
 	);
 }

@@ -45,6 +45,8 @@ export interface NavigationEvent {
 	readonly ordinal: number | undefined;
 	/** Direction of the move, or `undefined` for a replace or a change with no slide. */
 	readonly direction?: NavigationDirection | undefined;
+	/** Count of redirects so far (`NavigationSequence.redirect()`). When it changes, `<RouteCache>` mounts the current page again. */
+	readonly redirects?: number | undefined;
 }
 
 /** One page in a stack: the entry that holds it, plus its saved state. */
@@ -92,6 +94,7 @@ export class NavigationSequence extends DeferredSequence<NavigationEvent> {
 	private _url: ImmutableURL;
 	/** Stack the browser history is on now. Without the Navigation API, it stays at the starting stack. */
 	private _stack: AbsolutePath | null;
+	private _redirects = 0;
 	/** Callbacks waiting for `<Navigation>` to commit the next event. */
 	private _waiting: (() => void)[] = [];
 
@@ -171,7 +174,12 @@ export class NavigationSequence extends DeferredSequence<NavigationEvent> {
 	 */
 	current(): NavigationEvent {
 		const navigation = this._navigation;
-		return { url: this._url, stack: this._stack, ordinal: navigation ? this._getState(navigation.currentEntry).ordinal : undefined };
+		return {
+			url: this._url,
+			stack: this._stack,
+			ordinal: navigation ? this._getState(navigation.currentEntry).ordinal : undefined,
+			redirects: this._redirects,
+		};
 	}
 
 	/**
@@ -398,6 +406,30 @@ export class NavigationSequence extends DeferredSequence<NavigationEvent> {
 		}
 		this._write(() => window.history.replaceState(null, "", url.href), state);
 		this._change(url, null, state?.stack);
+	}
+
+	/**
+	 * Go to a new page in place of the current one: it slides forward, and the current history entry changes to the new URL.
+	 * - Use it after a form makes or deletes something, so back skips the form (for example `/squads/new` to the new squad).
+	 * - The new page takes the place of the old one in the stack, but mounts fresh, so `<RouteCache>` slides it in. Back goes to the page before the old one.
+	 * - Use `replace()` instead for the same page at another URL (a canonical URL, an in-page tab), so the page stays mounted.
+	 * - Without the Navigation API it is the same as `replace()`.
+	 *
+	 * @param possible The destination URL, resolved against `base`.
+	 * @throws RequiredError If `possible` cannot be resolved to a valid URL.
+	 * @example nav.redirect(`/squad/${id}`);
+	 * @see https://shelving.cc/ui/NavigationSequence/redirect
+	 */
+	redirect(possible: PossibleURL): void {
+		const url = requireURL(possible, this.base, this.redirect);
+		const saved = this._navigation?.currentEntry?.getState();
+		if (this._isOwnState(saved)) {
+			this._write(() => window.history.replaceState(null, "", url.href), saved);
+			this._redirects++;
+			this._change(url, "forward", saved.stack);
+		} else {
+			this.replace(url);
+		}
 	}
 
 	/** Push a URL as a new history entry, with an optional state. */

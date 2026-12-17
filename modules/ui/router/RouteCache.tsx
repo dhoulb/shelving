@@ -1,6 +1,7 @@
 import { Activity, type ReactNode, useRef } from "react";
 import type { AbsolutePath } from "../../util/path.js";
 import { MetaContext, requireMetaURL } from "../misc/MetaContext.js";
+import { HorizontalTransition } from "../transition/HorizontalTransition.js";
 import { mergeMeta } from "../util/meta.js";
 
 /** A cached page: the rendered node, its URL, where it is in its stack, a `used` tick for least-recently-used eviction, and a `mount` number that remounts it when it changes. */
@@ -9,6 +10,7 @@ interface _CacheEntry {
 	used: number;
 	href: string;
 	mount: number;
+	redirects: number | undefined;
 	readonly stack: AbsolutePath | null;
 	readonly ordinal: number;
 }
@@ -34,9 +36,11 @@ export interface RouteCacheProps {
 }
 
 /**
- * Keep-alive page cache for the pages in the navigation stacks. Put it in a layout's content slot, around a `<Scroll vertical cover>` box.
+ * Keep-alive page cache for the pages in the navigation stacks, which also slides the pages when they change.
  *
- * - Put a page transition around it, and a `<Scroll vertical cover>` inside it, so each kept page scrolls in its own box.
+ * - Each page slides as one piece: in from the right on a `"forward"` move, in from the left on a `"back"` move (`<HorizontalTransition>`). Any other change (a replace, data that loads) does not slide it.
+ * - A part of a page that stays still while the pages slide, for example a tab bar that both pages have, is a named `<Transition name>`. Every other part slides with its page.
+ * - Put a `<Scroll vertical cover>` inside each page, so each kept page scrolls in its own box.
  * - Keeps each page mounted but hidden (with React's `<Activity>`), so going back to a page, or switching back to a tab, shows it exactly as you left it.
  * - Each page is keyed by the `stack` and `ordinal` in `Meta`, not by its URL. So `NavigationSequence.replace()` (a canonical URL, an in-page tab) keeps the same page mounted, and the same URL open in two tabs is two separate pages.
  * - When you arrive at a cached position from another page with a different URL (back to the stack, then forward to another page), the old page there is dropped and a new one mounts, at the top. Only a URL change on the page you are already on (a replace) keeps it.
@@ -53,34 +57,30 @@ export interface RouteCacheProps {
 export function RouteCache({ maxCached = 10, children }: RouteCacheProps): ReactNode {
 	// Read the page from meta; each navigation re-renders this with the new page.
 	const meta = requireMetaURL();
-	const { stack = null, ordinal } = meta;
+	const { stack = null, ordinal, redirects } = meta;
 	const mapRef = useRef<Map<string, _CacheEntry>>(undefined);
 	const usedRef = useRef(0);
 	const keyRef = useRef<string>(undefined);
 
 	// Caching turned off: render the page directly, so it unmounts as soon as you leave it.
-	if (maxCached <= 0) return <MetaContext value={meta}>{children}</MetaContext>;
+	if (maxCached <= 0) return _slide(<MetaContext value={meta}>{children}</MetaContext>);
 
 	// No stacks (server render, or no Navigation API): render only the current page.
 	// It is still inside an `<Activity>`, so a server render has the same structure as the first render in the browser, and hydration matches.
-	if (ordinal === undefined)
-		return (
-			<Activity mode="visible">
-				<MetaContext value={meta}>{children}</MetaContext>
-			</Activity>
-		);
+	if (ordinal === undefined) return <Activity mode="visible">{_slide(<MetaContext value={meta}>{children}</MetaContext>)}</Activity>;
 
 	// Find (or make) the entry for the current page.
 	const map = (mapRef.current ??= new Map());
 	const key = `${stack} ${ordinal}`;
 	const href = meta.url.href;
-	const entry = map.get(key) ?? { node: null, used: 0, href, mount: 0, stack, ordinal };
+	const entry = map.get(key) ?? { node: null, used: 0, href, mount: 0, redirects, stack, ordinal };
 	map.set(key, entry);
 
 	// Arriving from another page at a cached position with a different URL is a new page: mount it again, so it starts fresh (scroll, state).
-	// A different URL on the page that is already showing is a replace, which keeps the page.
-	if (entry.href !== href && keyRef.current !== key) entry.mount++;
+	// A different URL on the page that is already showing is a replace, which keeps the page, unless it is a redirect (a new page in its place).
+	if (entry.href !== href && (keyRef.current !== key || entry.redirects !== redirects)) entry.mount++;
 	entry.href = href;
+	entry.redirects = redirects;
 	keyRef.current = key;
 
 	// Snapshot the children under the live meta (frozen), so each kept page keeps rendering for the URL it last had.
@@ -96,6 +96,7 @@ export function RouteCache({ maxCached = 10, children }: RouteCacheProps): React
 			used: 0,
 			href: rootMeta.url?.href ?? "",
 			mount: 0,
+			redirects,
 			stack,
 			ordinal: 0,
 		});
@@ -116,9 +117,17 @@ export function RouteCache({ maxCached = 10, children }: RouteCacheProps): React
 	// Render every cached page; only the current one is visible, the rest are kept alive but hidden.
 	return Array.from(map, ([k, cached]) => (
 		<Activity key={`${k} ${cached.mount}`} mode={k === key ? "visible" : "hidden"}>
-			{cached.node}
+			{_slide(cached.node)}
 		</Activity>
 	));
+}
+
+/**
+ * Slide a page in and out with the page moves, and nothing else.
+ * - Inside the page's `<Activity>`, so a kept page that shows or hides slides in or out like a new one.
+ */
+function _slide(page: ReactNode): ReactNode {
+	return <HorizontalTransition default="none">{page}</HorizontalTransition>;
 }
 
 /** Get the key of the most recently used page in each stack. */

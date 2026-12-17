@@ -12,10 +12,10 @@ A full-viewport layout with a content slot above a bar of the app's main section
 - The content slot stays clear of the rounded screen corners, and the bar stays clear of the home bar (safe-area insets).
 - The content slot goes up to the top of the screen. It sets `--scroll-inset-top` to the notch, so the page's `<Scroll vertical cover>` starts its content below the notch, and the content scrolls up under it. A page can pull a full-bleed header up behind the notch: see "Use the top inset" on `<Scroll>`.
 - Each item in the bar takes an equal share of its width, up to `--app-layout-nav-item-width` each.
-- During a page slide (a `"forward"` or `"back"` transition), the bar has its own view-transition name, so it leaves the sliding page:
-  - When both pages have a bar, the old bar fades into the new one in place, so the bar stays still.
+- The bar is in `<Transition name="app-layout-nav">`, so it is a named part during a page slide:
+  - When both pages have a bar, the old bar morphs into the new one in place, so the bar stays still.
   - When only one page has a bar (for example, a full-screen page with another layout), the bar slides with its page, so the page comes in or leaves as one piece.
-- At other times the bar has no view-transition name, so it never draws above a dialog or notice that covers it.
+- In a transition that does not change the bar (a dialog or a notice), React gives it no name, so it never draws above a dialog or notice that covers it.
 - Leave out `nav`, or set it to `false`, to show no bar. The content slot then fills the screen.
 - Put the layout in one of two places. See "Composing an app" on `<App>`:
   - **Above the router**, once. The bar has one copy and keeps its state. Every page has the bar.
@@ -107,7 +107,7 @@ function App() {
 ### With a router
 
 ```tsx
-import { AppLayout, HorizontalTransition, PageLoader, RouteCache, Router, Scroll, StackButton } from "shelving/ui";
+import { AppLayout, PageLoader, RouteCache, Router, Scroll, StackButton } from "shelving/ui";
 
 function StackBar() {
 	return (
@@ -126,15 +126,13 @@ function StackBar() {
 }
 
 <AppLayout nav={<StackBar />}>
-	<HorizontalTransition>
+	<PageLoader>
 		<RouteCache>
 			<Scroll vertical cover>
-				<PageLoader>
-					<Router routes={ROUTES} />
-				</PageLoader>
+				<Router routes={ROUTES} />
 			</Scroll>
 		</RouteCache>
-	</HorizontalTransition>
+	</PageLoader>
 </AppLayout>;
 ```
 
