@@ -1,1 +1,1 @@
-import{is}from"../chunk-vnvvhr3w.js";export{is as TickIcon};
+import{ss}from"../chunk-9yx3renj.js";export{ss as TickIcon};
