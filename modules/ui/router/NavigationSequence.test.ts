@@ -646,7 +646,7 @@ describe("NavigationSequence", () => {
 		nav.forward("/home/post/1");
 		nav.forward("/profile", "/profile");
 		nav.forward("/home/post/1", "/home");
-		expect(nav.current()).toEqual({ url: nav.url, stack: "/home", ordinal: 1 });
+		expect(nav.current()).toEqual({ url: nav.url, stack: "/home", ordinal: 1, redirects: 0 });
 		expect(nav.history().at(-2)).toBe("/home");
 	});
 
@@ -655,7 +655,7 @@ describe("NavigationSequence", () => {
 		const next = nav.next();
 		nav.forward("/home/post/1");
 		const { value } = await next;
-		expect(value).toEqual({ url: nav.url, stack: "/home", ordinal: 1, direction: "forward" });
+		expect(value).toEqual({ url: nav.url, stack: "/home", ordinal: 1, direction: "forward", redirects: 0 });
 	});
 
 	test("publish() resolves when committed() is called", async () => {
