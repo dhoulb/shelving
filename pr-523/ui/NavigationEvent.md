@@ -15,6 +15,7 @@ One change of page, published by `NavigationSequence`.
 	readonly stack: AbsolutePath | null;
 	readonly ordinal: number | undefined;
 	readonly direction?: NavigationDirection | undefined;
+	readonly redirects?: number | undefined;
 }
 ```
 
@@ -26,3 +27,4 @@ One change of page, published by `NavigationSequence`.
 | `stack` | `AbsolutePath \| null` | Root path of the stack the page is in, or `null` for a floating page. Read only. |
 | `ordinal` | `number \| undefined` | Position of the page in its stack, where `0` is the root, or `undefined` without the Navigation API. Read only. |
 | `direction` | `NavigationDirection \| undefined` | Direction of the move, or `undefined` for a replace or a change with no slide. Read only. Optional. |
+| `redirects` | `number \| undefined` | Count of redirects so far (`NavigationSequence.redirect()`). When it changes, `<RouteCache>` mounts the current page again. Read only. Optional. |

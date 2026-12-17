@@ -36938,6 +36938,7 @@ setMetaDepth(meta: Meta, parent: Meta): void
 | `.url` | `ImmutableURL \| undefined` | URL of the current page (used as the initial URL for routing, and as the page's canonical URL in `<Head>`). Read only. Optional. |
 | `.stack` | `AbsolutePath \| null \| undefined` | Root path of the current stack (for example `"/home"`). Set it above `<Navigation>` to choose the stack the app opens in. `<Navigation>` publishes the live stack, which is `null` for a floating page. Read only. Optional. |
 | `.ordinal` | `number \| undefined` | Position of the current page in its stack, where `0` is the root. `<Navigation>` publishes it, and `<RouteCache>` and `<Router>` key each page by its stack and ordinal. `undefined` without the Navigation API. Read only. Optional. |
+| `.redirects` | `number \| undefined` | Count of redirects so far (`NavigationSequence.redirect()`). `<Navigation>` publishes it, and `<RouteCache>` mounts the current page again when it changes. Read only. Optional. |
 | `.app` | `string \| undefined` | Title of the entire application. Read only. Optional. |
 | `.title` | `string \| undefined` | Title of the current page (set as `<title>` in `<Head>` Read only. Optional. |
 | `.description` | `string \| undefined` | Description of the current page. Read only. Optional. |
@@ -36954,6 +36955,7 @@ setMetaDepth(meta: Meta, parent: Meta): void
 | `.url` | `ImmutableURL \| undefined` | URL of the current page (used as the initial URL for routing, and as the page's canonical URL in `<Head>`). Read only. Optional. |
 | `.stack` | `AbsolutePath \| null \| undefined` | Root path of the current stack (for example `"/home"`). Set it above `<Navigation>` to choose the stack the app opens in. `<Navigation>` publishes the live stack, which is `null` for a floating page. Read only. Optional. |
 | `.ordinal` | `number \| undefined` | Position of the current page in its stack, where `0` is the root. `<Navigation>` publishes it, and `<RouteCache>` and `<Router>` key each page by its stack and ordinal. `undefined` without the Navigation API. Read only. Optional. |
+| `.redirects` | `number \| undefined` | Count of redirects so far (`NavigationSequence.redirect()`). `<Navigation>` publishes it, and `<RouteCache>` mounts the current page again when it changes. Read only. Optional. |
 | `.app` | `string \| undefined` | Title of the entire application. Read only. Optional. |
 | `.title` | `string \| undefined` | Title of the current page (set as `<title>` in `<Head>` Read only. Optional. |
 | `.description` | `string \| undefined` | Description of the current page. Read only. Optional. |
@@ -36991,6 +36993,7 @@ getMetaDepth(meta: Meta): number
 | `.url` | `ImmutableURL \| undefined` | URL of the current page (used as the initial URL for routing, and as the page's canonical URL in `<Head>`). Read only. Optional. |
 | `.stack` | `AbsolutePath \| null \| undefined` | Root path of the current stack (for example `"/home"`). Set it above `<Navigation>` to choose the stack the app opens in. `<Navigation>` publishes the live stack, which is `null` for a floating page. Read only. Optional. |
 | `.ordinal` | `number \| undefined` | Position of the current page in its stack, where `0` is the root. `<Navigation>` publishes it, and `<RouteCache>` and `<Router>` key each page by its stack and ordinal. `undefined` without the Navigation API. Read only. Optional. |
+| `.redirects` | `number \| undefined` | Count of redirects so far (`NavigationSequence.redirect()`). `<Navigation>` publishes it, and `<RouteCache>` mounts the current page again when it changes. Read only. Optional. |
 | `.app` | `string \| undefined` | Title of the entire application. Read only. Optional. |
 | `.title` | `string \| undefined` | Title of the current page (set as `<title>` in `<Head>` Read only. Optional. |
 | `.description` | `string \| undefined` | Description of the current page. Read only. Optional. |
@@ -37724,6 +37727,7 @@ One change of page, published by `NavigationSequence`.
 	readonly stack: AbsolutePath | null;
 	readonly ordinal: number | undefined;
 	readonly direction?: NavigationDirection | undefined;
+	readonly redirects?: number | undefined;
 }
 ```
 
@@ -37735,6 +37739,7 @@ One change of page, published by `NavigationSequence`.
 | `stack` | `AbsolutePath \| null` | Root path of the stack the page is in, or `null` for a floating page. Read only. |
 | `ordinal` | `number \| undefined` | Position of the page in its stack, where `0` is the root, or `undefined` without the Navigation API. Read only. |
 | `direction` | `NavigationDirection \| undefined` | Direction of the move, or `undefined` for a replace or a change with no slide. Read only. Optional. |
+| `redirects` | `number \| undefined` | Count of redirects so far (`NavigationSequence.redirect()`). When it changes, `<RouteCache>` mounts the current page again. Read only. Optional. |
 
 
 ---
@@ -37782,7 +37787,7 @@ The sequence of navigation events that drives browser history and keeps one stac
 | `forward(href, stack?)` | Opens `href` as a new page on top of the stack. If `href` is the top page of another stack, it switches to that stack (a tab switch). If `href` is the current URL, it is a replace.                                                                                                                                        | Forward. Across stacks, by tab order. |
 | `back(href, stack?)`    | Goes back to `href`. If `href` is in the stack, the stack goes back to it, and the pages above it leave the stack. If `href` is the root of the stack, the stack goes to its root. Otherwise `href` takes the place of the top page of the stack. If the browser refuses the Navigation API back, it uses `history.back()`. | Back                                  |
 | `replace(href, stack?)` | Changes the URL of the current page. The stack, the ordinal and the mounted page stay the same. No new history entry. With another `stack`, the page moves into that stack: at its root if `href` is the root, else on top of its pages.                                                                                    | None                                  |
-| `redirect(href)`        | Opens `href` as a new page in place of the current one: one place deeper in the stack, with no new history entry, so back skips the old page. Use it after a form makes or deletes something.                                                                                                                               | Forward                               |
+| `redirect(href)`        | Opens `href` as a new page in place of the current one: same place in the stack, no new history entry, so back skips the old page. The new page mounts fresh and slides in. Use it after a form makes or deletes something.                                                                                                 | Forward                               |
 | `history(stack?)`       | Returns the pages in `stack`, root first.                                                                                                                                                                                                                                                                                   | —                                     |
 | `current()`             | Returns where the browser history is now, as an event with no direction.                                                                                                                                                                                                                                                    | —                                     |
 | `publish(event)`        | Sends an event by hand. Resolves when `<Navigation>` has committed it.                                                                                                                                                                                                                                                      | The event's `direction`               |
@@ -38097,7 +38102,7 @@ replace(possible: PossibleURL, stack: AbsolutePath | null = this._stack): void
 
 Go to a new page in place of the current one: it slides forward, and the current history entry changes to the new URL.
 - Use it after a form makes or deletes something, so back skips the form (for example `/squads/new` to the new squad).
-- The new page mounts fresh, one place deeper in the stack, so `<RouteCache>` slides it in. Back goes to the page before the old one.
+- The new page takes the place of the old one in the stack, but mounts fresh, so `<RouteCache>` slides it in. Back goes to the page before the old one.
 - Use `replace()` instead for the same page at another URL (a canonical URL, an in-page tab), so the page stays mounted.
 - Without the Navigation API it is the same as `replace()`.
 
@@ -38169,6 +38174,7 @@ Layouts do not include a cache. The app composes it, so it can also choose the t
 - Keep `maxCached` at `2` or more, so a swipe-back can show the page below and still keep the page you are leaving.
 - When the current page is deeper than its stack's root and the root page is not cached (for example after a deep link), the cache renders the root page hidden, so a swipe-back can show it. A hidden page runs no effects until it is shown.
 - `NavigationSequence.replace()` and `className="replace"` links keep the same page mounted. A replace to another URL for the same component (for example from `/post/1` to `/post/2`) keeps its state. To reset the state, wrap the page content in an element with a `key`, for example `<Fragment key={id}>`.
+- `NavigationSequence.redirect()` (a new page in place of the current one, for example after a form makes something) drops the old page, and the new page mounts fresh and slides in.
 - The same URL open in two stacks is two separate pages.
 - When you go back and then forward to a different URL at the same place in a stack, the old page there is dropped, and the new page mounts fresh, at the top.
 - A form that makes something stays in the cache with its input. Clear it after a successful submit, so it is empty the next time you see it (see the example below).
@@ -43703,6 +43709,7 @@ Combined meta data for a website page — title, URLs, description, CSP, tags, l
 	readonly url?: ImmutableURL | undefined;
 	readonly stack?: AbsolutePath | null | undefined;
 	readonly ordinal?: number | undefined;
+	readonly redirects?: number | undefined;
 	readonly app?: string | undefined;
 	readonly title?: string | undefined;
 	readonly description?: string | undefined;
@@ -43725,6 +43732,7 @@ Combined meta data for a website page — title, URLs, description, CSP, tags, l
 | `url` | `ImmutableURL \| undefined` | URL of the current page (used as the initial URL for routing, and as the page's canonical URL in `<Head>`). Read only. Optional. |
 | `stack` | `AbsolutePath \| null \| undefined` | Root path of the current stack (for example `"/home"`). Set it above `<Navigation>` to choose the stack the app opens in. `<Navigation>` publishes the live stack, which is `null` for a floating page. Read only. Optional. |
 | `ordinal` | `number \| undefined` | Position of the current page in its stack, where `0` is the root. `<Navigation>` publishes it, and `<RouteCache>` and `<Router>` key each page by its stack and ordinal. `undefined` without the Navigation API. Read only. Optional. |
+| `redirects` | `number \| undefined` | Count of redirects so far (`NavigationSequence.redirect()`). `<Navigation>` publishes it, and `<RouteCache>` mounts the current page again when it changes. Read only. Optional. |
 | `app` | `string \| undefined` | Title of the entire application. Read only. Optional. |
 | `title` | `string \| undefined` | Title of the current page (set as `<title>` in `<Head>` Read only. Optional. |
 | `description` | `string \| undefined` | Description of the current page. Read only. Optional. |
@@ -43872,6 +43880,7 @@ mergeMeta(meta1: Meta, meta2: PossibleMeta, caller: AnyCaller = mergeMeta): Meta
 | `.url` | `ImmutableURL \| undefined` | URL of the current page (used as the initial URL for routing, and as the page's canonical URL in `<Head>`). Read only. Optional. |
 | `.stack` | `AbsolutePath \| null \| undefined` | Root path of the current stack (for example `"/home"`). Set it above `<Navigation>` to choose the stack the app opens in. `<Navigation>` publishes the live stack, which is `null` for a floating page. Read only. Optional. |
 | `.ordinal` | `number \| undefined` | Position of the current page in its stack, where `0` is the root. `<Navigation>` publishes it, and `<RouteCache>` and `<Router>` key each page by its stack and ordinal. `undefined` without the Navigation API. Read only. Optional. |
+| `.redirects` | `number \| undefined` | Count of redirects so far (`NavigationSequence.redirect()`). `<Navigation>` publishes it, and `<RouteCache>` mounts the current page again when it changes. Read only. Optional. |
 | `.app` | `string \| undefined` | Title of the entire application. Read only. Optional. |
 | `.title` | `string \| undefined` | Title of the current page (set as `<title>` in `<Head>` Read only. Optional. |
 | `.description` | `string \| undefined` | Description of the current page. Read only. Optional. |
