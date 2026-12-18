@@ -26,7 +26,7 @@
 	:root,
 	:global(.tint) {
 		--tag-background: var(--tint-50);
-		--tag-color: var(--tint-100);
+		--tag-color: var(--tint-contrast);
 		--tag-hover-background: var(--tint-55);
 		--tag-light-background: var(--tint-90);
 		--tag-light-color: var(--tint-00);
