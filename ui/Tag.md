@@ -35,27 +35,27 @@ import { Tag } from "shelving/ui";
 
 Override these hooks at `:root`. The tint hooks (`--tag-background`, `--tag-color`, `--tag-hover-background`, and the three `--tag-light-*` hooks) are declared again in every tint scope, so override them at `:root, .tint`.
 
-| Variable                       | Styles                                                  | Default                      |
-| ------------------------------ | ------------------------------------------------------- | ---------------------------- |
-| `--tag-background`             | Surface fill                                            | `var(--tint-50)`             |
-| `--tag-hover-background`       | Surface fill when an interactive tag is hovered         | `var(--tint-55)`             |
-| `--tag-color`                  | Text colour                                             | `var(--tint-100)`            |
-| `--tag-light-background`       | Surface fill of a `light` tag                           | `var(--tint-90)`             |
-| `--tag-light-hover-background` | Surface fill when an interactive `light` tag is hovered | `var(--tint-85)`             |
-| `--tag-light-color`            | Text colour of a `light` tag                            | `var(--tint-00)`             |
-| `--tag-padding`                | Inner top and bottom padding (one length)               | `0`                          |
-| `--tag-indent`                 | Inner left and right padding (one length)               | `var(--space-xxsmall)` (4px) |
-| `--tag-border`                 | Border colour (width is `--tag-stroke`)                 | `transparent`                |
-| `--tag-stroke`                 | Border width                                            | `0px`                        |
-| `--tag-radius`                 | Corner radius                                           | `var(--radius-xxsmall)`      |
-| `--tag-font`                   | Font family                                             | `var(--font-body)`           |
-| `--tag-size`                   | Font size                                               | `var(--size-small)`          |
-| `--tag-weight`                 | Font weight                                             | `var(--weight-strong)`       |
-| `--tag-leading`                | Line height                                             | `var(--leading-auto)`        |
-| `--tag-case`                   | Text transform                                          | `var(--case-label)`          |
-| `--tag-focus-border`           | Focus outline colour (width is `--stroke-focus`)        | `var(--color-focus)`         |
+| Variable                       | Styles                                                         | Default                      |
+| ------------------------------ | -------------------------------------------------------------- | ---------------------------- |
+| `--tag-background`             | Surface fill                                                   | `var(--tint-50)`             |
+| `--tag-hover-background`       | Surface fill when an interactive tag is hovered                | `var(--tint-55)`             |
+| `--tag-color`                  | Text colour: black or white, whichever contrasts with the fill | `var(--tint-contrast)`       |
+| `--tag-light-background`       | Surface fill of a `light` tag                                  | `var(--tint-90)`             |
+| `--tag-light-hover-background` | Surface fill when an interactive `light` tag is hovered        | `var(--tint-85)`             |
+| `--tag-light-color`            | Text colour of a `light` tag                                   | `var(--tint-00)`             |
+| `--tag-padding`                | Inner top and bottom padding (one length)                      | `0`                          |
+| `--tag-indent`                 | Inner left and right padding (one length)                      | `var(--space-xxsmall)` (4px) |
+| `--tag-border`                 | Border colour (width is `--tag-stroke`)                        | `transparent`                |
+| `--tag-stroke`                 | Border width                                                   | `0px`                        |
+| `--tag-radius`                 | Corner radius                                                  | `var(--radius-xxsmall)`      |
+| `--tag-font`                   | Font family                                                    | `var(--font-body)`           |
+| `--tag-size`                   | Font size                                                      | `var(--size-small)`          |
+| `--tag-weight`                 | Font weight                                                    | `var(--weight-strong)`       |
+| `--tag-leading`                | Line height                                                    | `var(--leading-auto)`        |
+| `--tag-case`                   | Text transform                                                 | `var(--case-label)`          |
+| `--tag-focus-border`           | Focus outline colour (width is `--stroke-focus`)               | `var(--color-focus)`         |
 
-**Global tokens it reads** — the tint ladder `--tint-00` / `--tint-50` / `--tint-55` / `--tint-85` / `--tint-90` / `--tint-100`, plus `--space-xxsmall`, `--radius-xxsmall`, `--font-body`, `--size-small`, `--weight-strong`, `--leading-auto`, `--case-label`, `--stroke-normal`, `--stroke-focus`, and `--color-focus`.
+**Global tokens it reads** — the tint ladder `--tint-00` / `--tint-50` / `--tint-55` / `--tint-85` / `--tint-90` and `--tint-contrast`, plus `--space-xxsmall`, `--radius-xxsmall`, `--font-body`, `--size-small`, `--weight-strong`, `--leading-auto`, `--case-label`, `--stroke-normal`, `--stroke-focus`, and `--color-focus`.
 
 
 ## Signatures
