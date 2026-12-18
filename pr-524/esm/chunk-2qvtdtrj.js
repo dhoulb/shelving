@@ -1,2 +1,0 @@
-import{qe,Ye,Xe}from"./chunk-dh5443n1.js";import{s}from"./chunk-xbsehz2q.js";import{Kt,yt}from"./chunk-z2nb5psp.js";class br extends yt{payload;constructor(o,e,r,i=0){let t=new Kt(o),y=r&&(async(a)=>{if(i>0)await Xe(qe(i),Ye(a));let n=t.loading?await Xe(t.next,Ye(a)):t.value;return r(n,a)});super(e,y);this.payload=t,p(this)}async[Symbol.asyncDispose](){await s(this.payload,super[Symbol.asyncDispose]())}}async function p(o){for await(let e of o.payload.next)o.invalidate(),o.refresh()}
-export{br};
