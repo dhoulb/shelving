@@ -44,6 +44,25 @@ const provider = new FirestoreProvider({
 });
 ```
 
+## Index config from code
+
+`getFirestoreIndexes()` makes Firestore's index config from the same collections and indexes that a `DBMigrator` reads: `CollectionOptions.indexes`, `CollectionOptions.unindexed`, and `INDEX()`. It returns plain data, so a script can save it as JSON for Terraform or another deploy tool.
+
+```ts
+import { getFirestoreIndexes } from "shelving/firebase";
+
+const { indexes, fields } = getFirestoreIndexes(USERS, POSTS, SEARCH, ...INDEXES);
+await Bun.write("infra/firestore-indexes.json", JSON.stringify(indexes, null, "\t"));
+await Bun.write("infra/firestore-fields.json", JSON.stringify(fields, null, "\t"));
+```
+
+- Each index is `{ name, why, collection, fields }`. Each field is `{ field, order: "ASCENDING" | "DESCENDING" }`, `{ field, array: "CONTAINS" }` (from a `"key[]"` key) or `{ field, vector: size }` (from a `VectorSchema` prop). The `id` key is `__name__`, and a nested key is a dotted path.
+- Firestore makes a single-field index for each field on its own, so an index with one key is left out. An index on a vector is always kept.
+- Firestore adds `__name__` before a vector field, so the config lists it too. Then a plan does not want to replace the index each time.
+- `fields` lists each key in `CollectionOptions.unindexed` as `{ collection, field, why }`: a field with its single-field indexes turned off, which makes writes cheaper.
+- It throws `UnsupportedError` for an index that Firestore can not make: a unique index, two `key[]` keys, two vectors, a vector that is not the last key or has a direction, or a vector bigger than 2048.
+- Use `ConstraintsDBProvider` from `shelving/db` in tests, to check that each query has an index before you deploy.
+
 ## Behaviour notes
 
 - **Ids**: `DBProvider.addItem()` generates a random 20-character id client-side and commits with an `exists: false` precondition, so it fails rather than overwriting on the (vanishingly unlikely) collision.
@@ -69,6 +88,7 @@ This wraps `bun test ./modules/firebase` in `firebase emulators:exec`, which sta
 
 ## Functions
 
+- [getFirestoreIndexes()](firebase/getFirestoreIndexes.md): Get the Firestore index config for a set of collections and indexes, as plain data you can save as JSON (e.g. for Terraform).
 - [toFirestoreValue()](firebase/toFirestoreValue.md): Convert a data value to its Firestore REST API JSON representation.
 - [toFirestoreVector()](firebase/toFirestoreVector.md): Convert a VectorArray to a Firestore vector value, for a vector field or a findNearest query.
 - [toFirestoreFields()](firebase/toFirestoreFields.md): Convert a data object to Firestore REST API document fields.
@@ -82,8 +102,12 @@ This wraps `bun test ./modules/firebase` in `firebase emulators:exec`, which sta
 ## Interfaces
 
 - [FirestoreProviderOptions](firebase/FirestoreProviderOptions.md): Options for FirestoreProvider.
+- [FirestoreIndex](firebase/FirestoreIndex.md): Firestore composite index, as getFirestoreIndexes() returns it.
+- [FirestoreExemption](firebase/FirestoreExemption.md): Firestore field with its single-field indexes turned off, as getFirestoreIndexes() returns it.
+- [FirestoreIndexConfig](firebase/FirestoreIndexConfig.md): Firestore index config, as getFirestoreIndexes() returns it.
 
 ## Types
 
+- [FirestoreIndexField](firebase/FirestoreIndexField.md): One field of a Firestore composite index, as getFirestoreIndexes() returns it.
 - [FirestoreValue](firebase/FirestoreValue.md): JSON representation of a single value in the Firestore REST API.
 - [FirestoreFields](firebase/FirestoreFields.md): JSON representation of the fields of a Firestore document in the Firestore REST API.

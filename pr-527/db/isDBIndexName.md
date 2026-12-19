@@ -3,7 +3,7 @@
 - Kind: function
 - Import: `import { isDBIndexName } from "shelving/db";`
 
-Is an index name one that a collection makes, so a migrator owns it?
+Is an index name one that shelving makes, so a migrator owns it?
 
 - A custom `SQLMigrator` uses it in `getIndexes()`, to find the indexes it can drop.
 

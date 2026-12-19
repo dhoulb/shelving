@@ -17,6 +17,8 @@ Index that a collection declares in `CollectionOptions.indexes`: a list of keys,
 			 * @default false
 			 */
 			readonly unique?: boolean | undefined;
+			/** Why the index exists, e.g. the query that needs it. */
+			readonly why?: string | undefined;
 	  }
 ```
 
@@ -30,5 +32,5 @@ Index that a collection declares in `CollectionOptions.indexes`: a list of keys,
 ["owner", "!when"]
 ```
 ```ts
-{ keys: ["username"], unique: true }
+{ keys: ["username"], unique: true, why: "Find a user by username." }
 ```

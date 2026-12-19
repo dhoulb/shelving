@@ -8,5 +8,5 @@ Run each statement from `getMigrations()` against the provider in order, except 
 ## Signatures
 
 ```ts
-migrate(...collections: ImmutableArray<Collection<string, Identifier, Data>>): Promise<void>
+migrate(...declarations: ImmutableArray<DBDeclaration>): Promise<void>
 ```

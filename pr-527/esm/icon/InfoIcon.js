@@ -1,1 +1,1 @@
-import{ua}from"../chunk-jrrrnhem.js";export{ua as InfoIcon};
+import{pa}from"../chunk-fqp3esda.js";export{pa as InfoIcon};

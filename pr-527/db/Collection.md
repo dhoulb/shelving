@@ -9,13 +9,13 @@ Declarative definition of a database collection/table.
 - Pairs a collection name with an identifier schema and a data schema, so providers can validate and address items.
 - Extends `DataSchema<T>`, so the collection itself validates an item's data, while `.item` validates the complete `id + data` item.
 - `.updates` validates an `Updates` object for the item data, and `.query` validates a `Query` on the items.
-- `.indexes` lists the indexes that a `DBMigrator` makes on the collection's table (see `CollectionOptions.indexes`).
+- `.indexes` lists the indexes that a `DBMigrator` makes on the collection's table, and `.unindexed` the keys that no query reads (see `CollectionOptions`).
 - `.item`, `.items`, `.query` and `.queryItems` point back at the collection with `source`, so an endpoint result that uses them can hydrate a database (see `HydratingAPIProvider`).
 
 ## Signatures
 
 ```ts
-new Collection<N, I, T>(name: N, id: Schema<I>, data: Schemas<T> | DataSchema<T>, { indexes = [] }: CollectionOptions<T> = {})
+new Collection<N, I, T>(name: N, id: Schema<I>, data: Schemas<T> | DataSchema<T>, { indexes = [], unindexed = {} }: CollectionOptions<T> = {})
 ```
 
 ## Parameters
@@ -27,6 +27,7 @@ new Collection<N, I, T>(name: N, id: Schema<I>, data: Schemas<T> | DataSchema<T>
 | `data` | `Schemas<T> \| DataSchema<T>` |  |
 | `options` | `CollectionOptions<T>` | Defaults to `{}`. |
 | `.indexes` | `ImmutableArray<CollectionIndex<T>> \| undefined` | Indexes on the collection's table, that a `DBMigrator` makes and keeps. - An index on one `VectorSchema` prop is a vector index. `PostgresMigrator` makes it with HNSW, for nearest queries (`key~`). Read only. Defaults to `[]`. |
+| `.unindexed` | `{ readonly [K in LeafDataPath<T>]?: string } \| undefined` | Keys that no query reads, so the database does not index them, with why for each, e.g. `{ events: "No query reads it." }`. - `getFirestoreIndexes()` lists them as fields with no single-field indexes, which makes writes cheaper. - `ConstraintsDBProvider` rejects a query that filters or sorts on one of them. Read only. Defaults to `{}`. |
 
 ## Returns
 
@@ -46,6 +47,7 @@ new Collection<N, I, T>(name: N, id: Schema<I>, data: Schemas<T> | DataSchema<T>
 | `query` | `CollectionQuerySchema<I, T>` | Schema for a query on the items. Read only. |
 | `queryItems` | `CollectionQueryItemsSchema<I, T>` | Schema for a query and the complete list of items that answer it. Read only. |
 | `indexes` | `ImmutableArray<DBIndex>` | Indexes on the collection's table, with their names. Read only. |
+| `unindexed` | `ImmutableDictionary<string>` | Keys that no query reads, so the database does not index them, with why for each. Read only. |
 
 ## Examples
 
