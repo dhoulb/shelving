@@ -139,7 +139,7 @@ See the `shelving/react` module for full usage.
 - [COLLECTION()](db/COLLECTION.md): Create a Collection from a name, an identifier schema, and a data schema.
 - [getDBTables()](db/getDBTables.md): Get each collection in a list of collections and indexes, with every index on its table.
 - [INDEX()](db/INDEX.md): Declare an index outside a collection, on the table of a collection with this name.
-- [UNIQUE_INDEX()](db/UNIQUE_INDEX.md): Declare a unique index outside a collection, on the table of a collection with this name.
+- [UNIQUE()](db/UNIQUE.md): Declare a unique index outside a collection, on the table of a collection with this name.
 - [formatDBIndexKeys()](db/formatDBIndexKeys.md): Format the keys of an index back into the $order syntax, e.g. ["owner", "!when", "tags[]"].
 - [isDBIndex()](db/isDBIndex.md): Is an unknown value a DBIndex?
 - [isDBIndexName()](db/isDBIndexName.md): Is an index name one that shelving makes, so a migrator owns it?

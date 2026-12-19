@@ -5,7 +5,7 @@
 
 Database index on one or more keys of a table.
 
-- Declare an index on a collection with `CollectionOptions.indexes`, or outside a collection with `INDEX()` or `UNIQUE_INDEX()`.
+- Declare an index on a collection with `CollectionOptions.indexes`, or outside a collection with `INDEX()` or `UNIQUE()`.
 - The name starts with `shelving_`. A migrator only drops an index with this prefix, so it never drops an index that you made yourself.
 - An index has the same name when you declare it on a collection or outside it.
 

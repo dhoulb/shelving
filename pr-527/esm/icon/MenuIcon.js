@@ -1,1 +1,1 @@
-import{da}from"../chunk-nb8hpm1z.js";export{da as MenuIcon};
+import{la}from"../chunk-fr2w52ds.js";export{la as MenuIcon};
