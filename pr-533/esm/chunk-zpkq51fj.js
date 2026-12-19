@@ -1,2 +1,0 @@
-import{t}from"./chunk-vwahqv0c.js";function Vc(e){return typeof e==="function"&&e.toString().startsWith("class")}function Kc(e,n){return e instanceof n}function eu(e,n){if(!(e instanceof n))throw new t(`Must be instance of class "${n.name}"`,{received:e,expected:n,caller:eu})}function B(e,n){let r=Object.getOwnPropertyDescriptor(e,n);return r&&typeof r.get==="function"?r.get:void 0}function ei(e,n){let r=Object.getOwnPropertyDescriptor(e.constructor.prototype,n);return r&&typeof r.set==="function"?r.set:void 0}
-export{Vc,Kc,eu,B,ei};

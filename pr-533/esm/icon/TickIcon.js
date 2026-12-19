@@ -1,1 +1,1 @@
-import{$m}from"../chunk-ntej0tmj.js";export{$m as TickIcon};
+import{Ia}from"../chunk-qfkejygd.js";export{Ia as TickIcon};
