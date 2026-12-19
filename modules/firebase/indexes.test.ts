@@ -19,7 +19,7 @@ const USERS = COLLECTION(
 const SEARCH = COLLECTION("search", STRING, { type: STRING, vector: VECTOR(1026) }, { indexes: [["type", "vector"]] });
 
 describe("getFirestoreIndexes()", () => {
-	test("keeps a FOREIGN() prop as a link, and throws for a CASCADE() prop", () => {
+	test("keeps FOREIGN() and CASCADE() props as links", () => {
 		const POSTS = COLLECTION("posts", STRING, { owner: FOREIGN(USERS), when: NUMBER }, { indexes: [["owner", "!when"]] });
 		expect(getFirestoreIndexes(USERS, POSTS).indexes.at(-1)).toMatchObject({
 			collection: "posts",
@@ -29,7 +29,7 @@ describe("getFirestoreIndexes()", () => {
 			],
 		});
 		const COMMENTS = COLLECTION("comments", STRING, { post: CASCADE(POSTS) }, { indexes: [["post"]] });
-		expect(() => getFirestoreIndexes(USERS, POSTS, COMMENTS)).toThrow(UnsupportedError);
+		expect(getFirestoreIndexes(USERS, POSTS, COMMENTS).indexes.some(({ collection }) => collection === "comments")).toBe(false);
 	});
 	test("makes the index config in the shape that Terraform reads", () => {
 		const config: FirestoreIndexConfig = getFirestoreIndexes(

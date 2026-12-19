@@ -1,6 +1,5 @@
 import { type Collection, type DBDeclaration, getDBTables } from "../db/collection/Collection.js";
 import type { DBIndex } from "../db/collection/DBIndex.js";
-import { getDBForeignKeys } from "../db/collection/IdentifierSchema.js";
 import { RequiredError } from "../error/RequiredError.js";
 import { UnsupportedError } from "../error/UnsupportedError.js";
 import { DataSchema } from "../schema/DataSchema.js";
@@ -76,12 +75,11 @@ export interface FirestoreIndexConfig {
  * - Firestore makes a single-field index for each field on its own, so an index with one key is left out. An index on one vector is kept, because Firestore never makes a vector index on its own.
  * - Firestore adds `__name__` before a vector field, so the config lists it too, and a plan does not want to replace the index.
  * - The keys in `CollectionOptions.unindexed` become the `fields` list: fields with no single-field indexes.
- * - Firestore has no foreign keys. A `FOREIGN()` prop is a link only in Firestore (`ConstraintsDBProvider` can check it in tests), but a `CASCADE()` prop throws, because Firestore would never delete the items.
+ * - Firestore has no foreign keys, so `FOREIGN()` and `CASCADE()` props are links only here. The config only lists indexes, so a schema made for PostgreSQL still makes a Firestore config.
  *
  * @param declarations The collections, and indexes from `INDEX()`.
  * @returns The composite indexes and the field exemptions.
  * @throws `RequiredError` if an index is on a table that no collection in the list has, or a key is not a prop of the collection.
- * @throws `UnsupportedError` if a collection has a `CASCADE()` prop.
  * @throws `UnsupportedError` if Firestore can not make an index: a unique index, more than one `key[]` key, more than one vector, a vector that is not the last key, a vector with a direction, or a vector bigger than 2048.
  * @example await Bun.write("firestore-indexes.json", JSON.stringify(getFirestoreIndexes(USERS, POSTS).indexes, null, "\t"));
  * @see https://shelving.cc/firebase/getFirestoreIndexes
@@ -90,12 +88,6 @@ export function getFirestoreIndexes(...declarations: ImmutableArray<DBDeclaratio
 	const indexes: FirestoreIndex[] = [];
 	const fields: FirestoreExemption[] = [];
 	for (const { collection, indexes: list } of getDBTables(declarations, getFirestoreIndexes)) {
-		for (const { table, key, foreign } of getDBForeignKeys(collection))
-			if (foreign === "cascade")
-				throw new UnsupportedError(`Firestore cannot cascade deletes for "${table}.${key}": use FOREIGN() and delete the items in code`, {
-					received: key,
-					caller: getFirestoreIndexes,
-				});
 		for (const index of list) {
 			const firestore = _getFirestoreIndex(collection, index);
 			if (firestore) indexes.push(firestore);
