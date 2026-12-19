@@ -165,9 +165,9 @@ describe("ValidationDBProvider", () => {
 		await source.setItem(BASICS_COLLECTION, "basic2", basic2);
 		const provider = new ValidationDBProvider(source);
 
-		expect(
-			await provider.getQuery(BASICS_COLLECTION, { id: ["basic1"], "sub.num>": 0, "tags[]": basic1.tags[0], $order: "!sub.num" }),
-		).toEqual([basic1]);
+		expect(await provider.getQuery(BASICS_COLLECTION, { id: ["basic1"], "sub.num>": 0, "tags[]": "odd", $order: "!sub.num" })).toEqual([
+			basic1,
+		]);
 	});
 
 	test("query writes are passthrough: the source receives the query write itself", async () => {

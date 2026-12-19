@@ -4,11 +4,10 @@ import type { ImmutableArray } from "../../util/array.js";
 import { type Data, getDataProp } from "../../util/data.js";
 import type { AnyCaller } from "../../util/function.js";
 import type { Identifier, Item, Items, ItemsSequence } from "../../util/item.js";
-import { getQueryFilters, getQueryNearest, getQueryOrders, type Query, type QueryFilter } from "../../util/query.js";
-import type { Segments } from "../../util/string.js";
+import type { Query } from "../../util/query.js";
 import { getUpdates, type Updates, updateData } from "../../util/update.js";
 import { type Collection, type DBDeclaration, type DBTable, getDBTables } from "../collection/Collection.js";
-import { type DBIndex, type DBIndexKey, formatDBIndexKeys } from "../collection/DBIndex.js";
+import { type DBIndex, formatDBIndexKeys, getDBQueryIndex, isDBQueryIndexed } from "../collection/DBIndex.js";
 import { type DBForeignKey, getDBForeignKeys } from "../collection/IdentifierSchema.js";
 import type { DBProvider } from "./DBProvider.js";
 import { ThroughDBProvider } from "./ThroughDBProvider.js";
@@ -16,21 +15,18 @@ import { ThroughDBProvider } from "./ThroughDBProvider.js";
 /** Items to delete, in the order they were found, by collection name and id. */
 type _Deletes = Map<string, { readonly collection: Collection<string, Identifier, Data>; readonly id: Identifier }>;
 
-// Constants.
-const _EQUAL: ReadonlySet<QueryFilter["operator"]> = new Set(["is", "in", "contains", "any"]);
-const _ARRAY: ReadonlySet<QueryFilter["operator"]> = new Set(["contains", "any"]);
-
 /**
- * Database provider that checks each query against the declared indexes, with Firestore's strict rules, and checks foreign keys, before it passes the operation to its source.
+ * Database provider that checks each query against the declared indexes, and checks foreign keys and unique indexes, before it passes the operation to its source.
  *
  * - Give it the collections and the indexes from `INDEX()`, the same list that a `DBMigrator` or `getFirestoreIndexes()` gets.
+ * - Every query needs a declared index, also a query on one key, so the same code runs well on PostgreSQL and Firestore. Only a query on the whole table or by `id` needs none (see `getDBQueryIndex()` and `isDBQueryIndexed()`).
  * - A query that no declared index covers throws a `RequiredError` that names the collection, the query and the index it needs, so you can copy the index into the code.
- * - A query that filters or sorts on a key in `CollectionOptions.unindexed` throws a `RequiredError` too, unless a declared index covers it. Firestore turns off only the single-field indexes of an unindexed key.
+ * - A query that reads a key in `CollectionOptions.unindexed` needs an index with exactly its keys, because Firestore has no single-field index for that key.
  * - A write that gives two items the same values for the keys of a `UNIQUE()` index throws a `ValueError`. An item with a `null` or missing value in a key is not checked, as in PostgreSQL.
  * - A write that sets a `FOREIGN()` or `CASCADE()` prop to the id of an item that does not exist throws a `RequiredError`.
  * - A delete of an item that a `FOREIGN()` prop in a declared collection points at throws a `ValueError`. A delete of an item that a `CASCADE()` prop points at deletes the items that point at it too, and their own cascades.
  * - A delete reads every item it deletes before it deletes any, so a `ValueError` leaves the data as it was. The deletes are not atomic: call it in `transact()` when that matters.
- * - Use it in tests and development, to find a missing index or a broken link before you deploy. PostgreSQL does not need it: its planner picks the indexes, a query with no index is only slower, and `PostgresMigrator` makes real foreign keys. It adds a little time to each operation.
+ * - Use it in tests and development, to find a missing index or a broken link before you deploy. `getDBLintPlugin()` checks the queries in your code before they run. Production does not need it: PostgreSQL makes real foreign keys, and a query with no index is only slower. It adds a little time to each operation.
  *
  * @example const provider = new ConstraintsDBProvider(new MemoryDBProvider(), POSTS, USERS, ...INDEXES);
  * @see https://shelving.cc/db/ConstraintsDBProvider
@@ -179,15 +175,11 @@ export class ConstraintsDBProvider<I extends Identifier, T extends Data> extends
 	/**
 	 * Check that a declared index covers a query.
 	 *
-	 * - A query with only equality filters (`key`, `key[]`, or a list of values) and no `$order` needs no composite index.
-	 * - A query on one field (a filter or `$order`, or both, on the same key) needs no composite index.
-	 * - Any other query needs an index with every equality key first (in any order), then the `$order` keys with their directions, then each range key that is not in `$order` (ascending, by name).
-	 * - A nearest query (`key~`) needs a vector index on the key, after every filter key.
-	 * - `$limit` does not change the index.
+	 * - `getDBQueryIndex()` gets the index the query needs, and `isDBQueryIndexed()` checks the declared indexes for it.
 	 *
 	 * @param collection The collection that the query is on.
 	 * @param query The query to check.
-	 * @throws `RequiredError` if no declared index covers the query, or the query reads a key in `CollectionOptions.unindexed` and no declared index covers it.
+	 * @throws `RequiredError` if no declared index covers the query.
 	 * @example provider.checkQuery(POSTS, { owner: "dave", $order: "!when" })
 	 * @see https://shelving.cc/db/ConstraintsDBProvider/checkQuery
 	 */
@@ -197,50 +189,14 @@ export class ConstraintsDBProvider<I extends Identifier, T extends Data> extends
 		caller: AnyCaller = this.checkQuery,
 	): void {
 		if (!query) return;
+		const need = getDBQueryIndex(query, caller);
+		if (!need) return;
 		const table = this.tables.get(collection.name);
-		const filters = getQueryFilters(query);
-		const orders = getQueryOrders(query);
-		const nearest = getQueryNearest(query, caller);
-
-		// Keys in `unindexed` have no single-field index, so only a declared index can serve a query that reads them.
+		// Firestore has no single-field index for a key in `unindexed`, so only an index with exactly the needed keys serves it.
 		const unindexed = table?.collection.unindexed ?? {};
-		const unread = [...filters, ...orders, ...(nearest ? [nearest] : [])].map(({ key }) => key.join(".")).find(path => path in unindexed);
-
-		// Get the keys the query needs: the equality keys (in any order), then the keys in order.
-		const equal = new Map<string, DBIndexKey>();
-		for (const { key, operator } of filters)
-			if (_EQUAL.has(operator)) equal.set(key.join("."), { key, mode: _ARRAY.has(operator) ? "contains" : "asc" });
-		const sequence: DBIndexKey[] = [];
-		if (nearest) {
-			for (const { key, operator } of filters) if (!_EQUAL.has(operator)) equal.set(key.join("."), { key, mode: "asc" });
-			sequence.push({ key: nearest.key, mode: "asc" });
-		} else {
-			for (const { key, direction } of orders) if (!equal.has(key.join("."))) sequence.push({ key, mode: direction });
-			const ranges = new Map<string, Segments>();
-			for (const { key, operator } of filters) {
-				const path = key.join(".");
-				if (!_EQUAL.has(operator) && !sequence.some(s => s.key.join(".") === path)) ranges.set(path, key);
-			}
-			for (const [, key] of Array.from(ranges).sort(([a], [b]) => (a < b ? -1 : 1))) sequence.push({ key, mode: "asc" });
-
-			// Queries that single-field indexes, or a merge of them, can answer, unless they read an unindexed key.
-			const [first] = sequence;
-			const single =
-				!sequence.length ||
-				(!equal.size && sequence.length === 1) ||
-				(sequence.length === 1 && first?.mode === "asc" && first.key.join(".") === "id");
-			if (single && !unread) return;
-		}
-
-		// Find a declared index with exactly these keys.
-		if (table?.indexes.some(index => _isCovered(index, equal, sequence))) return;
-		if (unread)
-			throw new RequiredError(`Query on "${collection.name}" cannot read unindexed key "${unread}" without an index`, {
-				collection: collection.name,
-				query,
-				caller,
-			});
-		const keys = formatDBIndexKeys([...equal.values(), ...sequence]);
+		const unread = [...need.equal, ...need.sequence].map(({ key }) => key.join(".")).find(path => path in unindexed);
+		if (table && isDBQueryIndexed(table.indexes, need, !!unread)) return;
+		const keys = formatDBIndexKeys([...need.equal, ...need.sequence]);
 		throw new RequiredError(
 			`Query on "${collection.name}" needs an index: INDEX("${collection.name}", [${keys.map(k => JSON.stringify(k)).join(", ")}])`,
 			{ collection: collection.name, query, index: keys, caller },
@@ -383,17 +339,3 @@ function _getSetData(updates: Updates): Data {
 }
 
 /** Does an index have the equality keys first (in any order, either direction), then the sequence keys in order? */
-function _isCovered(index: DBIndex, equal: ReadonlyMap<string, DBIndexKey>, sequence: ImmutableArray<DBIndexKey>): boolean {
-	const { keys } = index;
-	if (keys.length !== equal.size + sequence.length) return false;
-	const head = keys.slice(0, equal.size);
-	for (const { key, mode } of head) {
-		const want = equal.get(key.join("."));
-		if (!want || (want.mode === "contains") !== (mode === "contains")) return false;
-	}
-	if (new Set(head.map(k => k.key.join("."))).size !== equal.size) return false;
-	return sequence.every((s, i) => {
-		const k = keys[equal.size + i];
-		return !!k && k.key.join(".") === s.key.join(".") && k.mode === s.mode;
-	});
-}
