@@ -10,11 +10,11 @@ Get a lint plugin that checks every query in your code against the declared inde
 - It reads the keys and `$order` of a query, never the values, so the values can be any code.
 - It checks a query in three places:
   - The object given to `getQuery()`, `getQuerySequence()`, `countQuery()`, `setQuery()`, `updateQuery()` or `deleteQuery()`.
-  - The object that a function with a `CollectionQuery<typeof X>` return type returns.
+  - The object that a function with a `CollectionQuery<typeof X>` (or `Query<CollectionItem<typeof X>>`) return type returns.
   - The object given to a variable with that type.
 - A query method can also take a call to a query function, or a variable that one of these places sets.
 - It reports a query that it can not read: a spread, a computed key, an `$order` that is not a string or an array of strings, or a query from a parameter. Write the query out, or split it into one query function for each case.
-- It reports a function with a plain `Query<T>` return type, because `T` does not name a collection. Use `CollectionQuery<typeof X>`.
+- It reports a function with a `Query<T>` return type that names no collection. Use `CollectionQuery<typeof X>`, or `Query<CollectionItem<typeof X>>`.
 - A query on a collection from a variable can only need no index, e.g. `{ id }`, because the rule can not tell which table it is.
 
 ## Usage

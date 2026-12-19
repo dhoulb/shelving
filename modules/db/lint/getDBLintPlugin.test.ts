@@ -14,7 +14,7 @@ let dir = "";
 function _lint(code: string): string[] {
 	writeFileSync(
 		join(dir, "code.ts"),
-		`import { db, other, POSTS } from "./collections.ts";\nimport type { CollectionQuery, Query } from "${DB}";\n\n${code}\n`,
+		`import { db, other, POSTS } from "./collections.ts";\nimport type { CollectionItem, CollectionQuery, Query } from "${DB}";\n\n${code}\n`,
 	);
 	const { stdout, stderr } = Bun.spawnSync([process.execPath, "lint", "code.ts"], { cwd: dir });
 	const output = `${stdout.toString()}${stderr.toString()}`;
@@ -61,6 +61,9 @@ const query = { owner: "a" };
 db.getQuery(POSTS, query);
 export function getPostsQuery(owner: string): CollectionQuery<typeof POSTS> {
 	return owner ? { owner, $order: "!when" } : { owner: "x" };
+}
+export function getOwnerQuery(owner: string): Query<CollectionItem<typeof POSTS>> {
+	return { owner };
 }`),
 		).toEqual([]);
 	});
@@ -102,7 +105,7 @@ export function getQuery(owner: string): Query<{ owner: string }> {
 			"3: Query key needs to be written out, so its index can be checked",
 			"5: Query from a parameter or import can not be checked: write it out here, or get it from a CollectionQuery function",
 			"7: Query needs a collection constant, so its index can be checked",
-			"8: Query type needs to name its collection: use CollectionQuery<typeof COLLECTION>",
+			"8: Query type needs to name a declared collection: use CollectionQuery<typeof COLLECTION>",
 		]);
 	});
 	test("throws for an index on a table that no collection has", () => {

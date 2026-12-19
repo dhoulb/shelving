@@ -59,7 +59,7 @@ export interface DBLintPlugin {
  * - It checks the object given to `getQuery()`, `getQuerySequence()`, `countQuery()`, `setQuery()`, `updateQuery()` and `deleteQuery()`, the object a function with a `CollectionQuery<typeof X>` return type returns, and the object given to a variable with that type.
  * - It uses the same rules as `ConstraintsDBProvider` (see `getDBQueryIndex()` and `isDBQueryIndexed()`), and reports the `INDEX()` that a query needs.
  * - It reads the keys and `$order` of a query, never its values. So it reports a query that it can not read: a spread, a computed key, an `$order` that is not a string, or a query from a parameter.
- * - It reports a function with a plain `Query<T>` return type, because that type does not name a collection.
+ * - It reports a function with a `Query<T>` return type that names no collection. `Query<CollectionItem<typeof X>>` names `X`.
  *
  * @param exports The exports of the module that declares the collections, and any indexes from `INDEX()`.
  * @returns The plugin, with one rule, `query-index`.
@@ -150,21 +150,16 @@ class _Checker {
 		return this._getTypeCollection(fn, fn.returnType as _Node | undefined);
 	}
 
-	/** Get the collection that a `CollectionQuery<typeof X>` type annotation names, and report a plain `Query<T>` type. */
+	/** Get the collection that a `CollectionQuery<typeof X>` or `Query<CollectionItem<typeof X>>` type annotation names, and report a `Query<T>` type that names none. */
 	private _getTypeCollection(node: _Node, annotation: _Node | undefined): Collection<string, Identifier, Data> | undefined {
 		const type = annotation?.typeAnnotation as _Node | undefined;
 		if (type?.type !== "TSTypeReference") return;
 		const name = _getName(type.typeName as _Node);
-		if (name === "Query") {
-			this._report(node, "Query type needs to name its collection: use CollectionQuery<typeof COLLECTION>");
-			return;
-		}
-		if (name !== "CollectionQuery") return;
-		const args = (type.typeArguments ?? type.typeParameters) as _Node | undefined;
-		const [param] = (args?.params ?? []) as ImmutableArray<_Node>;
-		const exprName = param?.type === "TSTypeQuery" ? (param.exprName as _Node) : undefined;
+		if (name !== "Query" && name !== "CollectionQuery") return;
+		const query = name === "Query" ? _getTypeArgument(_getTypeArgument(type), "CollectionItem") : _getTypeArgument(type);
+		const exprName = query?.type === "TSTypeQuery" ? (query.exprName as _Node) : undefined;
 		const collection = exprName?.type === "Identifier" ? this._names.get(exprName.name as string) : undefined;
-		if (!collection) this._report(node, "CollectionQuery needs a declared collection constant, e.g. CollectionQuery<typeof POSTS>");
+		if (!collection) this._report(node, "Query type needs to name a declared collection: use CollectionQuery<typeof COLLECTION>");
 		return collection;
 	}
 
@@ -262,6 +257,13 @@ function _getOrder(node: _Node): string | ImmutableArray<string> | undefined {
 		order.push(element.value);
 	}
 	return order;
+}
+
+/** Get the first type argument of a type reference, e.g. `X` in `Query<X>`, if the reference has the given name. */
+function _getTypeArgument(type: _Node | undefined, name?: string): _Node | undefined {
+	if (type?.type !== "TSTypeReference" || (name !== undefined && _getName(type.typeName as _Node) !== name)) return undefined;
+	const args = (type.typeArguments ?? type.typeParameters) as _Node | undefined;
+	return ((args?.params ?? []) as ImmutableArray<_Node>)[0];
 }
 
 /** Get the function that a node is in, or `undefined` if it is in none. */
