@@ -54,6 +54,7 @@ Providers are layered wrappers. Each takes a `source` and delegates to it, inter
 
 - **`MemoryDBProvider`** — fully in-memory, ideal for testing and as a lightweight standalone store.
 - **`ValidationDBProvider`** — validates data in and out using the collection's schema. Throws `ValueError` on bad data from the backend.
+- **`ConstraintsDBProvider`** — checks in tests that a declared index covers each query, with Firestore's strict rules. Throws `RequiredError` that names the index a query needs.
 - **`ThroughDBProvider`** — identity wrapper; extend this to intercept only specific methods (e.g. `DebugDBProvider`).
 - **`SQLiteProvider`** / **`PostgresProvider`** — SQL-backed abstract providers. Concrete subclasses bind them to a specific driver.
 
