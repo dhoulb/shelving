@@ -8,12 +8,12 @@ Database provider that checks each query against the declared indexes, with Fire
 
 - Give it the collections and the indexes from `INDEX()`, the same list that a `DBMigrator` or `getFirestoreIndexes()` gets.
 - A query that no declared index covers throws a `RequiredError` that names the collection, the query and the index it needs, so you can copy the index into the code.
-- A query that filters or sorts on a key in `CollectionOptions.unindexed` throws a `RequiredError` too.
+- A query that filters or sorts on a key in `CollectionOptions.unindexed` throws a `RequiredError` too, unless a declared index covers it. Firestore turns off only the single-field indexes of an unindexed key.
+- A write that gives two items the same values for the keys of a `UNIQUE()` index throws a `ValueError`. An item with a `null` or missing value in a key is not checked, as in PostgreSQL.
 - A write that sets a `FOREIGN()` or `CASCADE()` prop to the id of an item that does not exist throws a `RequiredError`.
 - A delete of an item that a `FOREIGN()` prop in a declared collection points at throws a `ValueError`. A delete of an item that a `CASCADE()` prop points at deletes the items that point at it too, and their own cascades.
 - A delete reads every item it deletes before it deletes any, so a `ValueError` leaves the data as it was. The deletes are not atomic: call it in `transact()` when that matters.
 - Use it in tests and development, to find a missing index or a broken link before you deploy. PostgreSQL does not need it: its planner picks the indexes, a query with no index is only slower, and `PostgresMigrator` makes real foreign keys. It adds a little time to each operation.
-- It does not yet enforce unique indexes.
 
 Checks each query against the declared indexes, and checks foreign keys, before it passes the operation to its source. Use it in tests and development, so a query with no index or a broken link fails in `bun test`, and not in production after a deploy.
 
@@ -22,9 +22,9 @@ Checks each query against the declared indexes, and checks foreign keys, before 
 - Give it the same list that `DBMigrator.migrate()` and `getFirestoreIndexes()` get: the collections, and the indexes from `INDEX()`.
 - It uses Firestore's strict rules, so a query that passes here also has an index in Firestore.
 - A query with no index throws `RequiredError`. The message names the collection and the index that the query needs, so you can copy it into the code. The error also has `collection`, `query` and `index` fields.
-- A query that filters or sorts on a key in `CollectionOptions.unindexed` throws `RequiredError` too.
+- A query that filters or sorts on a key in `CollectionOptions.unindexed` throws `RequiredError` too, unless a declared index covers it.
 - PostgreSQL does not need it. The planner picks the indexes, and a query with no index is only slower. Do not use it in production: it adds a little time to each query.
-- It does not enforce unique indexes yet.
+- A write that gives two items the same values for the keys of a `UNIQUE()` index throws `ValueError`. A `null` or missing value is not checked, as in PostgreSQL. A query write (`ConstraintsDBProvider.updateQuery()`, `ConstraintsDBProvider.setQuery()`) on a table with a unique index reads the items first.
 
 ## Foreign keys
 
@@ -117,4 +117,5 @@ const provider = new ConstraintsDBProvider(new MemoryDBProvider(), POSTS, USERS,
 ## Methods
 
 - [ConstraintsDBProvider.checkForeignKeys()](ConstraintsDBProvider/checkForeignKeys.md): Check that each FOREIGN() or CASCADE() prop in some data points at an item that exists.
+- [ConstraintsDBProvider.checkUnique()](ConstraintsDBProvider/checkUnique.md): Check that items do not break a UNIQUE() index on their table: no two items have the same values for its keys.
 - [ConstraintsDBProvider.checkQuery()](ConstraintsDBProvider/checkQuery.md): Check that a declared index covers a query.
