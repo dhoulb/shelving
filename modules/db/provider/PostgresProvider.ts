@@ -1,16 +1,53 @@
+import { UnsupportedError } from "../../error/UnsupportedError.js";
+import type { Schema } from "../../schema/Schema.js";
+import { VectorSchema } from "../../schema/VectorSchema.js";
+import type { ImmutableArray } from "../../util/array.js";
 import type { Data } from "../../util/data.js";
-import type { Identifier } from "../../util/item.js";
-import type { QueryFilter } from "../../util/query.js";
+import type { Identifier, Item, Items, OptionalItem } from "../../util/item.js";
+import type { Query, QueryFilter, QueryNearest } from "../../util/query.js";
+import { getSource } from "../../util/source.js";
 import type { Segments } from "../../util/string.js";
 import type { Update } from "../../util/update.js";
+import { getVectorArray, isVectorArray, type VectorArray } from "../../util/vector.js";
+import type { Collection } from "../collection/Collection.js";
 import { type SQLFragment, SQLProvider } from "./SQLProvider.js";
 
 /**
  * Abstract PostgreSQL provider with JSONB function support for nested keys, array containment, and array mutations.
  *
+ * - Vectors use the pgvector `vector` type. A write binds a `VectorArray` as pgvector text (`[1,2,3]`), and a read turns a `VectorSchema` prop back into a `VectorArray`.
+ * - A nearest sort (`key~`) sorts by pgvector's inner product (`<#>`), so the highest dot product comes first, the same as `sortNearestItems()`.
+ *
  * @see https://shelving.cc/db/PostgresProvider
  */
 export abstract class PostgresProvider<I extends Identifier = Identifier, T extends Data = Data> extends SQLProvider<I, T> {
+	/** Read vector props back as a `VectorArray`. */
+	override async getItem<II extends I, TT extends T>(collection: Collection<string, II, TT>, id: II): Promise<OptionalItem<II, TT>> {
+		const item = await super.getItem(collection, id);
+		return item && _decodeItem(collection, item);
+	}
+
+	/** Read vector props back as a `VectorArray`. */
+	override async getQuery<II extends I, TT extends T>(
+		collection: Collection<string, II, TT>,
+		query?: Query<Item<II, TT>>,
+	): Promise<Items<II, TT>> {
+		const items = await super.getQuery(collection, query);
+		return items.map(item => _decodeItem(collection, item));
+	}
+
+	/** Bind a `VectorArray` as pgvector text, e.g. `'[1,2,3]'::vector`. */
+	override sqlValue(value: unknown): SQLFragment {
+		if (isVectorArray(value)) return this.sql`${_formatVector(value)}::vector`;
+		return super.sqlValue(value);
+	}
+
+	/** Sort by pgvector's negative inner product, e.g. `"vector" <#> '[1,2,3]'::vector`, so the highest dot product comes first. */
+	override sqlNearest({ key, value }: QueryNearest): SQLFragment {
+		if (key.length > 1) throw new UnsupportedError("PostgresProvider does not support nested nearest keys", { received: key });
+		return this.sql`${this.sqlIdentifier(key[0])} <#> ${this.sqlValue(value)}`;
+	}
+
 	/** Get the Postgres `text[]` path for the nested segments of a key, as a bound value, e.g. `'{"b","c"}'::text[]`. */
 	private sqlPath(key: Segments): SQLFragment {
 		const path = `{${key
@@ -122,4 +159,22 @@ export abstract class PostgresProvider<I extends Identifier = Identifier, T exte
 
 		return super.sqlFilter(filter);
 	}
+}
+
+/** Format a vector as pgvector text, e.g. `[1,2,3]`. */
+function _formatVector(vector: VectorArray): string {
+	return `[${Array.from(vector).join(",")}]`;
+}
+
+/** Decode a Postgres row with the collection's schema: pgvector text (e.g. `"[1,2,3]"`) becomes a `VectorArray`. */
+function _decodeItem<I extends Identifier, T extends Data>(collection: Collection<string, I, T>, item: Item<I, T>): Item<I, T> {
+	const props: ImmutableArray<[string, Schema<unknown>]> = Object.entries(collection.props);
+	let output: Record<string, unknown> | undefined;
+	for (const [key, schema] of props) {
+		const value = (output ?? item)[key];
+		if (typeof value !== "string" || !getSource(VectorSchema, schema)) continue;
+		output ??= { ...item };
+		output[key] = getVectorArray(JSON.parse(value));
+	}
+	return (output ?? item) as Item<I, T>; // `as` needed: the keys are decoded at runtime.
 }

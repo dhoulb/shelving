@@ -1,3 +1,4 @@
+import { RequiredError } from "../../error/RequiredError.js";
 import { UnsupportedError } from "../../error/UnsupportedError.js";
 import { ArraySchema } from "../../schema/ArraySchema.js";
 import { BooleanSchema } from "../../schema/BooleanSchema.js";
@@ -9,11 +10,17 @@ import { NumberSchema } from "../../schema/NumberSchema.js";
 import type { Schema } from "../../schema/Schema.js";
 import { StringSchema } from "../../schema/StringSchema.js";
 import { ThroughSchema } from "../../schema/ThroughSchema.js";
+import { VectorSchema } from "../../schema/VectorSchema.js";
+import { type ImmutableArray, isArray } from "../../util/array.js";
 import type { Data } from "../../util/data.js";
 import type { Identifier } from "../../util/item.js";
-import type { Collection, Collections } from "../collection/Collection.js";
+import { getSource } from "../../util/source.js";
+import type { Collection, DBIndex } from "../collection/Collection.js";
 import type { SQLProvider } from "../provider/SQLProvider.js";
 import { DBMigrator } from "./DBMigrator.js";
+
+// Constants.
+const _MIGRATION_TABLE = "migration";
 
 /**
  * Column definition in a live SQL table, pairing a column name with its raw definition statement.
@@ -35,39 +42,196 @@ export type SQLTable = {
 };
 
 /**
+ * Index in a live SQL table that a migrator owns, as read back from the database.
+ * @see https://shelving.cc/db/SQLTableIndex
+ */
+export type SQLTableIndex = {
+	readonly name: string;
+	readonly table: string;
+	/** `false` when the database could not finish the index, e.g. after a failed `CREATE INDEX CONCURRENTLY`. The migrator drops it and makes it again. */
+	readonly valid?: boolean | undefined;
+};
+
+/**
+ * One SQL statement that `SQLMigrator.getMigrations()` returns.
+ * @see https://shelving.cc/db/SQLMigration
+ */
+export type SQLMigration = {
+	/** The SQL statement. */
+	readonly sql: string;
+	/** `true` when `SQLMigrator.migrate()` holds the statement back: it drops a column or an index, and the `drop` option is off. */
+	readonly held: boolean;
+};
+
+/**
+ * Allowed options for `SQLMigrator`.
+ * @see https://shelving.cc/db/SQLMigratorOptions
+ */
+export interface SQLMigratorOptions {
+	/**
+	 * Run statements that drop a column or an index.
+	 * - When this is off, `migrate()` holds back each `DROP COLUMN` and `DROP INDEX`, and `getMigrations()` marks them as `held`.
+	 * - A column that changes to a type the database can not convert is dropped and added again. When this is off, both statements are held back, so the column keeps its old type and its data.
+	 * @default false
+	 */
+	readonly drop?: boolean | undefined;
+}
+
+/**
  * Shared SQL migration logic that diffs collection schemas against live tables to produce migration statements.
  *
  * - A table has an `id` column, then one column for each top-level prop, the same layout that `SQLProvider` reads and writes.
  * - Scalar props get a typed column. Arrays, dictionaries and nested data get a JSON column.
  * - Prop columns allow `NULL`, so a column added to an existing table needs no default.
+ * - Indexes in `Collection.indexes` are made when they are missing. An index that the migrator made, on a table it migrates, is dropped when the collection no longer lists it.
+ * - Statements that drop a column or an index only run with the `drop` option (see `SQLMigratorOptions`).
  * - Subclasses implement backend-specific schema inspection and column definitions (e.g. SQLite, PostgreSQL).
  *
  * @see https://shelving.cc/db/SQLMigrator
  */
 export abstract class SQLMigrator<T extends SQLProvider<never, never> = SQLProvider> extends DBMigrator<T> {
-	/** Run each statement from `getMigrations()` against the provider in order. */
-	async migrate(...collections: Collections): Promise<void> {
-		for (const migration of await this.getMigrations(...collections)) await this.provider.exec(_getTemplateStrings(migration));
+	/**
+	 * Whether `migrate()` runs statements that drop a column or an index.
+	 * @see https://shelving.cc/db/SQLMigrator/drop
+	 */
+	readonly drop: boolean;
+
+	constructor(provider: T, { drop = false }: SQLMigratorOptions = {}) {
+		super(provider);
+		this.drop = drop;
+	}
+
+	/** Run each statement from `getMigrations()` against the provider in order, except the statements that are `held`. */
+	async migrate(...collections: ImmutableArray<Collection<string, Identifier, Data>>): Promise<void> {
+		await this.lock(async migrator => {
+			for (const { sql, held } of await migrator.getMigrations(...collections))
+				if (!held) await migrator.provider.exec(_getTemplateStrings(sql));
+		});
 	}
 
 	/**
-	 * Compute the SQL statements needed to bring the tables into line with the given collection schemas, without executing them.
+	 * Run a named SQL step one time, for a change that `migrate()` can not make, e.g. to copy data into a new column.
 	 *
-	 * @param collections The collections whose schemas the tables should match.
+	 * - Records the name in a `migration` table (made when it is missing). A step with a name that is in the table does not run again.
+	 * - Records the name after the statements run. If a statement fails, the name is not recorded, so the step runs again next time.
+	 * - The statements do not run in a transaction. Write each statement so it is safe to run again.
+	 *
+	 * @param name Unique name for the step, e.g. `"2026-12-copy-titles"`.
+	 * @param sql One SQL statement, or a list of statements to run in order.
+	 * @returns `true` if the step ran, or `false` if it ran before.
+	 * @example await migrator.migrateSQL("copy-titles", `UPDATE "posts" SET "title" = "name"`)
+	 * @see https://shelving.cc/db/SQLMigrator/migrateSQL
+	 */
+	migrateSQL(name: string, sql: string | ImmutableArray<string>): Promise<boolean> {
+		return this.lock(async ({ provider }) => {
+			const table = provider.sqlIdentifier(_MIGRATION_TABLE);
+			const column = provider.sqlIdentifier("name");
+			await provider.exec`CREATE TABLE IF NOT EXISTS ${table} (${column} TEXT PRIMARY KEY, ${provider.sqlIdentifier("time")} TEXT NOT NULL)`;
+			if ((await provider.exec`SELECT ${column} FROM ${table} WHERE ${column} = ${name}`).length) return false;
+			for (const statement of isArray(sql) ? sql : [sql]) await provider.exec(_getTemplateStrings(statement));
+			await provider.exec`INSERT INTO ${table} ${provider.sqlValues({ name, time: new Date().toISOString() })}`;
+			return true;
+		});
+	}
+
+	/**
+	 * Compute the SQL statements needed to bring the tables into line with the given collection schemas and their indexes, without executing them.
+	 *
+	 * - Lists every statement, also the statements that `migrate()` holds back (their `held` is `true`).
+	 *
+	 * @param collections The collections whose schemas and indexes (see `Collection.indexes`) the tables should match.
 	 * @returns Promise resolving to the ordered list of SQL migration statements.
-	 * @example const sql = await migrator.getMigrations(users)
+	 * @example const migrations = await migrator.getMigrations(USERS, POSTS)
 	 * @see https://shelving.cc/db/SQLMigrator/getMigrations
 	 */
-	async getMigrations(...collections: Collections): Promise<readonly string[]> {
-		const tables = await this.getTables();
-		const existing = new Set(tables);
-		const migrations: string[] = [];
+	async getMigrations(...collections: ImmutableArray<Collection<string, Identifier, Data>>): Promise<ImmutableArray<SQLMigration>> {
+		const existing = new Set(await this.getTables());
+		const migrations: SQLMigration[] = [...(await this.getSetupMigrations(collections))];
 		for (const collection of collections) {
-			const name = collection.name;
-			const table = existing.has(name) ? await this.getTable(name) : undefined;
+			const table = existing.has(collection.name) ? await this.getTable(collection.name) : undefined;
 			migrations.push(...this.getTableMigrations(collection, table));
 		}
+
+		// Make the missing indexes, then drop the owned indexes that are not listed, on the tables this run migrates.
+		const tables = Array.from(new Set(collections.map(c => c.name)));
+		const live = new Map((tables.length ? await this.getIndexes(tables) : []).map(i => [i.name, i]));
+		const wanted = new Set<string>();
+		for (const collection of collections) {
+			for (const index of collection.indexes) {
+				if (wanted.has(index.name)) continue;
+				wanted.add(index.name);
+				const current = live.get(index.name);
+				if (current?.valid === false) migrations.push(this.getMigration(this.getDropIndexQuery(index.name))); // A broken index holds no data.
+				if (!current || current.valid === false) migrations.push(this.getMigration(this.getCreateIndexQuery(collection, index)));
+			}
+		}
+		for (const name of live.keys()) if (!wanted.has(name)) migrations.push(this.getMigration(this.getDropIndexQuery(name), true));
 		return migrations;
+	}
+
+	/**
+	 * Build the `CREATE INDEX` statement for an index on a collection.
+	 *
+	 * @param collection The collection whose table the index is on.
+	 * @param index The index to create, from `Collection.indexes`.
+	 * @returns The `CREATE INDEX` SQL statement.
+	 * @throws `RequiredError` if a key is not the `id` or a prop of the collection.
+	 * @throws `UnsupportedError` if a key is nested, or the backend can not index the prop.
+	 * @example migrator.getCreateIndexQuery(POSTS, POSTS.indexes[0]) // CREATE INDEX IF NOT EXISTS "shelving_posts_when_desc" ON "posts" ("when" DESC);
+	 * @see https://shelving.cc/db/SQLMigrator/getCreateIndexQuery
+	 */
+	getCreateIndexQuery<T extends Data>(collection: Collection<string, Identifier, T>, index: DBIndex): string {
+		const { name, orders, unique } = index;
+		const columns = orders.map(({ key, direction }) => {
+			const schema = this.getIndexSchema(collection, index, key);
+			if (this.isVectorSchema(schema)) throw new UnsupportedError(`Cannot make vector index "${name}"`, { received: index });
+			return `${this.quoteIdentifier(schema ? key[0] : "id")}${direction === "desc" ? " DESC" : ""}`;
+		});
+		return `CREATE ${unique ? "UNIQUE " : ""}INDEX IF NOT EXISTS ${this.quoteIdentifier(name)} ON ${this.quoteIdentifier(collection.name)} (${columns.join(", ")});`;
+	}
+
+	/** Get the schema of the prop an index key names, or `undefined` for the `id` key. Throws if the key is nested or not a prop. */
+	protected getIndexSchema<T extends Data>(
+		collection: Collection<string, Identifier, T>,
+		{ name }: DBIndex,
+		key: ImmutableArray<string>,
+	): Schema<unknown> | undefined {
+		const [column] = key;
+		if (key.length !== 1 || !column) throw new UnsupportedError(`Cannot index nested key in "${name}"`, { received: key });
+		if (column === "id") return undefined;
+		const schema: Schema<unknown> | undefined = collection.props[column];
+		if (!schema) throw new RequiredError(`Index "${name}" key "${column}" must be a prop of "${collection.name}"`, { received: key });
+		return schema;
+	}
+
+	/** Whether a schema is a vector (`VectorSchema`), which needs a special column and index type. */
+	protected isVectorSchema(schema: Schema<unknown> | undefined): boolean {
+		return !!schema && !!getSource(VectorSchema, schema);
+	}
+
+	/** Build the statement that drops an owned index. */
+	protected getDropIndexQuery(name: string): string {
+		return `DROP INDEX IF EXISTS ${this.quoteIdentifier(name)};`;
+	}
+
+	/** Make a migration. A statement that drops data is `held` when the `drop` option is off. */
+	protected getMigration(sql: string, drop = false): SQLMigration {
+		return { sql, held: drop && !this.drop };
+	}
+
+	/**
+	 * Run a callback while this migrator is the only one that changes the database.
+	 * - The base implementation does not lock. Subclasses can override it to take a database lock, and to give the callback a migrator that uses one connection.
+	 */
+	protected lock<X>(callback: (migrator: this) => Promise<X>): Promise<X> {
+		return callback(this);
+	}
+
+	/** Get the statements that must run before the tables are made, e.g. to install a database extension. */
+	protected async getSetupMigrations(
+		_collections: ImmutableArray<Collection<string, Identifier, Data>>,
+	): Promise<ImmutableArray<SQLMigration>> {
+		return [];
 	}
 
 	/**
@@ -100,18 +264,26 @@ export abstract class SQLMigrator<T extends SQLProvider<never, never> = SQLProvi
 		];
 	}
 
-	protected getColumnMigrations(tableName: string, from: SQLTableColumn | undefined, to: SQLTableColumn | undefined): readonly string[] {
+	protected getColumnMigrations(
+		tableName: string,
+		from: SQLTableColumn | undefined,
+		to: SQLTableColumn | undefined,
+	): ImmutableArray<SQLMigration> {
 		if (to) {
-			if (!from) return [this.getAddColumnQuery(tableName, to)];
-			if (!this.isSameColumn(from, to)) return this.getAlterColumnQueries(tableName, from, to);
+			if (!from) return [this.getMigration(this.getAddColumnQuery(tableName, to))];
+			if (!this.isSameColumn(from, to)) return this.getAlterColumnMigrations(tableName, from, to);
 			return [];
 		}
 		if (!from) return [];
-		return [this.getDropColumnQuery(tableName, from.name)];
+		return [this.getMigration(this.getDropColumnQuery(tableName, from.name), true)];
 	}
 
-	protected getAlterColumnQueries(tableName: string, from: SQLTableColumn, to: SQLTableColumn): readonly string[] {
-		return [this.getDropColumnQuery(tableName, from.name), this.getAddColumnQuery(tableName, to)];
+	/** Change a column by dropping it and adding it again. Both statements drop data, so both are held back when the `drop` option is off. */
+	protected getAlterColumnMigrations(tableName: string, from: SQLTableColumn, to: SQLTableColumn): ImmutableArray<SQLMigration> {
+		return [
+			this.getMigration(this.getDropColumnQuery(tableName, from.name), true),
+			this.getMigration(this.getAddColumnQuery(tableName, to), true),
+		];
 	}
 
 	protected getTableColumnDefinition({ name, statement }: SQLTableColumn): string {
@@ -131,11 +303,11 @@ export abstract class SQLMigrator<T extends SQLProvider<never, never> = SQLProvi
 	protected getTableMigrations<T extends Data>(
 		collection: Collection<string, Identifier, T>,
 		table: SQLTable | undefined,
-	): readonly string[] {
-		if (!table) return [this.getCreateTableQuery(collection)];
+	): ImmutableArray<SQLMigration> {
+		if (!table) return [this.getMigration(this.getCreateTableQuery(collection))];
 		const desired = this.getCreateTableColumns(collection);
 		const wanted = new Map(desired.map(column => [column.name, column]));
-		const migrations: string[] = [];
+		const migrations: SQLMigration[] = [];
 		for (const column of desired) migrations.push(...this.getColumnMigrations(table.name, table.columns[column.name], column));
 		for (const column of Object.values(table.columns)) {
 			if (!wanted.has(column.name)) migrations.push(...this.getColumnMigrations(table.name, column, undefined));
@@ -173,6 +345,8 @@ export abstract class SQLMigrator<T extends SQLProvider<never, never> = SQLProvi
 
 	protected abstract getTables(): Promise<readonly string[]>;
 	protected abstract getTable(name: string): Promise<SQLTable | undefined>;
+	/** Get the indexes that this migrator owns (see `isDBIndexName()`) on a set of tables. */
+	protected abstract getIndexes(tables: ImmutableArray<string>): Promise<ImmutableArray<SQLTableIndex>>;
 	protected abstract getCreateTableSuffix<T extends Data>(collection: Collection<string, Identifier, T>): string;
 	/** Get the column definition for a prop, e.g. `TEXT`, or `undefined` if the backend can not store the schema. */
 	protected abstract getPropColumnDefinition(name: string, schema: Schema<unknown>): string | undefined;

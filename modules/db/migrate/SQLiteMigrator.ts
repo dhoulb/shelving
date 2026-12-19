@@ -3,16 +3,18 @@ import { ChoiceSchema } from "../../schema/ChoiceSchema.js";
 import { DateSchema } from "../../schema/DateSchema.js";
 import { NumberSchema } from "../../schema/NumberSchema.js";
 import type { Schema } from "../../schema/Schema.js";
+import type { ImmutableArray } from "../../util/array.js";
 import type { Data } from "../../util/data.js";
 import type { Identifier } from "../../util/item.js";
-import type { Collection } from "../collection/Collection.js";
+import { type Collection, isDBIndexName } from "../collection/Collection.js";
 import type { SQLProvider } from "../provider/SQLProvider.js";
-import { SQLMigrator, type SQLTable, type SQLTableColumn } from "./SQLMigrator.js";
+import { type SQLMigration, SQLMigrator, type SQLTable, type SQLTableColumn, type SQLTableIndex } from "./SQLMigrator.js";
 
 /**
  * SQLite (and Cloudflare D1) migrator that uses `sqlite_master` as the schema source of truth.
  *
  * - Tables use `STRICT` mode. Booleans are `INTEGER`, and JSON props are `TEXT` with a `json_valid()` check.
+ * - Indexes use `CREATE INDEX IF NOT EXISTS`. Vector indexes are not supported.
  *
  * @see https://shelving.cc/db/SQLiteMigrator
  */
@@ -41,6 +43,17 @@ export class SQLiteMigrator<T extends SQLProvider<never, never> = SQLProvider> e
 		return { name, sql, columns: _getSQLiteColumns(sql) };
 	}
 
+	protected override async getIndexes(tables: ImmutableArray<string>): Promise<ImmutableArray<SQLTableIndex>> {
+		const rows = await this.provider.exec<{ name: string; table: string }>`
+			SELECT ${this.provider.sqlIdentifier("name")} AS ${this.provider.sqlIdentifier("name")},
+				${this.provider.sqlIdentifier("tbl_name")} AS ${this.provider.sqlIdentifier("table")}
+			FROM ${this.provider.sqlIdentifier("sqlite_master")}
+			WHERE ${this.provider.sqlIdentifier("type")} = ${"index"}
+			ORDER BY ${this.provider.sqlIdentifier("name")}
+		`;
+		return rows.filter(({ name, table }) => isDBIndexName(name) && tables.includes(table));
+	}
+
 	protected override getCreateTableSuffix<TData extends Data>(_collection: Collection<string, Identifier, TData>): string {
 		return " STRICT";
 	}
@@ -66,11 +79,11 @@ export class SQLiteMigrator<T extends SQLProvider<never, never> = SQLProvider> e
 		return "TEXT PRIMARY KEY";
 	}
 
-	protected override getAlterColumnQueries(tableName: string, from: SQLTableColumn, to: SQLTableColumn): readonly string[] {
+	protected override getAlterColumnMigrations(tableName: string, from: SQLTableColumn, to: SQLTableColumn): ImmutableArray<SQLMigration> {
 		if (from.name === "id") {
 			throw new UnsupportedError(`Cannot alter SQLite column "${from.name}" in existing table "${tableName}"`);
 		}
-		return super.getAlterColumnQueries(tableName, from, to);
+		return super.getAlterColumnMigrations(tableName, from, to);
 	}
 }
 

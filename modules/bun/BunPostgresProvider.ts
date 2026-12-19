@@ -20,6 +20,7 @@ const RETRYABLE_SQLSTATES = ["40001", "40P01"]; // Serialization failure and dea
  * Implements the `PostgresProvider` SQL abstraction by executing tagged-template queries against a `Bun.SQL` connection.
  * - Identifiers are escaped through `Bun.SQL`'s own `sql()` helper rather than naive string quoting, which is more secure.
  * - Supports transactions via `transact()` — the callback runs in a `SERIALIZABLE` Postgres transaction, and contention aborts are retried automatically.
+ * - `reserve()` reserves one connection from the pool for the callback, e.g. so `PostgresMigrator` can hold a session lock.
  * - Requires the `bun` peer dependency and a running Bun environment.
  *
  * @see https://shelving.cc/bun/BunPostgresProvider
@@ -49,6 +50,18 @@ export class BunPostgresProvider<I extends Identifier = Identifier, T extends Da
 		query?: Query<Item<II, TT>>,
 	): Promise<number> {
 		return Number.parseInt((await super.countQuery(collection, query)).toString(), 10);
+	}
+
+	/** Reserve one connection from the `Bun.SQL` pool for the callback, and release it when the callback ends. */
+	override async reserve<X>(callback: (provider: this) => Promise<X>): Promise<X> {
+		const reserved = await this._sql.reserve();
+		try {
+			// A copy of this provider that inherits everything from it, but sends its queries on the reserved connection.
+			const provider: this = Object.create(this, { _sql: { value: reserved } });
+			return await callback(provider);
+		} finally {
+			await reserved.release();
+		}
 	}
 
 	/**
