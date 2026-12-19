@@ -24,21 +24,21 @@ function render(children: ReactNode): string {
 
 describe("ClassProps", () => {
 	test("component renders a `className` string on its root element", () => {
-		expect(render(<Paragraph className="spongy">Hi</Paragraph>)).toContain('<p class="spongy">');
-		expect(render(<Span className="spongy">Hi</Span>)).toContain('<span class="spongy">');
-		expect(render(<Cell className="spongy">Hi</Cell>)).toContain('<td class="spongy">');
+		expect(render(<Paragraph className="spongy">Hi</Paragraph>)).toMatch(/^<p class="[^"]*\bspongy">/);
+		expect(render(<Span className="spongy">Hi</Span>)).toMatch(/^<span class="[^"]*\bspongy">/);
+		expect(render(<Cell className="spongy">Hi</Cell>)).toMatch(/^<td class="[^"]*\bspongy">/);
 	});
 
 	test("component accepts every `Classes` form, not just a string", () => {
-		expect(render(<Paragraph className={["spongy", "sparkle"]}>Hi</Paragraph>)).toContain('<p class="spongy sparkle">');
-		expect(render(<Paragraph className={{ spongy: true, sparkle: false }}>Hi</Paragraph>)).toContain('<p class="spongy">');
+		expect(render(<Paragraph className={["spongy", "sparkle"]}>Hi</Paragraph>)).toMatch(/^<p class="[^"]*\bspongy sparkle">/);
+		expect(render(<Paragraph className={{ spongy: true, sparkle: false }}>Hi</Paragraph>)).toMatch(/^<p class="[^"]*\bspongy">/);
 	});
 
 	test("clickable component renders its `className` on the rendered element", () => {
 		// `Button` renders through `Clickable`, which picks `<button>` for `onClick` and `<a>` for `href`.
-		expect(render(<Button className="spongy" onClick={() => undefined} />)).toContain('<button type="button" class="spongy"');
-		expect(render(<Button className="spongy" href="/about" />)).toContain('class="spongy"');
-		expect(render(<Tag className="spongy">New</Tag>)).toContain('class="spongy"');
+		expect(render(<Button className="spongy" onClick={() => undefined} />)).toMatch(/^<button type="button" class="[^"]*\bspongy"/);
+		expect(render(<Button className="spongy" href="/about" />)).toMatch(/class="[^"]*\bspongy"/);
+		expect(render(<Tag className="spongy">New</Tag>)).toMatch(/class="[^"]*\bspongy"/);
 	});
 
 	test("clickable wrapper renders a working `<button>` when only `onClick` is set", () => {
@@ -60,8 +60,8 @@ describe("ClassProps", () => {
 				Hi
 			</Card>,
 		);
-		expect(html).toContain('<article class="spongy">');
-		expect(html).not.toContain('<a class="spongy"');
+		expect(html).toMatch(/<article class="[^"]*\bspongy">/);
+		expect(html).not.toMatch(/<a [^>]*class="[^"]*\bspongy\b/);
 	});
 
 	test("`Popover` styles its floating panel rather than its wrapper", () => {
@@ -71,11 +71,11 @@ describe("ClassProps", () => {
 				<div>Panel</div>
 			</Popover>,
 		);
-		expect(html).toContain('<section class="spongy"');
+		expect(html).toMatch(/<section class="[^"]*\bspongy"/);
 	});
 
 	test("input component renders its `className` on the input element", () => {
-		expect(render(<TextInput className="spongy" name="name" onValue={() => undefined} />)).toContain('class="spongy"');
+		expect(render(<TextInput className="spongy" name="name" onValue={() => undefined} />)).toMatch(/<input [^>]*class="[^"]*\bspongy"/);
 	});
 
 	test("popover wrapper components render their `className` on the trigger, not the floating panel", () => {
@@ -85,8 +85,7 @@ describe("ClassProps", () => {
 				{["Pick", "Panel"]}
 			</PopoverButtonInput>,
 		);
-		expect(html).toContain('class="spongy"');
-		expect(html).toContain("<button");
+		expect(html).toMatch(/<button [^>]*class="[^"]*\bspongy"/);
 	});
 
 	test("omitted `className` renders the same markup as `className={undefined}`", () => {
@@ -98,8 +97,8 @@ describe("ClassProps", () => {
 			),
 		);
 		expect(render(<Paragraph>Hi</Paragraph>)).not.toContain("spongy");
-		// A component with no class of its own renders no `class` attribute at all, rather than an empty one.
-		expect(render(<Loading />)).not.toContain("class=");
-		expect(render(<Loading className="spongy" />)).toContain('class="spongy"');
+		// No empty `class` attribute renders.
+		expect(render(<Loading />)).not.toContain('class=""');
+		expect(render(<Loading className="spongy" />)).toMatch(/class="[^"]*\bspongy"/);
 	});
 });

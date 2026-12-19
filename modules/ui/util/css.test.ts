@@ -25,7 +25,7 @@ describe("getModuleClass", () => {
 	});
 
 	test('returns `undefined` when no classes match, so no empty `class=""` attribute renders', () => {
-		// Some environments (e.g. `bun test` v1.4+) import a `.module.css` as an empty object.
+		// Some environments (e.g. `bun test` before v1.5) import a `.module.css` as an empty object.
 		expect(getModuleClass({}, "track")).toBeUndefined();
 		expect(getModuleClass({ track: "abc123" }, "missing")).toBeUndefined();
 	});

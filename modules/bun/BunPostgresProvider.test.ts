@@ -213,7 +213,7 @@ describe("BunPostgresProvider vectors (mock)", () => {
 	});
 	test("throws for a nearest query", async () => {
 		const provider = new BunPostgresProvider<string, Data>(_createMockSQL().sql);
-		expect(provider.getQuery(VECTORS, { "vector~": new Float32Array([1, 0]), $limit: 5 })).rejects.toThrow(UnsupportedError);
-		expect(provider.countQuery(VECTORS, { "vector~": new Float32Array([1, 0]) })).rejects.toThrow(UnsupportedError);
+		await expect(provider.getQuery(VECTORS, { "vector~": new Float32Array([1, 0]), $limit: 5 })).rejects.toThrow(UnsupportedError);
+		await expect(provider.countQuery(VECTORS, { "vector~": new Float32Array([1, 0]) })).rejects.toThrow(UnsupportedError);
 	});
 });

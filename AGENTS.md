@@ -91,8 +91,8 @@ bun run build
 - **Biome** — linting and formatting (`biome.json`)
 - **Modern Web Guidance** — Google's web best-practice skill. `npx modern-web-guidance@latest install` put it in `.agents/skills/modern-web-guidance`, with a symlink from `.claude/skills` and the source commit in `skills-lock.json`. Update it with `npx modern-web-guidance@latest update`. Do not edit these files by hand; Biome skips them
 - **TypeScript** — strict mode with `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, etc. (`tsconfig.json`)
-- **Bun** — runtime, package manager and test runner (`bun test`). The project needs **Bun 1.4.3 or later**;
-  earlier versions do not hash `animation-name` to match its `@keyframes`, and do not hash a class inside `::view-transition-*()` to match its export, so `bun run test` fails.
+- **Bun** — runtime, package manager and test runner (`bun test`). The project needs **Bun 1.5.0 or later**.
+  From 1.5, a `.module.css` import gives its real class names at runtime and in `bun test` (earlier versions gave `{}`), and the unit tests expect them. Async assertions (`.resolves`, `.rejects`) need an `await`.
   The floor lives in one place — `engines.bun` in `package.json`:
   - GitHub Actions reads it through `bun-version-file: package.json` on every `oven-sh/setup-bun` step
   - Remote Claude Code containers ship an older Bun; the cloud environment's setup script (configured on claude.ai, not in this repo) runs `curl -fsSL https://bun.sh/install | bash` so sessions start on the newest release. `bun upgrade` does not work there — the GitHub proxy blocks its release lookup
