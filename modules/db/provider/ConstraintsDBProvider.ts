@@ -1,12 +1,12 @@
 import { RequiredError } from "../../error/RequiredError.js";
 import { ValueError } from "../../error/ValueError.js";
 import type { ImmutableArray } from "../../util/array.js";
-import type { Data } from "../../util/data.js";
+import { type Data, getDataProp } from "../../util/data.js";
 import type { AnyCaller } from "../../util/function.js";
 import type { Identifier, Item, Items, ItemsSequence } from "../../util/item.js";
 import { getQueryFilters, getQueryNearest, getQueryOrders, type Query, type QueryFilter } from "../../util/query.js";
 import type { Segments } from "../../util/string.js";
-import { getUpdates, type Updates } from "../../util/update.js";
+import { getUpdates, type Updates, updateData } from "../../util/update.js";
 import { type Collection, type DBDeclaration, type DBTable, getDBTables } from "../collection/Collection.js";
 import { type DBIndex, type DBIndexKey, formatDBIndexKeys } from "../collection/DBIndex.js";
 import { type DBForeignKey, getDBForeignKeys } from "../collection/IdentifierSchema.js";
@@ -25,12 +25,12 @@ const _ARRAY: ReadonlySet<QueryFilter["operator"]> = new Set(["contains", "any"]
  *
  * - Give it the collections and the indexes from `INDEX()`, the same list that a `DBMigrator` or `getFirestoreIndexes()` gets.
  * - A query that no declared index covers throws a `RequiredError` that names the collection, the query and the index it needs, so you can copy the index into the code.
- * - A query that filters or sorts on a key in `CollectionOptions.unindexed` throws a `RequiredError` too.
+ * - A query that filters or sorts on a key in `CollectionOptions.unindexed` throws a `RequiredError` too, unless a declared index covers it. Firestore turns off only the single-field indexes of an unindexed key.
+ * - A write that gives two items the same values for the keys of a `UNIQUE()` index throws a `ValueError`. An item with a `null` or missing value in a key is not checked, as in PostgreSQL.
  * - A write that sets a `FOREIGN()` or `CASCADE()` prop to the id of an item that does not exist throws a `RequiredError`.
  * - A delete of an item that a `FOREIGN()` prop in a declared collection points at throws a `ValueError`. A delete of an item that a `CASCADE()` prop points at deletes the items that point at it too, and their own cascades.
  * - A delete reads every item it deletes before it deletes any, so a `ValueError` leaves the data as it was. The deletes are not atomic: call it in `transact()` when that matters.
  * - Use it in tests and development, to find a missing index or a broken link before you deploy. PostgreSQL does not need it: its planner picks the indexes, a query with no index is only slower, and `PostgresMigrator` makes real foreign keys. It adds a little time to each operation.
- * - It does not yet enforce unique indexes.
  *
  * @example const provider = new ConstraintsDBProvider(new MemoryDBProvider(), POSTS, USERS, ...INDEXES);
  * @see https://shelving.cc/db/ConstraintsDBProvider
@@ -88,6 +88,61 @@ export class ConstraintsDBProvider<I extends Identifier, T extends Data> extends
 		}
 	}
 
+	/**
+	 * Check that items do not break a `UNIQUE()` index on their table: no two items have the same values for its keys.
+	 *
+	 * - An item with a `null` or missing value in a key of the index is not checked, as in PostgreSQL.
+	 * - The items are checked against each other, and against the other items in the source.
+	 *
+	 * @param collection The collection that the items are in.
+	 * @param items The items as they will be after the write. A new item has no id yet: give it `undefined`.
+	 * @throws `ValueError` if two items have the same values for the keys of a unique index.
+	 * @example await provider.checkUnique(USERS, [{ id: "dave", username: "dave" }])
+	 * @see https://shelving.cc/db/ConstraintsDBProvider/checkUnique
+	 */
+	async checkUnique<II extends I, TT extends T>(
+		collection: Collection<string, II, TT>,
+		items: ImmutableArray<{ readonly id: II | undefined } & Data>,
+		caller: AnyCaller = this.checkUnique,
+	): Promise<void> {
+		for (const index of this._getUniques(collection)) {
+			const seen = new Set<string>();
+			const ids = new Set(items.map(item => item.id));
+			for (const item of items) {
+				const values = index.keys.map(({ key }) => getDataProp(item, key));
+				if (values.some(v => v === null || v === undefined)) continue;
+				const json = JSON.stringify(values);
+				const query = Object.fromEntries(index.keys.map(({ key }, i) => [key.join("."), values[i]])) as Query<Item<II, TT>>;
+				const found =
+					seen.has(json) ||
+					(await this.source.getQuery(collection, { ...query, $limit: items.length + 1 })).some(other => !ids.has(other.id));
+				if (found)
+					throw new ValueError(
+						`Item in "${collection.name}" must have unique ${formatDBIndexKeys(index.keys)
+							.map(k => `"${k}"`)
+							.join(", ")}`,
+						{
+							collection: collection.name,
+							index: index.name,
+							received: Object.fromEntries(index.keys.map(({ key }, i) => [key.join("."), values[i]])),
+							caller,
+						},
+					);
+				seen.add(json);
+			}
+		}
+	}
+
+	/** Does a write to a collection need checks: a foreign key or a unique index? Without them, a write passes straight to `source`, with no extra wait. */
+	private _hasWriteChecks(collection: Collection<string, Identifier, Data>): boolean {
+		return getDBForeignKeys(collection).length > 0 || this._getUniques(collection).length > 0;
+	}
+
+	/** Get the unique indexes on a collection's table. */
+	private _getUniques(collection: Collection<string, Identifier, Data>): ImmutableArray<DBIndex> {
+		return this.tables.get(collection.name)?.indexes.filter(index => index.unique) ?? [];
+	}
+
 	/** Get the items to delete for a delete of an item: the item, then each item that cascades from it. Throws if a `FOREIGN()` prop points at one. */
 	private async _getDeletes(
 		collection: Collection<string, Identifier, Data>,
@@ -132,7 +187,7 @@ export class ConstraintsDBProvider<I extends Identifier, T extends Data> extends
 	 *
 	 * @param collection The collection that the query is on.
 	 * @param query The query to check.
-	 * @throws `RequiredError` if no declared index covers the query, or the query reads a key in `CollectionOptions.unindexed`.
+	 * @throws `RequiredError` if no declared index covers the query, or the query reads a key in `CollectionOptions.unindexed` and no declared index covers it.
 	 * @example provider.checkQuery(POSTS, { owner: "dave", $order: "!when" })
 	 * @see https://shelving.cc/db/ConstraintsDBProvider/checkQuery
 	 */
@@ -147,17 +202,9 @@ export class ConstraintsDBProvider<I extends Identifier, T extends Data> extends
 		const orders = getQueryOrders(query);
 		const nearest = getQueryNearest(query, caller);
 
-		// Keys in `unindexed` have no index, so no query can read them.
+		// Keys in `unindexed` have no single-field index, so only a declared index can serve a query that reads them.
 		const unindexed = table?.collection.unindexed ?? {};
-		for (const { key } of [...filters, ...orders, ...(nearest ? [nearest] : [])]) {
-			const path = key.join(".");
-			if (path in unindexed)
-				throw new RequiredError(`Query on "${collection.name}" cannot read unindexed key "${path}"`, {
-					collection: collection.name,
-					query,
-					caller,
-				});
-		}
+		const unread = [...filters, ...orders, ...(nearest ? [nearest] : [])].map(({ key }) => key.join(".")).find(path => path in unindexed);
 
 		// Get the keys the query needs: the equality keys (in any order), then the keys in order.
 		const equal = new Map<string, DBIndexKey>();
@@ -176,15 +223,23 @@ export class ConstraintsDBProvider<I extends Identifier, T extends Data> extends
 			}
 			for (const [, key] of Array.from(ranges).sort(([a], [b]) => (a < b ? -1 : 1))) sequence.push({ key, mode: "asc" });
 
-			// Queries that single-field indexes, or a merge of them, can answer.
-			if (!sequence.length) return;
-			if (!equal.size && sequence.length === 1) return;
+			// Queries that single-field indexes, or a merge of them, can answer, unless they read an unindexed key.
 			const [first] = sequence;
-			if (sequence.length === 1 && first?.mode === "asc" && first.key.join(".") === "id") return;
+			const single =
+				!sequence.length ||
+				(!equal.size && sequence.length === 1) ||
+				(sequence.length === 1 && first?.mode === "asc" && first.key.join(".") === "id");
+			if (single && !unread) return;
 		}
 
 		// Find a declared index with exactly these keys.
 		if (table?.indexes.some(index => _isCovered(index, equal, sequence))) return;
+		if (unread)
+			throw new RequiredError(`Query on "${collection.name}" cannot read unindexed key "${unread}" without an index`, {
+				collection: collection.name,
+				query,
+				caller,
+			});
 		const keys = formatDBIndexKeys([...equal.values(), ...sequence]);
 		throw new RequiredError(
 			`Query on "${collection.name}" needs an index: INDEX("${collection.name}", [${keys.map(k => JSON.stringify(k)).join(", ")}])`,
@@ -220,7 +275,16 @@ export class ConstraintsDBProvider<I extends Identifier, T extends Data> extends
 		data: TT,
 	): Promise<void> {
 		this.checkQuery(collection, query, this.setQuery);
+		if (!this._hasWriteChecks(collection)) return this.source.setQuery(collection, query, data);
 		await this.checkForeignKeys(collection, data, this.setQuery);
+		if (this._getUniques(collection).length) {
+			const items = await this.source.getQuery(collection, query);
+			await this.checkUnique(
+				collection,
+				items.map(({ id }) => ({ ...data, id })),
+				this.setQuery,
+			);
+		}
 		await this.source.setQuery(collection, query, data);
 	}
 
@@ -231,7 +295,16 @@ export class ConstraintsDBProvider<I extends Identifier, T extends Data> extends
 		updates: Updates<TT>,
 	): Promise<void> {
 		this.checkQuery(collection, query, this.updateQuery);
+		if (!this._hasWriteChecks(collection)) return this.source.updateQuery(collection, query, updates);
 		await this.checkForeignKeys(collection, _getSetData(updates), this.updateQuery);
+		if (this._getUniques(collection).length) {
+			const items = await this.source.getQuery(collection, query);
+			await this.checkUnique(
+				collection,
+				items.map(item => ({ ...updateData<Data>(item, updates as Updates), id: item.id })),
+				this.updateQuery,
+			);
+		}
 		await this.source.updateQuery(collection, query, updates);
 	}
 
@@ -254,29 +327,43 @@ export class ConstraintsDBProvider<I extends Identifier, T extends Data> extends
 		updates: Updates<Item<II, TT>>,
 		data: TT,
 	): Promise<void> {
+		if (!this._hasWriteChecks(collection)) return this.source.upsertItem(collection, id, updates, data);
 		await this.checkForeignKeys(collection, { ...data, ..._getSetData(updates) }, this.upsertItem);
+		if (this._getUniques(collection).length) {
+			const item = await this.source.getItem(collection, id);
+			await this.checkUnique(collection, [item ? updateData(item, updates) : { ...data, id }], this.upsertItem);
+		}
 		await this.source.upsertItem(collection, id, updates, data);
 	}
 
-	/** Check the foreign keys, then add the item. */
+	/** Check the foreign keys and the unique indexes, then add the item. */
 	override async addItem<II extends I, TT extends T>(collection: Collection<string, II, TT>, data: TT): Promise<II> {
+		if (!this._hasWriteChecks(collection)) return super.addItem(collection, data);
 		await this.checkForeignKeys(collection, data, this.addItem);
+		await this.checkUnique(collection, [{ ...data, id: undefined }], this.addItem);
 		return super.addItem(collection, data);
 	}
 
-	/** Check the foreign keys, then set the item. */
+	/** Check the foreign keys and the unique indexes, then set the item. */
 	override async setItem<II extends I, TT extends T>(collection: Collection<string, II, TT>, id: II, data: TT): Promise<void> {
+		if (!this._hasWriteChecks(collection)) return super.setItem(collection, id, data);
 		await this.checkForeignKeys(collection, data, this.setItem);
+		await this.checkUnique(collection, [{ ...data, id }], this.setItem);
 		await super.setItem(collection, id, data);
 	}
 
-	/** Check the foreign keys, then update the item. */
+	/** Check the foreign keys and the unique indexes, then update the item. */
 	override async updateItem<II extends I, TT extends T>(
 		collection: Collection<string, II, TT>,
 		id: II,
 		updates: Updates<Item<II, TT>>,
 	): Promise<void> {
+		if (!this._hasWriteChecks(collection)) return super.updateItem(collection, id, updates);
 		await this.checkForeignKeys(collection, _getSetData(updates), this.updateItem);
+		if (this._getUniques(collection).length) {
+			const item = await this.source.getItem(collection, id);
+			if (item) await this.checkUnique(collection, [updateData(item, updates)], this.updateItem);
+		}
 		await super.updateItem(collection, id, updates);
 	}
 

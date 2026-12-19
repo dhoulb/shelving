@@ -67,7 +67,7 @@ export interface CollectionOptions<T extends Data = Data> {
 	/**
 	 * Keys that no query reads, so the database does not index them, with why for each, e.g. `{ events: "No query reads it." }`.
 	 * - `getFirestoreIndexes()` lists them as fields with no single-field indexes, which makes writes cheaper.
-	 * - `ConstraintsDBProvider` rejects a query that filters or sorts on one of them.
+	 * - `ConstraintsDBProvider` rejects a query that filters or sorts on one of them, unless a declared index covers it.
 	 * @default {}
 	 */
 	readonly unindexed?: { readonly [K in LeafDataPath<T>]?: string } | undefined;
