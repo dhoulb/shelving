@@ -16,7 +16,7 @@ import { UnsupportedError } from "shelving/error";
 import { ARRAY, NULLABLE, NUMBER, STRING, VECTOR } from "shelving/schema";
 import type { Data } from "shelving/util/data";
 import type { Identifier } from "shelving/util/item";
-import { BASICS_COLLECTION, basic1, basic2, basic999, testDBDifferential, testDBProvider, testSQLMigrator } from "../test/index.js";
+import { basic1, basic2, basic999, BASICS_COLLECTION, testDBDifferential, testDBProvider, testSQLMigrator } from "../test/index.js";
 
 type _MockQuery = { readonly text: string; readonly values: readonly unknown[]; readonly tx: boolean };
 type _MockIdentifier = { readonly identifier: string };

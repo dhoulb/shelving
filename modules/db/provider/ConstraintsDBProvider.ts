@@ -5,7 +5,7 @@ import { type Data, getDataProp } from "../../util/data.js";
 import type { AnyCaller } from "../../util/function.js";
 import type { Identifier, Item, Items, ItemsSequence } from "../../util/item.js";
 import type { Query } from "../../util/query.js";
-import { getUpdates, type Updates, updateData } from "../../util/update.js";
+import { getUpdates, updateData, type Updates } from "../../util/update.js";
 import { type Collection, type DBDeclaration, type DBTable, getDBTables } from "../collection/Collection.js";
 import { type DBIndex, formatDBIndexKeys, getDBQueryIndex, isDBQueryIndexed } from "../collection/DBIndex.js";
 import { type DBForeignKey, getDBForeignKeys } from "../collection/IdentifierSchema.js";

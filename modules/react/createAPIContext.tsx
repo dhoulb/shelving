@@ -40,6 +40,7 @@ export function createAPIContext<P, R>(provider: APIProvider<P, R>): APIContext<
 	const CacheContext = createContext<APICache<P, R> | undefined>(undefined);
 
 	function requireAPICache(caller: AnyCaller = requireAPICache): APICache<P, R> {
+		// eslint-disable-next-line react-hooks/rules-of-hooks -- `require*()` functions are hooks too, by naming convention.
 		const cache = use(CacheContext);
 		if (!cache) throw new RequiredError(`Must be used inside <APIContext>`, { caller });
 		return cache;

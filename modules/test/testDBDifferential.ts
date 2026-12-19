@@ -6,7 +6,7 @@ import type { Data } from "../util/data.js";
 import type { Items } from "../util/item.js";
 import type { Query } from "../util/query.js";
 import type { Updates } from "../util/update.js";
-import { BASICS_COLLECTION, type BasicData } from "./basics.js";
+import { type BasicData, BASICS_COLLECTION } from "./basics.js";
 
 /** Options for `testDBDifferential()`. */
 export interface TestDBDifferentialOptions {

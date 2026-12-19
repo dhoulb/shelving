@@ -35,7 +35,8 @@ import { getDotProduct, getVectorArray, isVectorArray, type VectorArray } from "
  * @see https://shelving.cc/util/query/Query
  */
 export type Query<T extends Data = Data> = {
-	readonly [K in LeafDataPath<T> as `${K}` | `!${K}`]?: _Defined<LeafData<T>[K]> | ImmutableArray<_Defined<LeafData<T>[K]>>; // is/not/in/out
+	readonly [K in LeafDataPath<T> as `${K}` | `!${K}`]?:
+		_Defined<LeafData<T>[K]> | ImmutableArray<_Defined<LeafData<T>[K]>>; // is/not/in/out
 } & {
 	readonly [K in LeafDataPath<T> as `${K}<` | `${K}<=` | `${K}>` | `${K}>=`]?: _Defined<LeafData<T>[K]>; // gt/gte/lt/lte
 } & {

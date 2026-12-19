@@ -17,7 +17,7 @@ import {
 } from "../../util/query.js";
 import { getRandomKey } from "../../util/random.js";
 import { getSource } from "../../util/source.js";
-import { getUpdates, type Update, type Updates, updateData } from "../../util/update.js";
+import { getUpdates, type Update, updateData, type Updates } from "../../util/update.js";
 import { isVectorArray } from "../../util/vector.js";
 import type { Collection } from "../collection/Collection.js";
 import { DBProvider } from "./DBProvider.js";

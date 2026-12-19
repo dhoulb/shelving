@@ -20,7 +20,7 @@ export type UnknownFunction = (...args: unknown[]) => unknown;
  *
  * @see https://shelving.cc/util/function/AnyFunction
  */
-// biome-ignore lint/suspicious/noExplicitAny: `unknown` causes edge case matching issues.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- `unknown` causes edge case matching issues.
 export type AnyFunction = (...args: any) => any;
 
 /**

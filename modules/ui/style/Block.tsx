@@ -16,13 +16,7 @@ const BLOCK_CLASS = getModuleClass(BLOCK_CSS, "block");
  * @see https://shelving.cc/ui/BlockVariants
  */
 export interface BlockVariants
-	extends IndentVariants,
-		SpaceVariants,
-		PaddingVariants,
-		TrimVariants,
-		TypographyVariants,
-		WidthVariants,
-		HeightVariants {}
+	extends IndentVariants, SpaceVariants, PaddingVariants, TrimVariants, TypographyVariants, WidthVariants, HeightVariants {}
 
 /**
  * Get the combined `className` string for a block from its styling variants.

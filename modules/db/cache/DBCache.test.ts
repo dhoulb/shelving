@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { CollectionCache, DBCache, MockDBProvider, ThroughDBProvider } from "shelving/db";
 import { runMicrotasks } from "shelving/util/async";
-import { BASICS_COLLECTION, basic1, basic2, PEOPLE_COLLECTION, person1 } from "../../test/index.js";
+import { basic1, basic2, BASICS_COLLECTION, PEOPLE_COLLECTION, person1 } from "../../test/index.js";
 
 describe("DBCache", () => {
 	test("get() returns a `CollectionCache` and reuses it for the same collection", () => {

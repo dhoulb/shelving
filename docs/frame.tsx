@@ -16,7 +16,7 @@
 
 import { createElement, Fragment, isValidElement, type ReactNode } from "react";
 import { createRoot } from "react-dom/client";
-import { Catcher, ErrorNotice, MetaContext, PLAYGROUND_HEIGHT_MESSAGE, parsePlaygroundHash } from "shelving/ui";
+import { Catcher, ErrorNotice, MetaContext, parsePlaygroundHash, PLAYGROUND_HEIGHT_MESSAGE } from "shelving/ui";
 import { requireURL } from "shelving/util/url";
 
 /** URL of the TypeScript compiler, replaced at build time (see `docs/build.tsx`). */

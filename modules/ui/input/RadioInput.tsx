@@ -53,6 +53,7 @@ export function RadioInput({
 				disabled={disabled}
 				required={required}
 				title={message}
+				// eslint-disable-next-line jsx-a11y/role-supports-aria-props -- Kept so assistive tech hears the error, as in the other inputs.
 				aria-invalid={!!message}
 			/>
 			<span>{children}</span>

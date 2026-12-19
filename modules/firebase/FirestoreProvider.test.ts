@@ -4,7 +4,7 @@ import { ResponseError, UnsupportedError } from "shelving/error";
 import { FirestoreProvider } from "shelving/firebase";
 import { STRING, VECTOR } from "shelving/schema";
 import type { Data } from "shelving/util/data";
-import { BASICS_COLLECTION, basic999, testDBProvider } from "../test/index.js";
+import { basic999, BASICS_COLLECTION, testDBProvider } from "../test/index.js";
 
 const ROOT = "projects/test/databases/(default)/documents";
 

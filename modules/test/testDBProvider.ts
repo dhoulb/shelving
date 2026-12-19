@@ -6,7 +6,7 @@ import { runMicrotasks } from "../util/async.js";
 import type { Data } from "../util/data.js";
 import type { Items, OptionalItem } from "../util/item.js";
 import { runSequence } from "../util/sequence.js";
-import { BASICS_COLLECTION, basic1, basic2, basic3, basic999, basics } from "./basics.js";
+import { basic1, basic2, basic3, basic999, basics, BASICS_COLLECTION } from "./basics.js";
 import { PEOPLE_COLLECTION, person1 } from "./people.js";
 import { expectOrderedItems, expectUnorderedItems } from "./util.js";
 

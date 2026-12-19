@@ -6,7 +6,7 @@ import type { Data } from "../../util/data.js";
 import { awaitDispose } from "../../util/dispose.js";
 import type { Identifier, Item, Items, ItemsSequence, OptionalItem, OptionalItemSequence } from "../../util/item.js";
 import type { Query } from "../../util/query.js";
-import { type Updates, updateData } from "../../util/update.js";
+import { updateData, type Updates } from "../../util/update.js";
 import type { Collection } from "../collection/Collection.js";
 
 /**

@@ -58,15 +58,16 @@ Todos, gaps, and deferred decisions live as **GitHub issues** on the [`dhoulb/sh
 bun run fix
 ```
 
-This runs Biome (lint fix + format) and Stylelint (CSS fix).
+This runs `bun lint --fix`, `bun fmt` and Stylelint (CSS fix).
 
 **To check for errors:**
 
 ```sh
 bun run test          # run all checks in parallel
-bun run test:lint     # Biome lint check only
+bun run test:lint     # Lint check only (bun lint)
+bun run test:format   # Format check only (bun fmt)
 bun run test:style    # Stylelint CSS check only
-bun run test:type     # TypeScript type check only
+bun run test:type     # Type check only (bun check)
 bun run test:unit     # Bun unit tests only
 ```
 
@@ -88,9 +89,9 @@ bun run build
 
 ## Tooling
 
-- **Biome** — linting and formatting (`biome.json`)
-- **Modern Web Guidance** — Google's web best-practice skill. `npx modern-web-guidance@latest install` put it in `.agents/skills/modern-web-guidance`, with a symlink from `.claude/skills` and the source commit in `skills-lock.json`. Update it with `npx modern-web-guidance@latest update`. Do not edit these files by hand; Biome skips them
-- **TypeScript** — strict mode with `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, etc. (`tsconfig.json`)
+- **Bun** — `bun lint` (linting), `bun fmt` (formatting) and `bun check` (type checking). Lint and format settings live in `bunfig.toml`. `bun lint` reads `eslint-disable` comments. `bun lint --fix` does not remove unused imports, but `bun run test` fails on them
+- **Modern Web Guidance** — Google's web best-practice skill. `npx modern-web-guidance@latest install` put it in `.agents/skills/modern-web-guidance`, with a symlink from `.claude/skills` and the source commit in `skills-lock.json`. Update it with `npx modern-web-guidance@latest update`. Do not edit these files by hand; `bun lint` and `bun fmt` skip them
+- **TypeScript** — `tsc` builds `dist/`, and `shelving/extract` reads source with it. Strict mode with `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, etc. (`tsconfig.json`)
 - **Bun** — runtime, package manager and test runner (`bun test`). The project needs **Bun 1.5.0 or later**.
   From 1.5, a `.module.css` import gives its real class names at runtime and in `bun test` (earlier versions gave `{}`), and the unit tests expect them. Async assertions (`.resolves`, `.rejects`) need an `await`.
   The floor lives in one place — `engines.bun` in `package.json`:
@@ -210,7 +211,7 @@ Test style (lowercase sentence-fragment descriptions, compile-time type checks, 
 
 - When changing runtime behaviour, update or add the closest colocated `*.test.ts`
 - Reuse fixtures and helpers from `modules/test/` when they fit, especially for collection, provider, and query tests
-- Test files import from the public `shelving/*` barrel, never a relative source path (`shelving/schema` not `../StringSchema.js`; `shelving/util/array` not `../../util/array.js`) — this verifies the barrel actually re-exports the token. Enforced by a Biome `noRestrictedImports` rule; fixtures under `modules/test` are exempt. `shelving/*` resolves to source in dev via `tsconfig.json` `paths`
+- Test files import from the public `shelving/*` barrel, never a relative source path (`shelving/schema` not `../StringSchema.js`; `shelving/util/array` not `../../util/array.js`) — this verifies the barrel actually re-exports the token. Enforced by a `no-restricted-imports` rule in `bunfig.toml`; fixtures under `modules/test` are exempt. `shelving/*` resolves to source in dev via `tsconfig.json` `paths`
 
 ## Documentation
 
