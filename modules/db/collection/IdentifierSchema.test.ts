@@ -1,6 +1,17 @@
 import { describe, expect, test } from "bun:test";
-import { CASCADE, COLLECTION, type Collection, type DBForeignKey, FOREIGN, getDBForeignKeys, ID, IdentifierSchema } from "shelving/db";
-import { ARRAY, DATA, KEY, NULLABLE, OPTIONAL, POSITIVE_INTEGER, STRING } from "shelving/schema";
+import {
+	CASCADE,
+	COLLECTION,
+	type Collection,
+	type DBForeignKey,
+	FOREIGN,
+	getDBForeignKeys,
+	ID,
+	IdentifierSchema,
+	SELF,
+} from "shelving/db";
+import { UnexpectedError } from "shelving/error";
+import { ARRAY, type ArraySchema, DATA, type DataSchema, KEY, NULLABLE, OPTIONAL, POSITIVE_INTEGER, STRING } from "shelving/schema";
 import type { ImmutableArray } from "shelving/util/array";
 import type { Data } from "shelving/util/data";
 import { getSource } from "shelving/util/source";
@@ -38,6 +49,27 @@ describe("IdentifierSchema", () => {
 		});
 		// @ts-expect-error A number collection does not give a string id.
 		const e1: IdentifierSchema<string> = ID(ORDERS);
+	});
+	test("SELF binds to the collection that the prop is in, through wrappers, arrays and nested data", () => {
+		const TREES = COLLECTION("trees", POSITIVE_INTEGER, {
+			parent: NULLABLE(CASCADE<number>(SELF)),
+			links: ARRAY(ID<number>(SELF)),
+			meta: DATA({ by: FOREIGN<number>(SELF) }),
+		});
+		expect(getSource(IdentifierSchema, TREES.props.parent)?.collection).toBe(TREES);
+		expect(getSource(IdentifierSchema, (TREES.props.links as ArraySchema<number>).items)?.collection).toBe(TREES);
+		expect(getSource(IdentifierSchema, (TREES.props.meta as DataSchema<{ by: number }>).props.by)?.collection).toBe(TREES);
+		expect(TREES.validate({ parent: 1, links: [2], meta: { by: 3 } })).toEqual({ parent: 1, links: [2], meta: { by: 3 } });
+		expect(() => TREES.validate({ parent: "x", links: [], meta: { by: 3 } })).toThrow();
+		expect(getDBForeignKeys(TREES)).toEqual([
+			{ name: "shelving_trees_parent_fkey", table: "trees", key: "parent", collection: TREES, foreign: "cascade" },
+		]);
+		const s1: IdentifierSchema<string> = ID(SELF);
+		expect(s1).toBeInstanceOf(IdentifierSchema);
+	});
+	test("throws for a SELF identifier that is not in a collection", () => {
+		expect(() => ID(SELF).validate("a")).toThrow(UnexpectedError);
+		expect(() => ID(SELF).collection).toThrow(UnexpectedError);
 	});
 	test("Collection.id is an IdentifierSchema for the collection itself", () => {
 		expect(USERS.id).toBeInstanceOf(IdentifierSchema);

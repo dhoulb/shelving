@@ -101,7 +101,8 @@ export class ConstraintsDBProvider<I extends Identifier, T extends Data> extends
 		for (const { table, key, foreign } of this._references.get(collection.name) ?? []) {
 			const from = this.tables.get(table)?.collection;
 			if (!from) continue;
-			const items = await this.source.getQuery(from as Collection<string, I, T>, { [key]: id } as Query<Item<I, T>>);
+			const all = await this.source.getQuery(from as Collection<string, I, T>, { [key]: id } as Query<Item<I, T>>);
+			const items = all.filter(item => !deletes.has(`${table}/${typeof item.id}/${item.id}`)); // An item in this delete does not block it, e.g. an item that points at itself.
 			if (!items.length) continue;
 			if (foreign !== "cascade")
 				throw new ValueError(`Item in "${collection.name}" cannot be deleted while items in "${table}" point at it with "${key}"`, {

@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { SQL } from "bun";
 import { BunPostgresProvider } from "shelving/bun";
-import { CASCADE, COLLECTION, Collection, FOREIGN, MemoryDBProvider, PostgresMigrator } from "shelving/db";
+import { CASCADE, COLLECTION, Collection, FOREIGN, MemoryDBProvider, PostgresMigrator, SELF } from "shelving/db";
 import { UnsupportedError } from "shelving/error";
-import { ARRAY, KEY, NUMBER, POSITIVE_INTEGER, STRING, VECTOR } from "shelving/schema";
+import { ARRAY, KEY, NULLABLE, NUMBER, POSITIVE_INTEGER, STRING, VECTOR } from "shelving/schema";
 import type { Data } from "shelving/util/data";
 import type { Identifier } from "shelving/util/item";
 import { BASICS_COLLECTION, basic1, basic2, basic999, testDBDifferential, testDBProvider, testSQLMigrator } from "../test/index.js";
@@ -293,6 +293,20 @@ if (POSTGRES_URL) {
 			expect(await db.getItem(COMMENTS, comment)).toBe(undefined);
 			await db.deleteItem(USERS, dave);
 			expect(await db.getItem(USERS, dave)).toBe(undefined);
+		});
+
+		test("makes a foreign key on the table itself for a SELF prop, and cascades through the chain", async () => {
+			const FOLDERS = COLLECTION("fk_folders", KEY, { parent: NULLABLE(CASCADE(SELF)), name: STRING }, { indexes: [["parent"]] });
+			await db.exec`DROP TABLE IF EXISTS ${db.sqlIdentifier("fk_folders")}`;
+			const migrator = new PostgresMigrator(db);
+			await migrator.migrate(FOLDERS);
+			expect(await migrator.getMigrations(FOLDERS)).toEqual([]);
+			await db.setItem(FOLDERS, "root", { parent: null, name: "Root" });
+			await db.setItem(FOLDERS, "a", { parent: "root", name: "A" });
+			await db.setItem(FOLDERS, "b", { parent: "a", name: "B" });
+			await expect(db.setItem(FOLDERS, "c", { parent: "nope", name: "C" })).rejects.toThrow();
+			await db.deleteItem(FOLDERS, "root");
+			expect(await db.countQuery(FOLDERS, {})).toBe(0);
 		});
 
 		test("drops the random UUID default that older versions gave text ids", async () => {

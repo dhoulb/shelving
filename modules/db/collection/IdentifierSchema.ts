@@ -1,4 +1,5 @@
-import type { Schema } from "../../schema/Schema.js";
+import { UnexpectedError } from "../../error/UnexpectedError.js";
+import { Schema } from "../../schema/Schema.js";
 import { ThroughSchema, type ThroughSchemaOptions } from "../../schema/ThroughSchema.js";
 import type { ImmutableArray } from "../../util/array.js";
 import type { Data } from "../../util/data.js";
@@ -6,6 +7,24 @@ import type { Identifier } from "../../util/item.js";
 import { getSource } from "../../util/source.js";
 import type { Collection } from "./Collection.js";
 import { getDBName } from "./DBIndex.js";
+
+/**
+ * Constant for "this collection", for a prop that holds the id of a row in the same collection, e.g. `ID(SELF)` for a parent.
+ *
+ * - Use it in `ID()`, `FOREIGN()` or `CASCADE()`. A collection does not exist yet when its own props are made, so it can not name itself.
+ * - The `Collection` constructor binds each `SELF` identifier in its props to itself, with its own value schema for the ids.
+ *
+ * @example const CHALLENGES = COLLECTION("challenges", KEY, { parent: NULLABLE(ID(SELF)) });
+ * @see https://shelving.cc/db/SELF
+ */
+export const SELF: unique symbol = Symbol("SELF");
+
+/**
+ * Type of `SELF`.
+ *
+ * @see https://shelving.cc/db/Self
+ */
+export type Self = typeof SELF;
 
 /**
  * What a database does with an identifier that points at another row.
@@ -22,9 +41,11 @@ export type IdentifierForeign = true | "cascade";
  *
  * @see https://shelving.cc/db/IdentifierSchemaOptions
  */
-export interface IdentifierSchemaOptions<I extends Identifier> extends ThroughSchemaOptions<I> {
-	/** The collection that the identifiers belong to. */
-	readonly collection: Collection<string, I, Data>;
+export interface IdentifierSchemaOptions<I extends Identifier> extends Omit<ThroughSchemaOptions<I>, "source"> {
+	/** The value schema of the collection's ids. Leave it out for `SELF`: the collection gives it when it binds the identifier. */
+	readonly source?: Schema<I> | undefined;
+	/** The collection that the identifiers belong to, or `SELF` for the collection that the prop is in. */
+	readonly collection: Collection<string, I, Data> | Self;
 	/**
 	 * Make the identifier a foreign key (see `IdentifierForeign`).
 	 * @default undefined
@@ -38,7 +59,7 @@ export interface IdentifierSchemaOptions<I extends Identifier> extends ThroughSc
  * - It validates with its source, the value schema of the collection's ids (e.g. `KEY` or `POSITIVE_INTEGER`).
  * - `collection` is the collection that the ids belong to. `Collection.id` is the identifier schema of the collection itself.
  * - `foreign` makes it a foreign key (see `IdentifierForeign`). A `DBMigrator` makes the foreign key, and `ConstraintsDBProvider` checks it.
- * - Make one with `ID()`, `FOREIGN()` or `CASCADE()`.
+ * - Make one with `ID()`, `FOREIGN()` or `CASCADE()`. Use `SELF` for the collection that the prop is in.
  *
  * @example const OWNER = new IdentifierSchema({ source: KEY, collection: USERS, foreign: true });
  * @see https://shelving.cc/db/IdentifierSchema
@@ -48,7 +69,11 @@ export class IdentifierSchema<I extends Identifier = Identifier> extends Through
 	 * The collection that the identifiers belong to.
 	 * @see https://shelving.cc/db/IdentifierSchema/collection
 	 */
-	readonly collection: Collection<string, I, Data>;
+	get collection(): Collection<string, I, Data> {
+		if (!this._collection) throw new UnexpectedError("SELF identifier is not in a collection", { caller: this.validate });
+		return this._collection;
+	}
+	private _collection: Collection<string, I, Data> | undefined;
 
 	/**
 	 * Whether the identifier is a foreign key, and what a delete of its target does (see `IdentifierForeign`).
@@ -56,11 +81,34 @@ export class IdentifierSchema<I extends Identifier = Identifier> extends Through
 	 */
 	readonly foreign: IdentifierForeign | undefined;
 
-	constructor({ collection, foreign, ...options }: IdentifierSchemaOptions<I>) {
-		super(options);
-		this.collection = collection;
+	constructor({ collection, foreign, source, ...options }: IdentifierSchemaOptions<I>) {
+		// A `SELF` identifier has no source until its collection binds it, so its source is a placeholder until then.
+		super({ ...options, source: source ?? (collection === SELF ? UNBOUND : _noSource()) });
+		this._collection = collection === SELF ? undefined : collection;
 		this.foreign = foreign;
 	}
+
+	/**
+	 * Bind a `SELF` identifier to the collection that its prop is in. The `Collection` constructor calls it, so you do not need to.
+	 * @see https://shelving.cc/db/IdentifierSchema/bind
+	 */
+	bind(collection: Collection<string, I, Data>): void {
+		if (this._collection) return;
+		this._collection = collection;
+		(this as { source: Schema<I> }).source = collection.id.source; // `as` needed: `source` is set one time, before any validation.
+	}
+}
+
+/** Placeholder source of a `SELF` identifier that is not in a collection yet. */
+class UnboundSchema extends Schema<never> {
+	validate(): never {
+		throw new UnexpectedError("SELF identifier is not in a collection", { caller: this.validate });
+	}
+}
+const UNBOUND = new UnboundSchema({});
+
+function _noSource(): never {
+	throw new UnexpectedError("IdentifierSchema needs a source");
 }
 
 /**
@@ -71,12 +119,14 @@ export class IdentifierSchema<I extends Identifier = Identifier> extends Through
  * - It validates like the collection's own ids, and has the same type.
  * - Use it for a link that the database does not check, e.g. an id in a list, or an id in nested data.
  *
- * @param collection The collection that the ids belong to.
+ * @param collection The collection that the ids belong to, or `SELF` for the collection that the prop is in. With `SELF`, the id type is `string` unless you give it, e.g. `ID<number>(SELF)`.
  * @example const POSTS = COLLECTION("posts", KEY, { owner: ID(USERS) });
  * @see https://shelving.cc/db/ID
  */
-export function ID<I extends Identifier>(collection: Collection<string, I, Data>): IdentifierSchema<I> {
-	return new IdentifierSchema({ source: collection.id.source, collection });
+export function ID<I extends Identifier = string>(collection: Self): IdentifierSchema<I>;
+export function ID<I extends Identifier>(collection: Collection<string, I, Data>): IdentifierSchema<I>;
+export function ID<I extends Identifier>(collection: Collection<string, I, Data> | Self): IdentifierSchema<I> {
+	return new IdentifierSchema({ source: collection === SELF ? undefined : collection.id.source, collection });
 }
 
 /**
@@ -88,12 +138,14 @@ export function ID<I extends Identifier>(collection: Collection<string, I, Data>
  * - A delete of a target that rows point at fails (`ON DELETE NO ACTION`).
  * - It validates like the collection's own ids, and has the same type.
  *
- * @param collection The collection that the ids belong to.
+ * @param collection The collection that the ids belong to, or `SELF` for the collection that the prop is in. With `SELF`, the id type is `string` unless you give it, e.g. `ID<number>(SELF)`.
  * @example const POSTS = COLLECTION("posts", KEY, { owner: FOREIGN(USERS) }, { indexes: [["owner"]] });
  * @see https://shelving.cc/db/FOREIGN
  */
-export function FOREIGN<I extends Identifier>(collection: Collection<string, I, Data>): IdentifierSchema<I> {
-	return new IdentifierSchema({ source: collection.id.source, collection, foreign: true });
+export function FOREIGN<I extends Identifier = string>(collection: Self): IdentifierSchema<I>;
+export function FOREIGN<I extends Identifier>(collection: Collection<string, I, Data>): IdentifierSchema<I>;
+export function FOREIGN<I extends Identifier>(collection: Collection<string, I, Data> | Self): IdentifierSchema<I> {
+	return new IdentifierSchema({ source: collection === SELF ? undefined : collection.id.source, collection, foreign: true });
 }
 
 /**
@@ -105,12 +157,14 @@ export function FOREIGN<I extends Identifier>(collection: Collection<string, I, 
  * - A delete of the target deletes the rows that point at it (`ON DELETE CASCADE`).
  * - It validates like the collection's own ids, and has the same type.
  *
- * @param collection The collection that the ids belong to.
+ * @param collection The collection that the ids belong to, or `SELF` for the collection that the prop is in. With `SELF`, the id type is `string` unless you give it, e.g. `ID<number>(SELF)`.
  * @example const POSTS = COLLECTION("posts", KEY, { owner: CASCADE(USERS) }, { indexes: [["owner"]] });
  * @see https://shelving.cc/db/CASCADE
  */
-export function CASCADE<I extends Identifier>(collection: Collection<string, I, Data>): IdentifierSchema<I> {
-	return new IdentifierSchema({ source: collection.id.source, collection, foreign: "cascade" });
+export function CASCADE<I extends Identifier = string>(collection: Self): IdentifierSchema<I>;
+export function CASCADE<I extends Identifier>(collection: Collection<string, I, Data>): IdentifierSchema<I>;
+export function CASCADE<I extends Identifier>(collection: Collection<string, I, Data> | Self): IdentifierSchema<I> {
+	return new IdentifierSchema({ source: collection === SELF ? undefined : collection.id.source, collection, foreign: "cascade" });
 }
 
 /**

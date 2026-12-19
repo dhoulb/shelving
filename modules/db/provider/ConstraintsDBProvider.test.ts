@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { CASCADE, COLLECTION, ConstraintsDBProvider, FOREIGN, INDEX, MemoryDBProvider } from "shelving/db";
+import { CASCADE, COLLECTION, ConstraintsDBProvider, FOREIGN, INDEX, MemoryDBProvider, SELF } from "shelving/db";
 import { RequiredError, ValueError } from "shelving/error";
 import { ARRAY, BOOLEAN, KEY, NULLABLE, NUMBER, STRING, VECTOR } from "shelving/schema";
 import type { Data } from "shelving/util/data";
@@ -190,6 +190,25 @@ describe("ConstraintsDBProvider: foreign keys", () => {
 		expect(await provider.countQuery(ARTICLES, {})).toBe(0);
 		expect(await provider.countQuery(COMMENTS, {})).toBe(0);
 		expect(await provider.countQuery(REPLIES, {})).toBe(0);
+	});
+	test("checks and cascades SELF props in the same collection", async () => {
+		const FOLDERS = COLLECTION(
+			"folders",
+			KEY,
+			{ parent: NULLABLE(CASCADE(SELF)), link: NULLABLE(FOREIGN(SELF)) },
+			{ indexes: [["parent"], ["link"]] },
+		);
+		const provider = new ConstraintsDBProvider(new MemoryDBProvider<string>(), FOLDERS);
+		await provider.setItem(FOLDERS, "root", { parent: null, link: null });
+		await provider.setItem(FOLDERS, "a", { parent: "root", link: null });
+		await provider.setItem(FOLDERS, "b", { parent: "a", link: null });
+		await provider.updateItem(FOLDERS, "b", { link: "b" }); // Points at itself.
+		await expect(provider.setItem(FOLDERS, "c", { parent: "nope", link: null })).rejects.toThrow(RequiredError);
+		await provider.setItem(FOLDERS, "d", { parent: null, link: "a" });
+		await expect(provider.deleteItem(FOLDERS, "root")).rejects.toThrow(ValueError); // "d" links to "a".
+		await provider.deleteItem(FOLDERS, "d");
+		await provider.deleteItem(FOLDERS, "root");
+		expect(await provider.countQuery(FOLDERS, {})).toBe(0);
 	});
 	test("checks foreign keys inside a transaction", async () => {
 		const provider = await _setup();

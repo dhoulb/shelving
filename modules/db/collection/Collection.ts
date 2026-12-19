@@ -1,6 +1,9 @@
 import { RequiredError } from "../../error/RequiredError.js";
+import { ArraySchema } from "../../schema/ArraySchema.js";
 import { DataSchema } from "../../schema/DataSchema.js";
+import { DictionarySchema } from "../../schema/DictionarySchema.js";
 import type { Schema, Schemas } from "../../schema/Schema.js";
+import { ThroughSchema } from "../../schema/ThroughSchema.js";
 import { UpdatesSchema } from "../../schema/UpdatesSchema.js";
 import { type ImmutableArray, isArray } from "../../util/array.js";
 import type { Data, LeafData, LeafDataPath } from "../../util/data.js";
@@ -155,6 +158,7 @@ export class Collection<N extends string = string, I extends Identifier = Identi
 		super({ ...dataSchema, props: dataSchema.props });
 		this.name = name;
 		this.id = new IdentifierSchema<I>({ source: id, collection: this });
+		for (const prop of Object.values<Schema<unknown>>(this.props)) _bindSelf(prop, this as Collection<string, Identifier, Data>); // Bind `SELF` identifiers once `this.id` exists.
 		this.item = new CollectionItemSchema<I, T>(this);
 		this.items = new CollectionItemsSchema<I, T>(this);
 		this.updates = new UpdatesSchema<T>({ data: this });
@@ -307,4 +311,14 @@ export function getDBTables(declarations: ImmutableArray<DBDeclaration>, caller:
 function _getIndex(collection: string, index: CollectionIndex): DBIndex {
 	const { keys, unique = false, why } = isArray(index) ? { keys: index, why: undefined } : index;
 	return (unique ? UNIQUE : INDEX)(collection, keys, why);
+}
+
+/**
+ * Bind each `SELF` identifier in a schema, its sources, its array and dictionary items, and its data props, to a collection.
+ */
+function _bindSelf(schema: Schema<unknown>, collection: Collection<string, Identifier, Data>): void {
+	if (schema instanceof IdentifierSchema) schema.bind(collection);
+	else if (schema instanceof ThroughSchema) _bindSelf(schema.source, collection);
+	else if (schema instanceof ArraySchema || schema instanceof DictionarySchema) _bindSelf(schema.items, collection);
+	else if (schema instanceof DataSchema) for (const prop of Object.values<Schema<unknown>>(schema.props)) _bindSelf(prop, collection);
 }

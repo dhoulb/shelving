@@ -56,12 +56,26 @@ const POSTS = COLLECTION("posts", KEY, { owner: FOREIGN(USERS), title: STRING },
 const COMMENTS = COLLECTION("comments", KEY, { post: CASCADE(POSTS), text: STRING }, { indexes: [["post"]] });
 ```
 
+A collection does not exist yet when its own props are made, so use `SELF` for a prop that points at a row in the same collection. The `Collection` constructor binds it to the collection, with the collection's own value schema. With `SELF`, the id type is `string` unless you give it, e.g. `ID<number>(SELF)`.
+
+```ts
+import { CASCADE, COLLECTION, ID, SELF } from "shelving/db";
+import { ARRAY, KEY, NULLABLE, STRING } from "shelving/schema";
+
+const FOLDERS = COLLECTION(
+	"folders",
+	KEY,
+	{ parent: NULLABLE(CASCADE(SELF)), links: ARRAY(ID(SELF)), name: STRING },
+	{ indexes: [["parent"]] },
+);
+```
+
 #### Ids point up to the owner
 
 Put an id on the child, and point it up to its owner: `post.owner → user`. Never point an id down from the owner to a child, e.g. `user.pinnedPost → post`. Put a "down" fact on the child: `post.pinned = true`.
 
 - The collections have no import cycles. `POSTS` imports `USERS`, and `USERS` does not import `POSTS`.
-- A collection can not point at itself, because the collection does not exist yet when its props are made. Use its value schema (e.g. `KEY`) for a link to a row in the same table.
+- A row can point at a row in its own table with `SELF`, e.g. a parent. The rows stay in one table, so this still shards by owner.
 - Rows shard cleanly by owner.
 
 ### Utility types
