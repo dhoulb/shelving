@@ -1,1 +1,1 @@
-import{Bt,wn,jo,Fr,Nl,vn,kl}from"../chunk-kswdzfg7.js";export{Bt as IMAGE_TYPES,jo as MEDIA_TYPES,wn as VIDEO_TYPES,Fr as getFileAccept,vn as getFileExtension,kl as requireFileExtension,Nl as splitFileExtension};
+import{Bt,vn,jo,Fr,Nl,Dn,kl}from"../chunk-mhgkg41j.js";export{Bt as IMAGE_TYPES,jo as MEDIA_TYPES,vn as VIDEO_TYPES,Fr as getFileAccept,Dn as getFileExtension,kl as requireFileExtension,Nl as splitFileExtension};
