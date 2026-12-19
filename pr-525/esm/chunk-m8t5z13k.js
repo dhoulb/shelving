@@ -1,2 +1,0 @@
-import{r}from"./chunk-cfmx4tq6.js";function vc(t){return typeof t==="function"&&t.toString().startsWith("class")}function Dc(t,e){return t instanceof e}function Vl(t,e){if(!(t instanceof e))throw new r(`Must be instance of class "${e.name}"`,{received:t,expected:e,caller:Vl})}function q(t,e){let n=Object.getOwnPropertyDescriptor(t,e);return n&&typeof n.get==="function"?n.get:void 0}function Qo(t,e){let n=Object.getOwnPropertyDescriptor(t.constructor.prototype,e);return n&&typeof n.set==="function"?n.set:void 0}
-export{vc,Dc,Vl,q,Qo};

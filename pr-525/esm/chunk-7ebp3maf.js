@@ -1,2 +1,0 @@
-import{at}from"./chunk-pnrc1sm0.js";import{r}from"./chunk-cfmx4tq6.js";function pt(e){return e instanceof Set}function da(e,t=da){if(!pt(e))throw new r("Must be set",{received:e,caller:t})}function Zp(e){return pt(e)?e:new Set(e)}function em(e,t){return t>e.size?e:new Set(at(e,t))}function fa(e,t){return e.has(t)}function ya(e,t,n=ya){if(!fa(e,t))throw new r("Item must exist in set",{item:t,set:e,caller:n})}function tm(e,t){return e.add(t),t}function rm(e,...t){for(let n of t)e.add(n)}function nm(e,...t){for(let n of t)e.delete(n)}
-export{pt,da,Zp,em,fa,ya,tm,rm,nm};
