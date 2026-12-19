@@ -1,0 +1,3 @@
+import{S}from"./chunk-bkxwq9g9.js";import{n}from"./chunk-d9ytvhjx.js";import{Ae}from"./chunk-th30awpv.js";function Bo(e){return typeof e==="object"&&e!==null&&"type"in e}function qp(e){return e===null||typeof e==="string"||Bo(e)||n(e)}function ws(e){if(typeof e==="string")return e;if(Bo(e)){if(e.type==="br")return`
+`;return ws(e.props.children)}if(S(e)){let t="";for(let r of e)t+=ws(r);return t}return""}function*ee(e){if(Bo(e))yield e;else if(S(e))for(let t of e)yield*ee(t)}function Bp(e,t){return Ae(ee(e),t)}function*fr(e,t){for(let r of ee(e))if(t(r))yield r}function $p(e,t){if(!e)return t;if(!t)return e;return[e,t]}
+export{Bo,qp,ws,ee,Bp,fr,$p};
