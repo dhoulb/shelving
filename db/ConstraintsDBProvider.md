@@ -11,8 +11,8 @@ Database provider that checks each query against the declared indexes, and check
 - A query that no declared index covers throws a `RequiredError` that names the collection, the query and the index it needs, so you can copy the index into the code.
 - A query that reads a key in `CollectionOptions.unindexed` needs an index with exactly its keys, because Firestore has no single-field index for that key.
 - A write that gives two items the same values for the keys of a `UNIQUE()` index throws a `ValueError`. An item with a `null` or missing value in a key is not checked, as in PostgreSQL.
-- A write that sets a `FOREIGN()` or `CASCADE()` prop to the id of an item that does not exist throws a `RequiredError`.
-- A delete of an item that a `FOREIGN()` prop in a declared collection points at throws a `ValueError`. A delete of an item that a `CASCADE()` prop points at deletes the items that point at it too, and their own cascades.
+- A write that sets a `FOREIGN()` prop to the id of an item that does not exist throws a `RequiredError`.
+- A delete of an item that a `FOREIGN()` prop (with no cascade) in a declared collection points at throws a `ValueError`. A delete of an item that a `FOREIGN(x, true)` prop points at deletes the items that point at it too, and their own cascades.
 - A delete reads every item it deletes before it deletes any, so a `ValueError` leaves the data as it was. The deletes are not atomic: call it in `transact()` when that matters.
 - Use it in tests and development, to find a missing index or a broken link before you deploy. `getDBLintPlugin()` checks the queries in your code before they run. Production does not need it: PostgreSQL makes real foreign keys, and a query with no index is only slower. It adds a little time to each operation.
 
@@ -29,13 +29,13 @@ Checks each query against the declared indexes, and checks foreign keys, before 
 
 ## Foreign keys
 
-It checks each `FOREIGN()` and `CASCADE()` prop (see `IdentifierSchema`), the same as PostgreSQL does with the foreign keys that `PostgresMigrator` makes. This lets a Memory or Firestore test catch a broken link.
+It checks each `FOREIGN()` prop (see `IdentifierSchema`), the same as PostgreSQL does with the foreign keys that `PostgresMigrator` makes. This lets a Memory or Firestore test catch a broken link.
 
 - A write (`addItem()`, `setItem()`, `updateItem()`, `upsertItem()`, `setQuery()`, `updateQuery()`) that sets a foreign key prop to the id of an item that does not exist throws `RequiredError`. A `null` points at nothing, so it passes.
 - A delete of an item that a `FOREIGN()` prop points at throws `ValueError`. It finds the rows with a query on the prop, in each collection in its list.
-- A delete of an item that a `CASCADE()` prop points at deletes the rows that point at it, then their own cascades.
+- A delete of an item that a `FOREIGN(x, true)` prop points at deletes the rows that point at it, then their own cascades.
 - It reads every item that a delete reaches before it deletes any, so a `ValueError` leaves the data as it was. The deletes are not atomic: call it in `DBProvider.transact()` when that matters.
-- Firestore has no foreign keys, so a `FOREIGN()` or `CASCADE()` prop is a link only there. Delete the child items in code: this provider makes a test fail when you forget.
+- Firestore has no foreign keys, so a `FOREIGN()` prop is a link only there. Delete the child items in code: this provider makes a test fail when you forget.
 
 ## Rules
 
@@ -71,12 +71,12 @@ await provider.getQuery(POSTS, { owner: "dave", $order: "when" });
 Check one query without running it with `ConstraintsDBProvider.checkQuery()`.
 
 ```ts
-import { CASCADE, COLLECTION, ConstraintsDBProvider, FOREIGN, MemoryDBProvider, STRING_ID } from "shelving/db";
+import { COLLECTION, ConstraintsDBProvider, FOREIGN, MemoryDBProvider, STRING_ID } from "shelving/db";
 import { STRING } from "shelving/schema";
 
 const USERS = COLLECTION("users", STRING_ID, { name: STRING });
 const POSTS = COLLECTION("posts", STRING_ID, { owner: FOREIGN(USERS), title: STRING }, { indexes: [["owner"]] });
-const COMMENTS = COLLECTION("comments", STRING_ID, { post: CASCADE(POSTS), text: STRING }, { indexes: [["post"]] });
+const COMMENTS = COLLECTION("comments", STRING_ID, { post: FOREIGN(POSTS, true), text: STRING }, { indexes: [["post"]] });
 
 const provider = new ConstraintsDBProvider(new MemoryDBProvider(), USERS, POSTS, COMMENTS);
 
@@ -123,6 +123,6 @@ const provider = new ConstraintsDBProvider(new MemoryDBProvider(), POSTS, USERS,
 
 ## Methods
 
-- [ConstraintsDBProvider.checkForeignKeys()](ConstraintsDBProvider/checkForeignKeys.md): Check that each FOREIGN() or CASCADE() prop in some data points at an item that exists.
+- [ConstraintsDBProvider.checkForeignKeys()](ConstraintsDBProvider/checkForeignKeys.md): Check that each FOREIGN() prop in some data points at an item that exists.
 - [ConstraintsDBProvider.checkUnique()](ConstraintsDBProvider/checkUnique.md): Check that items do not break a UNIQUE() index on their table: no two items have the same values for its keys.
 - [ConstraintsDBProvider.checkQuery()](ConstraintsDBProvider/checkQuery.md): Check that a declared index covers a query.

@@ -24,7 +24,7 @@ const POSTS = COLLECTION(
 );
 ```
 
-`ID()`, `FOREIGN()` and `CASCADE()` make a prop that holds the id of a row in another collection. `FOREIGN()` and `CASCADE()` are foreign keys: `PostgresMigrator` makes them, and `ConstraintsDBProvider` checks them in tests. Ids point up to the owner (`post.owner → user`), never down. See `IdentifierSchema` for the rules.
+`ID()`, `FOREIGN()` make a prop that holds the id of a row in another collection. `FOREIGN()` are foreign keys: `PostgresMigrator` makes them, and `ConstraintsDBProvider` checks them in tests. Ids point up to the owner (`post.owner → user`), never down. See `IdentifierSchema` for the rules.
 
 `Collection` is the single source of truth for both runtime validation and TypeScript types. All provider methods are generic over the collection so the compiler tracks `id` and `data` types automatically.
 
@@ -152,8 +152,8 @@ See the `shelving/react` module for full usage.
 - [getDBName()](db/getDBName.md): Get the name of an index or constraint that shelving makes, with the shelving_ prefix, so a migrator knows that it owns it.
 - [ID()](db/ID.md): Create an IdentifierSchema for the id of a row in a collection, with no foreign key.
 - [FOREIGN()](db/FOREIGN.md): Create an IdentifierSchema for a foreign key: the id of a row in a collection that must exist.
-- [CASCADE()](db/CASCADE.md): Create an IdentifierSchema for a foreign key that deletes the row when its target is deleted.
-- [getDBForeignKeys()](db/getDBForeignKeys.md): Get the foreign keys of a collection: each top-level prop that is a FOREIGN() or CASCADE() identifier.
+- [getDBForeignKeys()](db/getDBForeignKeys.md): Get the foreign keys of a collection: each top-level prop that is a FOREIGN() identifier.
+- [getDBJoins()](db/getDBJoins.md): Get the steps of a join on a collection, from its join keys.
 - [getDBLintPlugin()](db/getDBLintPlugin.md): Get a lint plugin whose query-index rule checks each query in the code against the declared indexes, before the code runs.
 - [replayOperations()](db/replayOperations.md): Replay a list of database operations onto a provider, re-issuing each one in order.
 
@@ -198,6 +198,7 @@ See the `shelving/react` module for full usage.
 - [DBQueryIndex](db/DBQueryIndex.md): The index that a query needs: its equality keys, in any order, then its sequence keys, in order.
 - [IdentifierSchemaOptions](db/IdentifierSchemaOptions.md): Allowed options for IdentifierSchema.
 - [DBForeignKey](db/DBForeignKey.md): Foreign key on a collection's table, as getDBForeignKeys() returns it.
+- [DBJoin](db/DBJoin.md): One step of a join, as getDBJoins() returns it.
 - [DBLintRule](db/DBLintRule.md): Lint rule in the shape that bun lint and ESLint plugins use.
 - [DBLintPlugin](db/DBLintPlugin.md): Lint plugin in the shape that bun lint and ESLint read from the plugins of eslint.config.js.
 - [SQLMigratorOptions](db/SQLMigratorOptions.md): Allowed options for SQLMigrator.
@@ -206,6 +207,7 @@ See the `shelving/react` module for full usage.
 
 - [CollectionIndexKeys](db/CollectionIndexKeys.md): Keys of an index on a collection, in order, in the same syntax as $order in a Query.
 - [CollectionIndex](db/CollectionIndex.md): Index that a collection declares in CollectionOptions.indexes: a list of keys, or an object with the keys and options.
+- [ResolveSelf](db/ResolveSelf.md): Replace the placeholder id type of each SELF prop with the collection's own id type I.
 - [CollectionName](db/CollectionName.md): Extract the string name from a Collection instance.
 - [CollectionIdentifier](db/CollectionIdentifier.md): Extract the Identifier type from a Collection instance.
 - [CollectionData](db/CollectionData.md): Extract the Data type from a Collection instance.
@@ -218,8 +220,14 @@ See the `shelving/react` module for full usage.
 - [CollectionsDatabase](db/CollectionsDatabase.md): Convert a Collections array type to a database-style object mapping in { name: data } format.
 - [DBDeclaration](db/DBDeclaration.md): Something that declares database structure: a collection (with its own indexes), or an index outside a collection (see INDEX()).
 - [DBIndexKey](db/DBIndexKey.md): One key of a DBIndex, with its mode.
-- [Self](db/Self.md): Constant for "this collection": STRING_SELF or INTEGER_SELF.
+- [Self](db/Self.md): Type of SELF, the constant for "this collection".
+- [SelfIdentifier](db/SelfIdentifier.md): Placeholder type for the id of a SELF identifier. COLLECTION() replaces it with the collection's own id type (see ResolveSelf).
 - [IdentifierForeign](db/IdentifierForeign.md): What a database does with an identifier that points at another row.
+- [JoinProp](db/JoinProp.md): Props of a collection that hold an identifier (ID() or FOREIGN()), or an array of identifiers, so a join can follow them.
+- [JoinKey](db/JoinKey.md): Key of a join: an identifier prop of a collection, or a dotted path that follows identifiers through more collections, up to 3 steps.
+- [JoinTarget](db/JoinTarget.md): Target collection of a join key on a collection.
+- [JoinedItems](db/JoinedItems.md): Result of DBProvider.getJoinedQuery(): the items of the base collection, then the items of each join key's target collection, in the order of the keys.
+- [JoinedItem](db/JoinedItem.md): Result of DBProvider.getJoinedItem(): the item (or undefined), then the items of each join key's target collection, in the order of the keys.
 - [SQLTableColumn](db/SQLTableColumn.md): Column definition in a live SQL table, pairing a column name with its raw definition statement.
 - [SQLTable](db/SQLTable.md): Existing SQL table schema keyed by column name, as read back from the database.
 - [SQLTableIndex](db/SQLTableIndex.md): Index in a live SQL table that a migrator owns, as read back from the database.
@@ -233,5 +241,4 @@ See the `shelving/react` module for full usage.
 
 - [STRING_ID](db/STRING_ID.md): Schema for a string id: 1 to 36 characters of a-z, A-Z, 0-9 and -.
 - [INTEGER_ID](db/INTEGER_ID.md): Schema for an integer id: a whole number from 1 to 2,147,483,647.
-- [STRING_SELF](db/STRING_SELF.md): Constant for "this collection" in a STRING_ID collection, for a prop that holds the id of a row in the same collection, e.g. ID(STRING_SELF) for a parent.
-- [INTEGER_SELF](db/INTEGER_SELF.md): Constant for "this collection" in an INTEGER_ID collection, for a prop that holds the id of a row in the same collection, e.g. ID(INTEGER_SELF) for a parent.
+- [SELF](db/SELF.md): Constant for "this collection", for a prop that holds the id of a row in the same collection, e.g. ID(SELF) for a parent.

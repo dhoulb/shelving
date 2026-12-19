@@ -10,20 +10,20 @@ Sugar factory for `OptionalSchema`.
 ## Signatures
 
 ```ts
-OPTIONAL(source: Schema<T>): OptionalSchema<T>
+OPTIONAL(source: S): OptionalSchema<ValidatorType<S>> & { readonly source: S }
 ```
 
 ## Parameters
 
 | Param | Type | Description |
 | --- | --- | --- |
-| `source` | `Schema<T>` | Source schema to wrap. |
+| `source` | `S` | Source schema to wrap. |
 
 ## Returns
 
 | Type | Description |
 | --- | --- |
-| `OptionalSchema<T>` |  |
+| `OptionalSchema<ValidatorType<S>> & { readonly source: S }` |  |
 
 ## Examples
 

@@ -8,35 +8,34 @@ Create an `IdentifierSchema` for a foreign key: the id of a row in a collection 
 Sugar factory for `IdentifierSchema`.
 
 - A write needs the target row to exist.
-- A delete of a target that rows point at fails (`ON DELETE NO ACTION`).
+- A delete of a target that rows point at fails (`ON DELETE NO ACTION`), or with `cascade`, deletes those rows too (`ON DELETE CASCADE`).
 - It validates like the collection's own ids, and has the same type.
 
 ## Signatures
 
 ```ts
-FOREIGN(collection: typeof STRING_SELF): IdentifierSchema<string>
-FOREIGN(collection: typeof INTEGER_SELF): IdentifierSchema<number>
-FOREIGN(collection: Collection<string, I, Data>): IdentifierSchema<I>
+FOREIGN(collection: Self, cascade?: boolean): IdentifierSchema<SelfIdentifier, Self>
+FOREIGN(collection: C, cascade?: boolean): IdentifierSchema<CollectionIdentifier<C>, C>
 ```
 
 ## Parameters
 
 | Param | Type | Description |
 | --- | --- | --- |
-| `collection` | `typeof STRING_SELF` | The collection that the ids belong to, or `STRING_SELF` / `INTEGER_SELF` for the collection that the prop is in. |
-| `collection` | `typeof INTEGER_SELF` |  |
-| `collection` | `Collection<string, I, Data>` |  |
+| `collection` | `Self` | The collection that the ids belong to, or `SELF` for the collection that the prop is in. |
+| `cascade` | `boolean` | Delete the rows that point at a target when the target is deleted. Optional. |
+| `collection` | `C` |  |
+| `cascade` | `boolean` | Optional. |
 
 ## Returns
 
 | Type | Description |
 | --- | --- |
-| `IdentifierSchema<string>` |  |
-| `IdentifierSchema<number>` |  |
-| `IdentifierSchema<I>` |  |
+| `IdentifierSchema<SelfIdentifier, Self>` |  |
+| `IdentifierSchema<CollectionIdentifier<C>, C>` |  |
 
 ## Examples
 
 ```ts
-const POSTS = COLLECTION("posts", STRING_ID, { owner: FOREIGN(USERS) }, { indexes: [["owner"]] });
+const POSTS = COLLECTION("posts", STRING_ID, { owner: FOREIGN(USERS, true) }, { indexes: [["owner"]] });
 ```

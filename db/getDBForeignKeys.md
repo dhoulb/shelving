@@ -3,7 +3,7 @@
 - Kind: function
 - Import: `import { getDBForeignKeys } from "shelving/db";`
 
-Get the foreign keys of a collection: each top-level prop that is a `FOREIGN()` or `CASCADE()` identifier.
+Get the foreign keys of a collection: each top-level prop that is a `FOREIGN()` identifier.
 
 - A prop can be `NULLABLE()` or `OPTIONAL()`. A `null` value points at nothing.
 - An id in an array or in nested data is not a foreign key. It is a link only.

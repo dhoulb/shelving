@@ -3,7 +3,7 @@
 - Kind: method
 - Member of: `ConstraintsDBProvider`
 
-Check that each `FOREIGN()` or `CASCADE()` prop in some data points at an item that exists.
+Check that each `FOREIGN()` prop in some data points at an item that exists.
 
 - A prop that is `null` or not in the data points at nothing, so it passes.
 

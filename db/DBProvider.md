@@ -104,4 +104,6 @@ const provider = new MemoryDBProvider();
 - [DBProvider.deleteQuery()](DBProvider/deleteQuery.md): Delete every item matching a query.
 - [DBProvider.getFirst()](DBProvider/getFirst.md): Get the first item matching a query, or undefined if there are none.
 - [DBProvider.requireFirst()](DBProvider/requireFirst.md): Get the first item matching a query, or throw if there are none.
+- [DBProvider.getJoinedQuery()](DBProvider/getJoinedQuery.md): Get the items that match a query, and the items that their identifiers point at, in one call.
+- [DBProvider.getJoinedItem()](DBProvider/getJoinedItem.md): Get an item by its id, and the items that its identifiers point at, in one call.
 - [DBProvider.transact()](DBProvider/transact.md): Run a callback as a single atomic transaction — every write made through the callback's provider is committed together, or not at all.

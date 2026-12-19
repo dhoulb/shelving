@@ -13,26 +13,23 @@ Sugar factory for `IdentifierSchema`.
 ## Signatures
 
 ```ts
-ID(collection: typeof STRING_SELF): IdentifierSchema<string>
-ID(collection: typeof INTEGER_SELF): IdentifierSchema<number>
-ID(collection: Collection<string, I, Data>): IdentifierSchema<I>
+ID(collection: Self): IdentifierSchema<SelfIdentifier, Self>
+ID(collection: C): IdentifierSchema<CollectionIdentifier<C>, C>
 ```
 
 ## Parameters
 
 | Param | Type | Description |
 | --- | --- | --- |
-| `collection` | `typeof STRING_SELF` | The collection that the ids belong to, or `STRING_SELF` / `INTEGER_SELF` for the collection that the prop is in. |
-| `collection` | `typeof INTEGER_SELF` |  |
-| `collection` | `Collection<string, I, Data>` |  |
+| `collection` | `Self` | The collection that the ids belong to, or `SELF` for the collection that the prop is in. |
+| `collection` | `C` |  |
 
 ## Returns
 
 | Type | Description |
 | --- | --- |
-| `IdentifierSchema<string>` |  |
-| `IdentifierSchema<number>` |  |
-| `IdentifierSchema<I>` |  |
+| `IdentifierSchema<SelfIdentifier, Self>` |  |
+| `IdentifierSchema<CollectionIdentifier<C>, C>` |  |
 
 ## Examples
 

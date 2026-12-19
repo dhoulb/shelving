@@ -12,7 +12,7 @@ Get the Firestore index config for a set of collections and indexes, as plain da
   - The keys in `CollectionOptions.unindexed`.
   - Each prop that is in no declared index on its table and is costly to index: an array, a dictionary, a data object, a vector, or a string with no `max` or a `max` over 500.
   - Every prop of a table with no declared index, because only `id` reads it.
-- Firestore has no foreign keys, so `FOREIGN()` and `CASCADE()` props are links only here. The config only lists indexes, so a schema made for PostgreSQL still makes a Firestore config.
+- Firestore has no foreign keys, so `FOREIGN()` props are links only here. The config only lists indexes, so a schema made for PostgreSQL still makes a Firestore config.
 
 ## Signatures
 

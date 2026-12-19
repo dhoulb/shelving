@@ -1,1 +1,1 @@
-import{is}from"../chunk-mwgy9xzy.js";export{is as LeftIcon};
+import{ls}from"../chunk-tycq0mvq.js";export{ls as LeftIcon};
