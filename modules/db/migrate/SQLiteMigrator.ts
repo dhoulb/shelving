@@ -6,7 +6,8 @@ import type { Schema } from "../../schema/Schema.js";
 import type { ImmutableArray } from "../../util/array.js";
 import type { Data } from "../../util/data.js";
 import type { Identifier } from "../../util/item.js";
-import { type Collection, isDBIndexName } from "../collection/Collection.js";
+import type { Collection } from "../collection/Collection.js";
+import { isDBIndexName } from "../collection/DBIndex.js";
 import type { SQLProvider } from "../provider/SQLProvider.js";
 import { type SQLMigration, SQLMigrator, type SQLTable, type SQLTableColumn, type SQLTableIndex } from "./SQLMigrator.js";
 
@@ -14,7 +15,7 @@ import { type SQLMigration, SQLMigrator, type SQLTable, type SQLTableColumn, typ
  * SQLite (and Cloudflare D1) migrator that uses `sqlite_master` as the schema source of truth.
  *
  * - Tables use `STRICT` mode. Booleans are `INTEGER`, and JSON props are `TEXT` with a `json_valid()` check.
- * - Indexes use `CREATE INDEX IF NOT EXISTS`. Vector indexes are not supported.
+ * - Indexes use `CREATE INDEX IF NOT EXISTS`. Vector and array (`key[]`) indexes are not supported.
  *
  * @see https://shelving.cc/db/SQLiteMigrator
  */

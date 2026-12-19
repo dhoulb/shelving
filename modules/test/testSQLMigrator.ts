@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { COLLECTION } from "../db/collection/Collection.js";
+import { UNIQUE_INDEX } from "../db/collection/DBIndex.js";
 import type { SQLMigrator, SQLMigratorOptions } from "../db/migrate/SQLMigrator.js";
 import type { SQLProvider } from "../db/provider/SQLProvider.js";
 import { ARRAY } from "../schema/ArraySchema.js";
@@ -109,6 +110,10 @@ export function testSQLMigrator(
 			await provider.setItem(_V1, "x", { a: "A", b: 1, c: true });
 			await expect(provider.setItem(_V1, "y", { a: "B", b: 2, c: true })).rejects.toThrow(); // The unique index rejects a second `c: true`.
 
+			// The same index declared outside the collection has the same name, so it is not dropped.
+			const dropper = await createMigrator({ drop: true });
+			expect(await dropper.getMigrations(_V1_DROPPED, UNIQUE_INDEX("migrated", ["c"]))).toEqual([]);
+
 			// Without the drop option, the index that is not listed stays.
 			await migrator.migrate(_V1_DROPPED);
 			const held = await migrator.getMigrations(_V1_DROPPED);
@@ -117,7 +122,6 @@ export function testSQLMigrator(
 			expect(held[0]?.sql).toContain("shelving_migrated_c_unique");
 
 			// With the drop option, it is dropped.
-			const dropper = await createMigrator({ drop: true });
 			await dropper.migrate(_V1_DROPPED);
 			expect(await dropper.getMigrations(_V1_DROPPED)).toEqual([]);
 			await provider.setItem(_V1, "y", { a: "B", b: 2, c: true });

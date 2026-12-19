@@ -3,7 +3,7 @@ import { SQL } from "bun";
 import { BunPostgresProvider } from "shelving/bun";
 import { COLLECTION, Collection, MemoryDBProvider, PostgresMigrator } from "shelving/db";
 import { UnsupportedError } from "shelving/error";
-import { NUMBER, STRING, VECTOR } from "shelving/schema";
+import { ARRAY, NUMBER, STRING, VECTOR } from "shelving/schema";
 import type { Data } from "shelving/util/data";
 import { BASICS_COLLECTION, basic1, basic2, basic999, testDBDifferential, testDBProvider, testSQLMigrator } from "../test/index.js";
 
@@ -234,6 +234,21 @@ if (POSTGRES_URL) {
 			expect(items.map(({ id }) => id)).toEqual((await memory.getQuery(DOCS, query)).map(({ id }) => id));
 			expect(items[0]?.vector).toEqual(new Float32Array([1, 0, 0]));
 			expect((await provider.getItem(DOCS, "c"))?.vector).toEqual(new Float32Array([0.5, 0.5, 0]));
+		});
+
+		test("makes a GIN index on an array key, which a contains query can use", async () => {
+			const TAGGED = COLLECTION("tagged", STRING, { tags: ARRAY(STRING) }, { indexes: [["tags[]"]] });
+			await provider.exec`DROP TABLE IF EXISTS ${provider.sqlIdentifier("tagged")}`;
+			const migrator = new PostgresMigrator(provider);
+			await migrator.migrate(TAGGED);
+			expect(await migrator.getMigrations(TAGGED)).toEqual([]);
+			const rows = await provider.exec<{
+				def: string;
+			}>`SELECT indexdef AS ${provider.sqlIdentifier("def")} FROM pg_indexes WHERE indexname = ${TAGGED.indexes[0]?.name}`;
+			expect(rows[0]?.def).toContain("USING gin (tags)");
+			await provider.setItem(TAGGED, "a", { tags: ["x", "y"] });
+			await provider.setItem(TAGGED, "b", { tags: ["y"] });
+			expect((await provider.getQuery(TAGGED, { "tags[]": "x" })).map(({ id }) => id)).toEqual(["a"]);
 		});
 
 		test("migrate() calls at the same time take turns and all succeed", async () => {

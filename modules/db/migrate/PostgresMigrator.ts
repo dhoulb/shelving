@@ -14,7 +14,8 @@ import { getDelay } from "../../util/async.js";
 import type { Data } from "../../util/data.js";
 import type { Identifier } from "../../util/item.js";
 import { getSource } from "../../util/source.js";
-import { type Collection, type DBIndex, isDBIndexName } from "../collection/Collection.js";
+import type { Collection } from "../collection/Collection.js";
+import { type DBIndex, isDBIndexName } from "../collection/DBIndex.js";
 import type { SQLProvider } from "../provider/SQLProvider.js";
 import { type SQLMigration, SQLMigrator, type SQLTable, type SQLTableColumn, type SQLTableIndex } from "./SQLMigrator.js";
 
@@ -42,7 +43,7 @@ type PostgreSQLColumnRow = {
  * - Types match what Bun's PostgreSQL client reads back: `text`, `integer`, `double precision`, `boolean`, and `jsonb` for JSON props.
  * - Dates are `text`, because the client reads a `date` column as a `Date` object, not the string that `DateSchema` makes.
  * - Vectors are pgvector `vector(size)` columns. The migrator runs `CREATE EXTENSION IF NOT EXISTS vector` before it makes one.
- * - Indexes use `CREATE INDEX CONCURRENTLY`, so writes to the table do not stop while the index builds. An index on a vector is an HNSW index with `vector_ip_ops`, which nearest queries (`key~`) use.
+ * - Indexes use `CREATE INDEX CONCURRENTLY`, so writes to the table do not stop while the index builds. An index on a vector is an HNSW index with `vector_ip_ops`, which nearest queries (`key~`) use. An index on one array key (`key[]`) is a GIN index, which `key[]` filters use.
  * - `migrate()` and `migrateSQL()` hold a PostgreSQL advisory lock on one connection, so only one migrator changes the database at a time. Another migrator waits for the lock.
  *
  * @see https://shelving.cc/db/PostgresMigrator
@@ -109,14 +110,20 @@ export class PostgresMigrator<T extends SQLProvider<never, never> = SQLProvider>
 		return rows.filter(({ name, table }) => isDBIndexName(name) && tables.includes(table));
 	}
 
-	/** Make the index with `CONCURRENTLY`, and make an index on a vector with HNSW. */
+	/** Make the index with `CONCURRENTLY`, make an index on a vector with HNSW, and make an index on an array key (`key[]`) with GIN. */
 	override getCreateIndexQuery<T extends Data>(collection: Collection<string, Identifier, T>, index: DBIndex): string {
-		const { name, orders, unique } = index;
-		const [first] = orders;
+		const { name, keys, unique } = index;
+		const [first] = keys;
+		const prefix = `CREATE INDEX CONCURRENTLY IF NOT EXISTS ${this.quoteIdentifier(name)} ON ${this.quoteIdentifier(collection.name)}`;
 		if (first && this.isVectorSchema(this.getIndexSchema(collection, index, first.key))) {
-			if (orders.length > 1 || unique || first.direction === "desc")
+			if (keys.length > 1 || unique || first.mode !== "asc")
 				throw new UnsupportedError(`Vector index "${name}" must have one ascending key and not be unique`, { received: index });
-			return `CREATE INDEX CONCURRENTLY IF NOT EXISTS ${this.quoteIdentifier(name)} ON ${this.quoteIdentifier(collection.name)} USING hnsw (${this.quoteIdentifier(first.key.join("."))} vector_ip_ops);`;
+			return `${prefix} USING hnsw (${this.quoteIdentifier(first.key.join("."))} vector_ip_ops);`;
+		}
+		if (keys.some(k => k.mode === "contains")) {
+			if (!first || keys.length > 1 || unique)
+				throw new UnsupportedError(`Array index "${name}" must have one key and not be unique`, { received: index });
+			return `${prefix} USING gin (${this.quoteIdentifier(first.key.join("."))});`;
 		}
 		return super.getCreateIndexQuery(collection, index).replace(/^CREATE (UNIQUE )?INDEX /, "CREATE $1INDEX CONCURRENTLY ");
 	}

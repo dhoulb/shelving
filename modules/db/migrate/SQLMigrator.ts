@@ -15,7 +15,8 @@ import { type ImmutableArray, isArray } from "../../util/array.js";
 import type { Data } from "../../util/data.js";
 import type { Identifier } from "../../util/item.js";
 import { getSource } from "../../util/source.js";
-import type { Collection, DBIndex } from "../collection/Collection.js";
+import { type Collection, type DBDeclaration, getDBTables } from "../collection/Collection.js";
+import type { DBIndex } from "../collection/DBIndex.js";
 import type { SQLProvider } from "../provider/SQLProvider.js";
 import { DBMigrator } from "./DBMigrator.js";
 
@@ -83,7 +84,7 @@ export interface SQLMigratorOptions {
  * - A table has an `id` column, then one column for each top-level prop, the same layout that `SQLProvider` reads and writes.
  * - Scalar props get a typed column. Arrays, dictionaries and nested data get a JSON column.
  * - Prop columns allow `NULL`, so a column added to an existing table needs no default.
- * - Indexes in `Collection.indexes` are made when they are missing. An index that the migrator made, on a table it migrates, is dropped when the collection no longer lists it.
+ * - Indexes in `Collection.indexes`, and indexes from `INDEX()` in the list, are made when they are missing. An index that the migrator made, on a table it migrates, is dropped when no collection or `INDEX()` in the list declares it.
  * - Statements that drop a column or an index only run with the `drop` option (see `SQLMigratorOptions`).
  * - Subclasses implement backend-specific schema inspection and column definitions (e.g. SQLite, PostgreSQL).
  *
@@ -102,9 +103,9 @@ export abstract class SQLMigrator<T extends SQLProvider<never, never> = SQLProvi
 	}
 
 	/** Run each statement from `getMigrations()` against the provider in order, except the statements that are `held`. */
-	async migrate(...collections: ImmutableArray<Collection<string, Identifier, Data>>): Promise<void> {
+	async migrate(...declarations: ImmutableArray<DBDeclaration>): Promise<void> {
 		await this.lock(async migrator => {
-			for (const { sql, held } of await migrator.getMigrations(...collections))
+			for (const { sql, held } of await migrator.getMigrations(...declarations))
 				if (!held) await migrator.provider.exec(_getTemplateStrings(sql));
 		});
 	}
@@ -135,16 +136,19 @@ export abstract class SQLMigrator<T extends SQLProvider<never, never> = SQLProvi
 	}
 
 	/**
-	 * Compute the SQL statements needed to bring the tables into line with the given collection schemas and their indexes, without executing them.
+	 * Compute the SQL statements needed to bring the tables into line with the given collection schemas and indexes, without executing them.
 	 *
 	 * - Lists every statement, also the statements that `migrate()` holds back (their `held` is `true`).
 	 *
-	 * @param collections The collections whose schemas and indexes (see `Collection.indexes`) the tables should match.
+	 * @param declarations The collections whose schemas and indexes (see `Collection.indexes`) the tables should match, and indexes from `INDEX()`.
 	 * @returns Promise resolving to the ordered list of SQL migration statements.
-	 * @example const migrations = await migrator.getMigrations(USERS, POSTS)
+	 * @throws `RequiredError` if an index from `INDEX()` is on a table that no collection in the list has.
+	 * @example const migrations = await migrator.getMigrations(USERS, POSTS, INDEX("posts", ["owner", "!when"]))
 	 * @see https://shelving.cc/db/SQLMigrator/getMigrations
 	 */
-	async getMigrations(...collections: ImmutableArray<Collection<string, Identifier, Data>>): Promise<ImmutableArray<SQLMigration>> {
+	async getMigrations(...declarations: ImmutableArray<DBDeclaration>): Promise<ImmutableArray<SQLMigration>> {
+		const tables = getDBTables(declarations, this.getMigrations);
+		const collections = tables.map(t => t.collection);
 		const existing = new Set(await this.getTables());
 		const migrations: SQLMigration[] = [...(await this.getSetupMigrations(collections))];
 		for (const collection of collections) {
@@ -152,13 +156,11 @@ export abstract class SQLMigrator<T extends SQLProvider<never, never> = SQLProvi
 			migrations.push(...this.getTableMigrations(collection, table));
 		}
 
-		// Make the missing indexes, then drop the owned indexes that are not listed, on the tables this run migrates.
-		const tables = Array.from(new Set(collections.map(c => c.name)));
-		const live = new Map((tables.length ? await this.getIndexes(tables) : []).map(i => [i.name, i]));
+		// Make the missing indexes, then drop the owned indexes that are not declared, on the tables this run migrates.
+		const live = new Map((tables.length ? await this.getIndexes(collections.map(c => c.name)) : []).map(i => [i.name, i]));
 		const wanted = new Set<string>();
-		for (const collection of collections) {
-			for (const index of collection.indexes) {
-				if (wanted.has(index.name)) continue;
+		for (const { collection, indexes } of tables) {
+			for (const index of indexes) {
 				wanted.add(index.name);
 				const current = live.get(index.name);
 				if (current?.valid === false) migrations.push(this.getMigration(this.getDropIndexQuery(index.name))); // A broken index holds no data.
@@ -173,19 +175,20 @@ export abstract class SQLMigrator<T extends SQLProvider<never, never> = SQLProvi
 	 * Build the `CREATE INDEX` statement for an index on a collection.
 	 *
 	 * @param collection The collection whose table the index is on.
-	 * @param index The index to create, from `Collection.indexes`.
+	 * @param index The index to create, from `Collection.indexes` or `INDEX()`.
 	 * @returns The `CREATE INDEX` SQL statement.
 	 * @throws `RequiredError` if a key is not the `id` or a prop of the collection.
-	 * @throws `UnsupportedError` if a key is nested, or the backend can not index the prop.
+	 * @throws `UnsupportedError` if a key is nested or an array key (`key[]`), or the backend can not index the prop.
 	 * @example migrator.getCreateIndexQuery(POSTS, POSTS.indexes[0]) // CREATE INDEX IF NOT EXISTS "shelving_posts_when_desc" ON "posts" ("when" DESC);
 	 * @see https://shelving.cc/db/SQLMigrator/getCreateIndexQuery
 	 */
 	getCreateIndexQuery<T extends Data>(collection: Collection<string, Identifier, T>, index: DBIndex): string {
-		const { name, orders, unique } = index;
-		const columns = orders.map(({ key, direction }) => {
+		const { name, keys, unique } = index;
+		const columns = keys.map(({ key, mode }) => {
 			const schema = this.getIndexSchema(collection, index, key);
 			if (this.isVectorSchema(schema)) throw new UnsupportedError(`Cannot make vector index "${name}"`, { received: index });
-			return `${this.quoteIdentifier(schema ? key[0] : "id")}${direction === "desc" ? " DESC" : ""}`;
+			if (mode === "contains") throw new UnsupportedError(`Cannot make array index "${name}"`, { received: index });
+			return `${this.quoteIdentifier(schema ? key[0] : "id")}${mode === "desc" ? " DESC" : ""}`;
 		});
 		return `CREATE ${unique ? "UNIQUE " : ""}INDEX IF NOT EXISTS ${this.quoteIdentifier(name)} ON ${this.quoteIdentifier(collection.name)} (${columns.join(", ")});`;
 	}

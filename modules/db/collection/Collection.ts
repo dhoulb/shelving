@@ -4,33 +4,35 @@ import { NumberSchema } from "../../schema/NumberSchema.js";
 import type { Schema, Schemas } from "../../schema/Schema.js";
 import { UpdatesSchema } from "../../schema/UpdatesSchema.js";
 import { type ImmutableArray, isArray } from "../../util/array.js";
-import type { Data, LeafDataPath } from "../../util/data.js";
+import type { Data, LeafData, LeafDataPath } from "../../util/data.js";
+import type { ImmutableDictionary } from "../../util/dictionary.js";
+import type { AnyCaller } from "../../util/function.js";
 import type { Identifier, Item, Items, OptionalItem } from "../../util/item.js";
-import { getQueryOrders, type QueryOrder } from "../../util/query.js";
 import { CollectionItemSchema } from "./CollectionItemSchema.js";
 import { CollectionItemsSchema } from "./CollectionItemsSchema.js";
 import { CollectionQueryItemsSchema } from "./CollectionQueryItemsSchema.js";
 import { CollectionQuerySchema } from "./CollectionQuerySchema.js";
-
-// Constants.
-const _INDEX_PREFIX = "shelving_";
-const _INDEX_MAX_BYTES = 63; // PostgreSQL cuts identifiers to 63 bytes.
-const _ENCODER = new TextEncoder();
+import { type DBIndex, INDEX, UNIQUE_INDEX } from "./DBIndex.js";
 
 /**
  * Keys of an index on a collection, in order, in the same syntax as `$order` in a `Query`.
  *
  * - A key with a `!` prefix is in descending order, e.g. `"!when"`.
+ * - A key with a `[]` suffix indexes each item of an array prop, for `key[]` filters, e.g. `"tags[]"`.
  *
  * @see https://shelving.cc/db/CollectionIndexKeys
  */
-export type CollectionIndexKeys<T extends Data = Data> = ImmutableArray<`${LeafDataPath<T>}` | `!${LeafDataPath<T>}`>;
+export type CollectionIndexKeys<T extends Data = Data> = ImmutableArray<
+	| `${LeafDataPath<T>}`
+	| `!${LeafDataPath<T>}`
+	| { [K in LeafDataPath<T>]: LeafData<T>[K] extends ImmutableArray ? `${K}[]` : never }[LeafDataPath<T>]
+>;
 
 /**
  * Index that a collection declares in `CollectionOptions.indexes`: a list of keys, or an object with the keys and options.
  *
  * @example ["owner", "!when"]
- * @example { keys: ["username"], unique: true }
+ * @example { keys: ["username"], unique: true, why: "Find a user by username." }
  * @see https://shelving.cc/db/CollectionIndex
  */
 export type CollectionIndex<T extends Data = Data> =
@@ -43,6 +45,8 @@ export type CollectionIndex<T extends Data = Data> =
 			 * @default false
 			 */
 			readonly unique?: boolean | undefined;
+			/** Why the index exists, e.g. the query that needs it. */
+			readonly why?: string | undefined;
 	  };
 
 /**
@@ -57,35 +61,13 @@ export interface CollectionOptions<T extends Data = Data> {
 	 * @default []
 	 */
 	readonly indexes?: ImmutableArray<CollectionIndex<T>> | undefined;
-}
-
-/**
- * Database index on one or more keys of a collection, as `Collection.indexes` holds it.
- *
- * - Declare indexes with `CollectionOptions.indexes`.
- * - The name starts with `shelving_`. A migrator only drops an index with this prefix, so it never drops an index that you made yourself.
- *
- * @see https://shelving.cc/db/DBIndex
- */
-export interface DBIndex {
-	/** Index name, made from the table, the keys, the directions and `unique`, e.g. `shelving_posts_owner_when_desc`. */
-	readonly name: string;
-	/** The keys of the index, in order, with their directions. */
-	readonly orders: ImmutableArray<QueryOrder>;
-	/** Whether the index rejects two rows with the same values. */
-	readonly unique: boolean;
-}
-
-/**
- * Is an index name one that a collection makes, so a migrator owns it?
- *
- * - A custom `SQLMigrator` uses it in `getIndexes()`, to find the indexes it can drop.
- *
- * @param name The index name to check.
- * @see https://shelving.cc/db/isDBIndexName
- */
-export function isDBIndexName(name: string): boolean {
-	return name.startsWith(_INDEX_PREFIX);
+	/**
+	 * Keys that no query reads, so the database does not index them, with why for each, e.g. `{ events: "No query reads it." }`.
+	 * - `getFirestoreIndexes()` lists them as fields with no single-field indexes, which makes writes cheaper.
+	 * - `ConstraintsDBProvider` rejects a query that filters or sorts on one of them.
+	 * @default {}
+	 */
+	readonly unindexed?: { readonly [K in LeafDataPath<T>]?: string } | undefined;
 }
 
 /**
@@ -108,7 +90,7 @@ export const ID = new NumberSchema({
  * - Pairs a collection name with an identifier schema and a data schema, so providers can validate and address items.
  * - Extends `DataSchema<T>`, so the collection itself validates an item's data, while `.item` validates the complete `id + data` item.
  * - `.updates` validates an `Updates` object for the item data, and `.query` validates a `Query` on the items.
- * - `.indexes` lists the indexes that a `DBMigrator` makes on the collection's table (see `CollectionOptions.indexes`).
+ * - `.indexes` lists the indexes that a `DBMigrator` makes on the collection's table, and `.unindexed` the keys that no query reads (see `CollectionOptions`).
  * - `.item`, `.items`, `.query` and `.queryItems` point back at the collection with `source`, so an endpoint result that uses them can hydrate a database (see `HydratingAPIProvider`).
  *
  * @example
@@ -174,7 +156,14 @@ export class Collection<N extends string = string, I extends Identifier = Identi
 	 */
 	readonly indexes: ImmutableArray<DBIndex>;
 
-	constructor(name: N, id: Schema<I>, data: Schemas<T> | DataSchema<T>, { indexes = [] }: CollectionOptions<T> = {}) {
+	/**
+	 * Keys that no query reads, so the database does not index them, with why for each.
+	 *
+	 * @see https://shelving.cc/db/Collection/unindexed
+	 */
+	readonly unindexed: ImmutableDictionary<string>;
+
+	constructor(name: N, id: Schema<I>, data: Schemas<T> | DataSchema<T>, { indexes = [], unindexed = {} }: CollectionOptions<T> = {}) {
 		const dataSchema = data instanceof DataSchema ? data : new DataSchema({ props: data });
 		super({ ...dataSchema, props: dataSchema.props });
 		this.name = name;
@@ -185,6 +174,7 @@ export class Collection<N extends string = string, I extends Identifier = Identi
 		this.query = new CollectionQuerySchema<I, T>(this);
 		this.queryItems = new CollectionQueryItemsSchema<I, T>(this);
 		this.indexes = indexes.map(index => _getIndex(name, index));
+		this.unindexed = unindexed as ImmutableDictionary<string>; // `as` needed: the keys are only typed for the caller.
 	}
 
 	/** Returns the collection name. */
@@ -281,28 +271,53 @@ export type CollectionsDatabase<C extends Collections> = {
 		: never;
 };
 
+/**
+ * Something that declares database structure: a collection (with its own indexes), or an index outside a collection (see `INDEX()`).
+ *
+ * @see https://shelving.cc/db/DBDeclaration
+ */
+export type DBDeclaration = Collection<string, Identifier, Data> | DBIndex;
+
+/**
+ * One collection and every index on its table, as `getDBTables()` returns it.
+ *
+ * @see https://shelving.cc/db/DBTable
+ */
+export interface DBTable {
+	/** The collection whose table it is. */
+	readonly collection: Collection<string, Identifier, Data>;
+	/** The indexes on the table: the collection's own indexes, then the indexes declared outside it, with no two of the same name. */
+	readonly indexes: ImmutableArray<DBIndex>;
+}
+
+/**
+ * Get each collection in a list of collections and indexes, with every index on its table.
+ *
+ * - An index declared outside a collection (see `INDEX()`) joins the collection with the same name as its table.
+ * - The first collection with a name wins, and an index with the same name as another index is only listed one time.
+ *
+ * @param declarations The collections and the indexes outside them.
+ * @returns One `DBTable` for each collection, in order.
+ * @throws `RequiredError` if an index is on a table that no collection in the list has, because the index needs the collection's schema.
+ * @example getDBTables([POSTS, USERS, INDEX("posts", ["owner", "!when"])])
+ * @see https://shelving.cc/db/getDBTables
+ */
+export function getDBTables(declarations: ImmutableArray<DBDeclaration>, caller: AnyCaller = getDBTables): ImmutableArray<DBTable> {
+	const tables = new Map<string, { collection: Collection<string, Identifier, Data>; indexes: Map<string, DBIndex> }>();
+	for (const d of declarations)
+		if (d instanceof Collection && !tables.has(d.name))
+			tables.set(d.name, { collection: d, indexes: new Map(d.indexes.map(i => [i.name, i])) });
+	for (const d of declarations) {
+		if (d instanceof Collection) continue;
+		const table = tables.get(d.table);
+		if (!table) throw new RequiredError(`Index "${d.name}" must be on a given collection`, { received: d.table, caller });
+		if (!table.indexes.has(d.name)) table.indexes.set(d.name, d);
+	}
+	return Array.from(tables.values(), ({ collection, indexes }) => ({ collection, indexes: Array.from(indexes.values()) }));
+}
+
 /** Get a named index from an index that a collection declares. */
 function _getIndex(collection: string, index: CollectionIndex): DBIndex {
-	const { keys, unique = false } = isArray(index) ? { keys: index } : index;
-	const orders = getQueryOrders<Data>({ $order: keys });
-	if (!orders.length) throw new RequiredError(`Index on "${collection}" must have keys`, { received: index, caller: Collection });
-	const parts = orders.map(({ key, direction }) => (direction === "desc" ? `${key.join("_")}_desc` : key.join("_")));
-	const name = _getIndexName(`${_INDEX_PREFIX}${[collection, ...parts].join("_")}${unique ? "_unique" : ""}`);
-	return { name, orders, unique };
-}
-
-/** Keep an index name within 63 bytes: cut a long name and add a hash of the full name, so two long names stay different. */
-function _getIndexName(name: string): string {
-	if (_ENCODER.encode(name).length <= _INDEX_MAX_BYTES) return name;
-	const hash = `_${_hash(name)}`;
-	let cut = name;
-	while (_ENCODER.encode(cut).length > _INDEX_MAX_BYTES - hash.length) cut = cut.slice(0, -1);
-	return `${cut}${hash}`;
-}
-
-/** Get the FNV-1a 32-bit hash of a string, as 8 hex characters. */
-function _hash(str: string): string {
-	let hash = 0x811c9dc5;
-	for (let i = 0; i < str.length; i++) hash = Math.imul(hash ^ str.charCodeAt(i), 0x01000193);
-	return (hash >>> 0).toString(16).padStart(8, "0");
+	const { keys, unique = false, why } = isArray(index) ? { keys: index, why: undefined } : index;
+	return (unique ? UNIQUE_INDEX : INDEX)(collection, keys, why);
 }

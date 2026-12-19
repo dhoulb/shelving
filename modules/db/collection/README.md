@@ -8,12 +8,13 @@ By convention, instantiated collections are constants and use `UPPERCASE`.
 
 ### Collection structure
 
-A `Collection<N, I, T>` carries three things, and an optional list of indexes:
+A `Collection<N, I, T>` carries three things, and optional index details:
 
 - `name` — the string key used as the table or collection name in the database.
 - `id` — a `Schema<I>` that validates the identifier type. Use `INTEGER` for auto-increment integer IDs, `STRING` for UUIDs, or any other schema.
 - The data schema — the shape of each record, defined as a plain object of named schemas. `Collection` extends `DataSchema`, so it validates data directly via `Schema.validate()`.
 - `indexes` — the indexes on the table, from `CollectionOptions.indexes`. A `DBMigrator` makes them (see below).
+- `unindexed` — the keys that no query reads, from `CollectionOptions.unindexed`.
 
 It also exposes schemas for API results. Each one points back at the collection with `source`, so `HydratingAPIProvider` knows which collection a result belongs to:
 
@@ -69,21 +70,35 @@ const COMMENTS = COLLECTION("comments", INTEGER, {
 
 ### Declare indexes
 
-Give the indexes in the options, the fourth argument. Write each index as a list of keys, in the same syntax as `$order` in a query: a `!` prefix makes a key descending. For a unique index, give an object with `keys` and `unique: true`. TypeScript checks that each key is a prop of the collection.
+Give the indexes in the options, the fourth argument. Write each index as a list of keys, in the same syntax as `$order` in a query: a `!` prefix makes a key descending, and a `[]` suffix indexes each item of an array prop (for `key[]` filters). For a unique index, or to say why the index exists, give an object with `keys`, `unique` and `why`. TypeScript checks that each key is a prop of the collection.
 
 ```ts
 const POSTS = COLLECTION(
 	"posts",
 	ID,
-	{ owner: STRING, when: NUMBER, username: STRING },
+	{ owner: STRING, when: NUMBER, username: STRING, tags: ARRAY(STRING), body: STRING },
 	{
-		indexes: [["owner", "!when"], { keys: ["username"], unique: true }],
+		indexes: [["owner", "!when"], { keys: ["username"], unique: true, why: "Find a post by its username." }, ["tags[]", "!when"]],
+		unindexed: { body: "No query reads it." },
 	},
 );
 POSTS.indexes[0]?.name; // "shelving_posts_owner_when_desc"
 ```
 
-`SQLiteMigrator` and `PostgresMigrator` make each index, and drop an index that the collection no longer lists (see `DBMigrator`).
+`SQLiteMigrator` and `PostgresMigrator` make each index, and drop an index that is no longer declared (see `DBMigrator`). `getFirestoreIndexes()` in `shelving/firebase` makes the Firestore index config from the same list, and `ConstraintsDBProvider` checks in tests that each query has an index.
+
+`unindexed` lists the keys that no query reads, with why for each. Firestore indexes every field by itself, so `getFirestoreIndexes()` lists these keys as exemptions, which makes writes cheaper.
+
+### Declare an index outside a collection
+
+`INDEX()` and `UNIQUE_INDEX()` declare an index outside the collection, by its table name. Use them when an index belongs to one backend only, or to keep a long list of indexes in another file. Give them in the same list as the collections. The collection for the table must be in the list too, else `getDBTables()` throws a `RequiredError`, because the index needs the collection's schema.
+
+```ts
+const INDEXES = [INDEX("posts", ["owner", "!when"], "The posts of a user, newest first.")];
+await migrator.migrate(POSTS, USERS, ...INDEXES);
+```
+
+An index has the same name when you declare it on a collection or outside it, so you can move it from one place to the other and the migrator does not make it again.
 
 ### Validate data directly
 

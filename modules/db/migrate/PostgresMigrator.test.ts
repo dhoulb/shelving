@@ -1,7 +1,8 @@
 import { describe, expect, test } from "bun:test";
-import { COLLECTION, type CollectionIndex, type DBIndex, PostgresMigrator, SQLProvider } from "shelving/db";
-import { UnsupportedError } from "shelving/error";
+import { COLLECTION, type CollectionIndex, type DBIndex, INDEX, PostgresMigrator, SQLProvider } from "shelving/db";
+import { RequiredError, UnsupportedError } from "shelving/error";
 import { ARRAY, BOOLEAN, DATA, DATE, INTEGER, NUMBER, type Schema, STRING, VECTOR } from "shelving/schema";
+import type { ImmutableArray } from "shelving/util/array";
 
 /** SQL provider that records each query as text, and says yes to every advisory lock. */
 class TestSQLProvider extends SQLProvider {
@@ -19,11 +20,11 @@ class TestPostgresMigrator extends PostgresMigrator<TestSQLProvider> {
 	}
 }
 
-const DOCS_PROPS = { owner: STRING, when: NUMBER, vector: VECTOR(3) };
+const DOCS_PROPS = { owner: STRING, when: NUMBER, tags: ARRAY(STRING), vector: VECTOR(3) };
 const DOCS = COLLECTION("docs", STRING, DOCS_PROPS);
 
 /** Get the named index that `DOCS` makes from an index declaration. */
-function _index(index: CollectionIndex<{ owner: string; when: number; vector: Float32Array }>): DBIndex {
+function _index(index: CollectionIndex<{ owner: string; when: number; tags: ImmutableArray<string>; vector: Float32Array }>): DBIndex {
 	return COLLECTION("docs", STRING, DOCS_PROPS, { indexes: [index] }).indexes[0]!;
 }
 
@@ -59,8 +60,17 @@ describe("PostgresMigrator: getCreateIndexQuery()", () => {
 		expect(() => migrator.getCreateIndexQuery(DOCS, _index(["!vector"]))).toThrow(UnsupportedError);
 		expect(() => migrator.getCreateIndexQuery(DOCS, _index({ keys: ["vector"], unique: true }))).toThrow(UnsupportedError);
 	});
+	test("makes a GIN index on an array key", () => {
+		expect(migrator.getCreateIndexQuery(DOCS, _index(["tags[]"]))).toBe(
+			`CREATE INDEX CONCURRENTLY IF NOT EXISTS "shelving_docs_tags_contains" ON "docs" USING gin ("tags");`,
+		);
+	});
+	test("throws for an array key with more keys, or unique", () => {
+		expect(() => migrator.getCreateIndexQuery(DOCS, _index(["tags[]", "!when"]))).toThrow(UnsupportedError);
+		expect(() => migrator.getCreateIndexQuery(DOCS, _index({ keys: ["tags[]"], unique: true }))).toThrow(UnsupportedError);
+	});
 	test("throws for a key that is not a prop", () => {
-		expect(() => migrator.getCreateIndexQuery(DOCS, { ..._index(["owner"]), orders: [{ key: ["nope"], direction: "asc" }] })).toThrow();
+		expect(() => migrator.getCreateIndexQuery(DOCS, INDEX("docs", ["nope"]))).toThrow(RequiredError);
 	});
 });
 
@@ -72,6 +82,17 @@ describe("PostgresMigrator: getMigrations()", () => {
 		expect(migrations[0]?.sql).toBe("CREATE EXTENSION IF NOT EXISTS vector;");
 		expect(migrations[1]?.sql).toContain(`"vector" vector(3) NULL DEFAULT NULL`);
 		expect(migrations[2]?.sql).toContain("USING hnsw");
+	});
+	test("makes an index from INDEX() on the table of a collection in the list", async () => {
+		const migrator = new PostgresMigrator(new TestSQLProvider());
+		const migrations = await migrator.getMigrations(DOCS, INDEX("docs", ["owner", "!when"]));
+		expect(migrations.at(-1)?.sql).toBe(
+			`CREATE INDEX CONCURRENTLY IF NOT EXISTS "shelving_docs_owner_when_desc" ON "docs" ("owner", "when" DESC);`,
+		);
+	});
+	test("throws for an index from INDEX() on a table that no collection in the list has", async () => {
+		const migrator = new PostgresMigrator(new TestSQLProvider());
+		await expect(migrator.getMigrations(DOCS, INDEX("posts", ["owner"]))).rejects.toThrow(RequiredError);
 	});
 });
 
