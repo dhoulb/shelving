@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { Collection, MemoryDBProvider } from "shelving/db";
-import { STRING, VECTOR } from "shelving/schema";
+import { KEY, POSITIVE_INTEGER, STRING, VECTOR } from "shelving/schema";
 import { runMicrotasks } from "shelving/util/async";
 import { runSequence } from "shelving/util/sequence";
 import type { BasicItem } from "../../test/index.js";
@@ -19,6 +19,24 @@ import {
 // Run the universal DBProvider contract suite against MemoryDBProvider.
 testDBProvider("MemoryDBProvider", () => new MemoryDBProvider<string>(), { transactions: true, nestedTransactions: true });
 testDBDifferential("MemoryDBProvider.transact()", () => new MemoryDBProvider<string>(), { wrap: (db, callback) => db.transact(callback) });
+
+describe("MemoryDBProvider.addItem()", () => {
+	test("makes a 20-character key for string ids", async () => {
+		const USERS = new Collection("users", KEY, { name: STRING });
+		const provider = new MemoryDBProvider<string>();
+		const id = await provider.addItem(USERS, { name: "Dave" });
+		expect(id).toMatch(/^[0-9a-z]{20}$/);
+		expect(USERS.id.validate(id)).toBe(id);
+	});
+	test("makes an integer in the range of the id schema for number ids", async () => {
+		const ORDERS = new Collection("orders", POSITIVE_INTEGER, { total: STRING });
+		const provider = new MemoryDBProvider<number>();
+		for (let i = 0; i < 20; i++) {
+			const id = await provider.addItem(ORDERS, { total: "1" });
+			expect(ORDERS.id.validate(id)).toBe(id);
+		}
+	});
+});
 
 describe("MemoryDBProvider.transact()", () => {
 	test("keeps writes made to the provider while the transaction is running", async () => {

@@ -6,6 +6,7 @@ export * from "./collection/CollectionItemsSchema.js";
 export * from "./collection/CollectionQueryItemsSchema.js";
 export * from "./collection/CollectionQuerySchema.js";
 export * from "./collection/DBIndex.js";
+export * from "./collection/IdentifierSchema.js";
 export * from "./migrate/DBMigrator.js";
 export * from "./migrate/PostgresMigrator.js";
 export * from "./migrate/SQLiteMigrator.js";

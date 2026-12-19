@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { COLLECTION, ConstraintsDBProvider, INDEX, MemoryDBProvider } from "shelving/db";
-import { RequiredError } from "shelving/error";
-import { ARRAY, BOOLEAN, NUMBER, STRING, VECTOR } from "shelving/schema";
+import { CASCADE, COLLECTION, ConstraintsDBProvider, FOREIGN, INDEX, MemoryDBProvider } from "shelving/db";
+import { RequiredError, ValueError } from "shelving/error";
+import { ARRAY, BOOLEAN, KEY, NULLABLE, NUMBER, STRING, VECTOR } from "shelving/schema";
 import type { Data } from "shelving/util/data";
 
 const POSTS = COLLECTION(
@@ -117,5 +117,84 @@ describe("ConstraintsDBProvider", () => {
 	test("checks queries inside a transaction", async () => {
 		const provider = _provider();
 		await expect(provider.transact(async db => db.getQuery(POSTS, { public: true, $order: "!when" }))).rejects.toThrow(RequiredError);
+	});
+});
+
+describe("ConstraintsDBProvider: foreign keys", () => {
+	const USERS = COLLECTION("users", KEY, { name: STRING });
+	const ARTICLES = COLLECTION("articles", KEY, { owner: FOREIGN(USERS), title: STRING }, { indexes: [["owner"]] });
+	const COMMENTS = COLLECTION("comments", KEY, { article: CASCADE(ARTICLES), text: STRING }, { indexes: [["article"]] });
+	const REPLIES = COLLECTION("replies", KEY, { comment: NULLABLE(CASCADE(COMMENTS)), text: STRING }, { indexes: [["comment"]] });
+	const LIKES = COLLECTION("likes", KEY, { reply: FOREIGN(REPLIES) }, { indexes: [["reply"]] });
+
+	/** Get a provider with a user `dave`, an article `a1` by dave, comments `c1` and `c2` on it, and a reply `r1` to `c1`. */
+	async function _setup(): Promise<ConstraintsDBProvider<string, Data>> {
+		const provider = new ConstraintsDBProvider(new MemoryDBProvider<string>(), USERS, ARTICLES, COMMENTS, REPLIES, LIKES);
+		await provider.setItem(USERS, "dave", { name: "Dave" });
+		await provider.setItem(ARTICLES, "a1", { owner: "dave", title: "One" });
+		await provider.setItem(COMMENTS, "c1", { article: "a1", text: "Hi" });
+		await provider.setItem(COMMENTS, "c2", { article: "a1", text: "Hello" });
+		await provider.setItem(REPLIES, "r1", { comment: "c1", text: "Reply" });
+		return provider;
+	}
+
+	test("passes writes that point at items that exist", async () => {
+		const provider = await _setup();
+		const id = await provider.addItem(ARTICLES, { owner: "dave", title: "Two" });
+		await provider.updateItem(ARTICLES, id, { owner: "dave" });
+		await provider.upsertItem(ARTICLES, "a3", { title: "Three" }, { owner: "dave", title: "Three" });
+		expect(await provider.countQuery(ARTICLES, {})).toBe(3);
+	});
+	test("throws RequiredError for a write that points at an item that does not exist", async () => {
+		const provider = await _setup();
+		await expect(provider.addItem(ARTICLES, { owner: "nobody", title: "Two" })).rejects.toThrow(RequiredError);
+		await expect(provider.setItem(ARTICLES, "a2", { owner: "nobody", title: "Two" })).rejects.toThrow(
+			`Foreign key "articles.owner" must point at an item in "users"`,
+		);
+		await expect(provider.updateItem(ARTICLES, "a1", { owner: "nobody" })).rejects.toThrow(RequiredError);
+		await expect(provider.upsertItem(ARTICLES, "a2", {}, { owner: "nobody", title: "Two" })).rejects.toThrow(RequiredError);
+		await expect(provider.setQuery(ARTICLES, { owner: "dave" }, { owner: "nobody", title: "X" })).rejects.toThrow(RequiredError);
+		await expect(provider.updateQuery(ARTICLES, { owner: "dave" }, { owner: "nobody" })).rejects.toThrow(RequiredError);
+		await expect(provider.setItem(REPLIES, "r2", { comment: "nope", text: "X" })).rejects.toThrow(RequiredError);
+		await provider.setItem(REPLIES, "r2", { comment: null, text: "No comment" }); // A `null` points at nothing.
+		expect(await provider.countQuery(ARTICLES, {})).toBe(1);
+	});
+	test("throws ValueError for a delete of an item that a FOREIGN() prop points at, and deletes nothing", async () => {
+		const provider = await _setup();
+		await expect(provider.deleteItem(USERS, "dave")).rejects.toThrow(ValueError);
+		await expect(provider.deleteQuery(USERS, {})).rejects.toThrow(ValueError);
+		expect(await provider.getItem(USERS, "dave")).toMatchObject({ name: "Dave" });
+	});
+	test("deletes the items that CASCADE() props point at the deleted item with, and their own cascades", async () => {
+		const provider = await _setup();
+		await provider.deleteItem(COMMENTS, "c1");
+		expect(await provider.getItem(REPLIES, "r1")).toBe(undefined);
+		await provider.setItem(REPLIES, "r2", { comment: "c2", text: "Again" });
+		await provider.deleteItem(ARTICLES, "a1");
+		expect(await provider.countQuery(COMMENTS, {})).toBe(0);
+		expect(await provider.countQuery(REPLIES, {})).toBe(0);
+		await provider.deleteItem(USERS, "dave");
+		expect(await provider.countQuery(USERS, {})).toBe(0);
+	});
+	test("throws for a cascade that reaches an item that a FOREIGN() prop points at, and deletes nothing", async () => {
+		const provider = await _setup();
+		await provider.setItem(LIKES, "l1", { reply: "r1" });
+		await expect(provider.deleteItem(ARTICLES, "a1")).rejects.toThrow(ValueError);
+		expect(await provider.countQuery(COMMENTS, {})).toBe(2);
+		expect(await provider.countQuery(REPLIES, {})).toBe(1);
+		expect(await provider.getItem(ARTICLES, "a1")).toMatchObject({ title: "One" });
+	});
+	test("deletes with cascades in a query delete", async () => {
+		const provider = await _setup();
+		await provider.deleteQuery(ARTICLES, { owner: "dave" });
+		expect(await provider.countQuery(ARTICLES, {})).toBe(0);
+		expect(await provider.countQuery(COMMENTS, {})).toBe(0);
+		expect(await provider.countQuery(REPLIES, {})).toBe(0);
+	});
+	test("checks foreign keys inside a transaction", async () => {
+		const provider = await _setup();
+		await expect(provider.transact(db => db.deleteItem(USERS, "dave"))).rejects.toThrow(ValueError);
+		await provider.transact(db => db.deleteItem(ARTICLES, "a1"));
+		expect(await provider.countQuery(COMMENTS, {})).toBe(0);
 	});
 });

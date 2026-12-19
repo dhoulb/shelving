@@ -1,10 +1,11 @@
 import { UnsupportedError } from "../../error/UnsupportedError.js";
-import { StringSchema } from "../../schema/StringSchema.js";
+import { NumberSchema } from "../../schema/NumberSchema.js";
 import type { Data } from "../../util/data.js";
 import { isData } from "../../util/data.js";
 import { awaitDispose } from "../../util/dispose.js";
 import type { Identifier, Item } from "../../util/item.js";
 import { getItem } from "../../util/item.js";
+import { getSource } from "../../util/source.js";
 import type { Collection } from "../collection/Collection.js";
 import { MemoryDBProvider, MemoryTable } from "./MemoryDBProvider.js";
 
@@ -126,7 +127,7 @@ export class StorageTable<I extends Identifier, T extends Data> extends MemoryTa
 	/** Identifier encoded in a storage key of this table. */
 	private _decodeKey(key: string): I {
 		const raw = key.slice(this._prefix.length);
-		return (this.collection.id instanceof StringSchema ? raw : Number(raw)) as I; // `as I` needed: TypeScript can't narrow I from the schema check.
+		return (getSource(NumberSchema, this.collection.id) ? Number(raw) : raw) as I; // `as I` needed: TypeScript can't narrow I from the schema check.
 	}
 
 	/** Parse a stored JSON value into an item with the given id, or `undefined` if it's malformed. */

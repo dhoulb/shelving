@@ -1,10 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import { SQL } from "bun";
 import { BunPostgresProvider } from "shelving/bun";
-import { COLLECTION, Collection, MemoryDBProvider, PostgresMigrator } from "shelving/db";
+import { CASCADE, COLLECTION, Collection, FOREIGN, MemoryDBProvider, PostgresMigrator } from "shelving/db";
 import { UnsupportedError } from "shelving/error";
-import { ARRAY, NUMBER, STRING, VECTOR } from "shelving/schema";
+import { ARRAY, KEY, NUMBER, POSITIVE_INTEGER, STRING, VECTOR } from "shelving/schema";
 import type { Data } from "shelving/util/data";
+import type { Identifier } from "shelving/util/item";
 import { BASICS_COLLECTION, basic1, basic2, basic999, testDBDifferential, testDBProvider, testSQLMigrator } from "../test/index.js";
 
 type _MockQuery = { readonly text: string; readonly values: readonly unknown[]; readonly tx: boolean };
@@ -264,6 +265,47 @@ if (POSTGRES_URL) {
 			);
 			expect(results.filter(Boolean)).toHaveLength(1);
 		}, 30000);
+	});
+
+	describe("PostgresMigrator on BunPostgresProvider: foreign keys", () => {
+		const USERS = COLLECTION("fk_users", KEY, { name: STRING });
+		const POSTS = COLLECTION("fk_posts", KEY, { owner: FOREIGN(USERS), title: STRING }, { indexes: [["owner"]] });
+		const COMMENTS = COLLECTION("fk_comments", POSITIVE_INTEGER, { post: CASCADE(POSTS), text: STRING }, { indexes: [["post"]] });
+		const db = new BunPostgresProvider<Identifier, Data>(sql);
+
+		test("makes foreign keys that block a missing target, block a delete, and cascade a delete", async () => {
+			for (const table of ["fk_comments", "fk_posts", "fk_users"]) await db.exec`DROP TABLE IF EXISTS ${db.sqlIdentifier(table)}`;
+			const migrator = new PostgresMigrator(db);
+			await migrator.migrate(USERS, POSTS, COMMENTS);
+			expect(await migrator.getMigrations(USERS, POSTS, COMMENTS)).toEqual([]);
+
+			// String ids are 20-character keys, and number ids come from the identity column.
+			const dave = await db.addItem(USERS, { name: "Dave" });
+			expect(dave).toMatch(/^[0-9a-z]{20}$/);
+			await expect(db.setItem(POSTS, "p1", { owner: "nobody", title: "One" })).rejects.toThrow();
+			await db.setItem(POSTS, "p1", { owner: dave, title: "One" });
+			const comment = await db.addItem(COMMENTS, { post: "p1", text: "Hi" });
+			expect(comment).toBeNumber();
+
+			// `FOREIGN()` blocks the delete of a user with posts, and `CASCADE()` deletes the comments of a post.
+			await expect(db.deleteItem(USERS, dave)).rejects.toThrow();
+			await db.deleteItem(POSTS, "p1");
+			expect(await db.getItem(COMMENTS, comment)).toBe(undefined);
+			await db.deleteItem(USERS, dave);
+			expect(await db.getItem(USERS, dave)).toBe(undefined);
+		});
+
+		test("drops the random UUID default that older versions gave text ids", async () => {
+			await db.exec`DROP TABLE IF EXISTS ${db.sqlIdentifier("fk_legacy")}`;
+			await db.exec`CREATE TABLE "fk_legacy" ("id" text PRIMARY KEY DEFAULT (gen_random_uuid())::text, "name" text NULL DEFAULT NULL)`;
+			const LEGACY = COLLECTION("fk_legacy", KEY, { name: STRING });
+			const migrator = new PostgresMigrator(db);
+			expect(await migrator.getMigrations(LEGACY)).toEqual([
+				{ sql: `ALTER TABLE "fk_legacy" ALTER COLUMN "id" DROP DEFAULT;`, held: false },
+			]);
+			await migrator.migrate(LEGACY);
+			expect(await migrator.getMigrations(LEGACY)).toEqual([]);
+		});
 	});
 }
 

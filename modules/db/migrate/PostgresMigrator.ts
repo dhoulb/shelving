@@ -1,3 +1,4 @@
+import { RequiredError } from "../../error/RequiredError.js";
 import { UnsupportedError } from "../../error/UnsupportedError.js";
 import { ArraySchema } from "../../schema/ArraySchema.js";
 import { BooleanSchema } from "../../schema/BooleanSchema.js";
@@ -16,8 +17,16 @@ import type { Identifier } from "../../util/item.js";
 import { getSource } from "../../util/source.js";
 import type { Collection } from "../collection/Collection.js";
 import { type DBIndex, isDBIndexName } from "../collection/DBIndex.js";
+import { type DBForeignKey, IdentifierSchema } from "../collection/IdentifierSchema.js";
 import type { SQLProvider } from "../provider/SQLProvider.js";
-import { type SQLMigration, SQLMigrator, type SQLTable, type SQLTableColumn, type SQLTableIndex } from "./SQLMigrator.js";
+import {
+	type SQLMigration,
+	SQLMigrator,
+	type SQLTable,
+	type SQLTableColumn,
+	type SQLTableForeignKey,
+	type SQLTableIndex,
+} from "./SQLMigrator.js";
 
 // Constants.
 const LOCK_KEY = 7_363_656_174; // Fixed key for `pg_try_advisory_lock()`, so every migrator takes the same lock.
@@ -44,6 +53,8 @@ type PostgreSQLColumnRow = {
  * - Dates are `text`, because the client reads a `date` column as a `Date` object, not the string that `DateSchema` makes.
  * - Vectors are pgvector `vector(size)` columns. The migrator runs `CREATE EXTENSION IF NOT EXISTS vector` before it makes one.
  * - Indexes use `CREATE INDEX CONCURRENTLY`, so writes to the table do not stop while the index builds. An index on a vector is an HNSW index with `vector_ip_ops`, which nearest queries (`key~`) use. An index on one array key (`key[]`) is a GIN index, which `key[]` filters use.
+ * - Integer ids (a `NumberSchema` source with `step: 1`) are identity columns. Other ids are `text`, and `SQLProvider.addItem()` makes them. An `IdentifierSchema` prop has the same type as the id column it points at.
+ * - A `FOREIGN()` or `CASCADE()` prop gets a foreign key, `ON DELETE NO ACTION` or `ON DELETE CASCADE`. The migrator adds it `NOT VALID`, then checks the rows with `VALIDATE CONSTRAINT`, so writes to the table do not stop while it checks.
  * - `migrate()` and `migrateSQL()` hold a PostgreSQL advisory lock on one connection, so only one migrator changes the database at a time. Another migrator waits for the lock.
  *
  * @see https://shelving.cc/db/PostgresMigrator
@@ -108,6 +119,76 @@ export class PostgresMigrator<T extends SQLProvider<never, never> = SQLProvider>
 			ORDER BY i.relname
 		`;
 		return rows.filter(({ name, table }) => isDBIndexName(name) && tables.includes(table));
+	}
+
+	/** Get the foreign keys that this migrator owns (see `isDBIndexName()`) on a set of tables. */
+	protected async getForeignKeys(tables: ImmutableArray<string>): Promise<ImmutableArray<SQLTableForeignKey>> {
+		const rows = await this.provider.exec<{ name: string; table: string; key: string; target: string; action: string; valid: boolean }>`
+			SELECT
+				c.conname AS ${this.provider.sqlIdentifier("name")},
+				t.relname AS ${this.provider.sqlIdentifier("table")},
+				a.attname AS ${this.provider.sqlIdentifier("key")},
+				r.relname AS ${this.provider.sqlIdentifier("target")},
+				c.confdeltype::text AS ${this.provider.sqlIdentifier("action")},
+				c.convalidated AS ${this.provider.sqlIdentifier("valid")}
+			FROM ${this.provider.sqlIdentifier("pg_constraint")} c
+			JOIN ${this.provider.sqlIdentifier("pg_class")} t ON t.oid = c.conrelid
+			JOIN ${this.provider.sqlIdentifier("pg_class")} r ON r.oid = c.confrelid
+			JOIN ${this.provider.sqlIdentifier("pg_attribute")} a ON a.attrelid = c.conrelid AND a.attnum = c.conkey[1]
+			WHERE c.contype = ${"f"} AND t.relnamespace = ${"public"}::regnamespace
+			ORDER BY c.conname
+		`;
+		return rows
+			.filter(({ name, table }) => isDBIndexName(name) && tables.includes(table))
+			.map(({ action, ...row }) => ({ ...row, foreign: action === "c" ? "cascade" : true }));
+	}
+
+	/** Add each missing foreign key `NOT VALID` and validate it. Replace a foreign key that changed. Drop an owned foreign key that is not declared. */
+	protected override async getForeignKeyMigrations(
+		keys: ImmutableArray<DBForeignKey>,
+		tables: ImmutableArray<string>,
+		known: ReadonlySet<string>,
+	): Promise<ImmutableArray<SQLMigration>> {
+		const live = new Map((tables.length ? await this.getForeignKeys(tables) : []).map(k => [k.name, k]));
+		const migrations: SQLMigration[] = [];
+		for (const key of keys) {
+			const { name, table, collection } = key;
+			if (!known.has(collection.name))
+				throw new RequiredError(`Foreign key "${table}.${key.key}" needs table "${collection.name}"`, { received: key });
+			const current = live.get(name);
+			live.delete(name);
+			if (current && current.key === key.key && current.target === collection.name && current.foreign === key.foreign) {
+				if (!current.valid) migrations.push(this.getMigration(this.getValidateForeignKeyQuery(key)));
+				continue;
+			}
+			if (current) migrations.push(this.getMigration(this.getDropForeignKeyQuery(current))); // A foreign key holds no data, so a changed one is replaced at once.
+			migrations.push(this.getMigration(this.getAddForeignKeyQuery(key)), this.getMigration(this.getValidateForeignKeyQuery(key)));
+		}
+		for (const current of live.values()) migrations.push(this.getMigration(this.getDropForeignKeyQuery(current), true));
+		return migrations;
+	}
+
+	/**
+	 * Build the statement that adds a foreign key, with `NOT VALID`, so it does not check the rows that are there.
+	 *
+	 * @param key The foreign key, from `getDBForeignKeys()`.
+	 * @returns The `ALTER TABLE ... ADD CONSTRAINT` SQL statement.
+	 * @example migrator.getAddForeignKeyQuery(getDBForeignKeys(POSTS)[0]) // ALTER TABLE "posts" ADD CONSTRAINT "shelving_posts_owner_fkey" FOREIGN KEY ("owner") REFERENCES "users" ("id") ON DELETE NO ACTION NOT VALID;
+	 * @see https://shelving.cc/db/PostgresMigrator/getAddForeignKeyQuery
+	 */
+	getAddForeignKeyQuery({ name, table, key, collection, foreign }: DBForeignKey): string {
+		const action = foreign === "cascade" ? "CASCADE" : "NO ACTION";
+		return `ALTER TABLE ${this.quoteIdentifier(table)} ADD CONSTRAINT ${this.quoteIdentifier(name)} FOREIGN KEY (${this.quoteIdentifier(key)}) REFERENCES ${this.quoteIdentifier(collection.name)} (${this.quoteIdentifier("id")}) ON DELETE ${action} NOT VALID;`;
+	}
+
+	/** Build the statement that checks the rows that were there before a foreign key. */
+	protected getValidateForeignKeyQuery({ name, table }: DBForeignKey): string {
+		return `ALTER TABLE ${this.quoteIdentifier(table)} VALIDATE CONSTRAINT ${this.quoteIdentifier(name)};`;
+	}
+
+	/** Build the statement that drops an owned foreign key. */
+	protected getDropForeignKeyQuery({ name, table }: SQLTableForeignKey): string {
+		return `ALTER TABLE ${this.quoteIdentifier(table)} DROP CONSTRAINT IF EXISTS ${this.quoteIdentifier(name)};`;
 	}
 
 	/** Make the index with `CONCURRENTLY`, make an index on a vector with HNSW, and make an index on an array key (`key[]`) with GIN. */
@@ -176,11 +257,9 @@ export class PostgresMigrator<T extends SQLProvider<never, never> = SQLProvider>
 		return definition && `${definition} NULL DEFAULT NULL`;
 	}
 
-	/** Integer ids use an identity column. Other ids are `text` with a random UUID default, so `addItem()` works. */
+	/** Integer ids use an identity column. Other ids are `text`, and `SQLProvider.addItem()` makes them. */
 	protected override getIDColumnDefinition<TData extends Data>(collection: Collection<string, Identifier, TData>): string {
-		const id = collection.id;
-		if (id instanceof NumberSchema && id.step === 1) return "integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY";
-		return "text PRIMARY KEY DEFAULT (gen_random_uuid())::text";
+		return _isIntegerID(collection) ? "integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY" : "text PRIMARY KEY";
 	}
 
 	protected override getAlterColumnMigrations(tableName: string, from: SQLTableColumn, to: SQLTableColumn): ImmutableArray<SQLMigration> {
@@ -197,17 +276,22 @@ export class PostgresMigrator<T extends SQLProvider<never, never> = SQLProvider>
 				return super.getAlterColumnMigrations(tableName, from, to);
 			}
 		}
+		if (parsedFrom.primary !== parsedTo.primary) return super.getAlterColumnMigrations(tableName, from, to);
 		if (parsedFrom.nullable !== parsedTo.nullable) {
 			migrations.push(`ALTER TABLE ${table} ALTER COLUMN ${column} ${parsedTo.nullable ? "DROP" : "SET"} NOT NULL;`);
 		}
 		if ((parsedFrom.defaultValue ?? "NULL") !== (parsedTo.defaultValue ?? "NULL")) {
-			migrations.push(`ALTER TABLE ${table} ALTER COLUMN ${column} SET DEFAULT ${parsedTo.defaultValue ?? "NULL"};`);
+			// A primary key with no default drops the default, e.g. the random UUID default that older versions gave text ids.
+			if (parsedTo.primary && !parsedTo.defaultValue) migrations.push(`ALTER TABLE ${table} ALTER COLUMN ${column} DROP DEFAULT;`);
+			else migrations.push(`ALTER TABLE ${table} ALTER COLUMN ${column} SET DEFAULT ${parsedTo.defaultValue ?? "NULL"};`);
 		}
 		return migrations.length ? migrations.map(sql => this.getMigration(sql)) : super.getAlterColumnMigrations(tableName, from, to);
 	}
 
 	/** Map a schema to a column type that Bun's PostgreSQL client reads back as the same JavaScript value. */
 	protected override definition<TValue>(schema: Schema<TValue>): string | undefined {
+		const identifier = getSource(IdentifierSchema, schema);
+		if (identifier) return _isIntegerID(identifier.collection) ? "integer" : "text"; // The same type as the id column it points at.
 		const vector = getSource(VectorSchema, schema);
 		if (vector) return `vector(${vector.size})`;
 		if (getSource(StringSchema, schema) || getSource(ChoiceSchema, schema) || getSource(DateSchema, schema)) return "text";
@@ -250,11 +334,18 @@ export class PostgresMigrator<T extends SQLProvider<never, never> = SQLProvider>
 				readonly generated: boolean;
 				readonly name: string;
 				readonly nullable: boolean;
+				readonly primary?: boolean | undefined;
 				readonly type: string;
 		  }
 		| undefined {
 		if (statement.endsWith("GENERATED ALWAYS AS IDENTITY PRIMARY KEY")) {
 			return { name, type: statement.replace(/\s+GENERATED ALWAYS AS IDENTITY PRIMARY KEY$/, ""), nullable: false, generated: false };
+		}
+		const primary = statement.match(/^(.+?) PRIMARY KEY(?: DEFAULT ([\s\S]+))?$/);
+		if (primary) {
+			const [, type, defaultValue] = primary;
+			if (!type) return undefined;
+			return { name, type, nullable: false, generated: false, primary: true, defaultValue };
 		}
 		const generated = statement.match(/^(.+?) GENERATED ALWAYS AS \(([\s\S]+)\) STORED$/);
 		if (generated) {
@@ -268,6 +359,11 @@ export class PostgresMigrator<T extends SQLProvider<never, never> = SQLProvider>
 		if (!type || !nullable || !defaultValue) return undefined;
 		return { name, type, nullable: nullable === "NULL", generated: false, defaultValue };
 	}
+}
+
+/** Whether a collection's ids are integers (a `NumberSchema` source with `step: 1`), which use an identity column. */
+function _isIntegerID(collection: Collection<string, Identifier, Data>): boolean {
+	return getSource(NumberSchema, collection.id)?.step === 1;
 }
 
 function _areCompatibleTypes(from: string, to: string): boolean {
