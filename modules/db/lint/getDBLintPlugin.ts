@@ -118,7 +118,8 @@ class _Checker {
 			return;
 		}
 		// A query method with a collection from a variable: only a query that needs no index can be checked.
-		const [first, query] = args;
+		const [first, arg] = args;
+		const query = arg && _unwrap(arg);
 		if (!_METHODS.has(name) || callee.type !== "MemberExpression" || !first || first.type === "ObjectExpression" || !query) return;
 		if (query.type !== "ObjectExpression") this._report(query, "Query needs a collection constant, so its index can be checked");
 		else if (this._getQuery(query)) this._report(query, "Query needs a collection constant, so its index can be checked");
@@ -188,15 +189,14 @@ class _Checker {
 	}
 
 	/** Check a query object, or each branch of `a ? b : c`. */
-	private _checkQueryValue(collection: Collection<string, Identifier, Data>, node: _Node): undefined {
+	private _checkQueryValue(collection: Collection<string, Identifier, Data>, raw: _Node): undefined {
+		const node = _unwrap(raw);
 		if (node.type === "ConditionalExpression") {
 			this._checkQueryValue(collection, node.consequent as _Node);
 			this._checkQueryValue(collection, node.alternate as _Node);
 			return;
 		}
 		if (node.type === "CallExpression") return; // Another query function is checked where it returns its query.
-		if (node.type === "TSAsExpression" || node.type === "TSSatisfiesExpression")
-			return this._checkQueryValue(collection, node.expression as _Node);
 		if (node.type !== "ObjectExpression")
 			return this._report(node, "Query needs to be an object written out here, so its index can be checked");
 		const query = this._getQuery(node);
@@ -242,6 +242,11 @@ class _Checker {
 		this._context.report({ node, message });
 		return undefined;
 	}
+}
+
+/** Get the expression inside `x as T` or `x satisfies T`. */
+function _unwrap(node: _Node): _Node {
+	return node.type === "TSAsExpression" || node.type === "TSSatisfiesExpression" ? _unwrap(node.expression as _Node) : node;
 }
 
 /** Get the name of an identifier, or the value of a string literal key. */

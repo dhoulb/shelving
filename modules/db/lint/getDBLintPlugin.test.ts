@@ -60,6 +60,7 @@ db.getQuery(POSTS, getPostsQuery("a"));
 getPagedQuery(db, POSTS, { owner: "a" });
 db.setItem(POSTS, "a", { owner: "a" });
 db.getQuery(other, { id: "a" });
+db.getQuery(other, { id: "b" } as any);
 const query = { owner: "a" };
 db.getQuery(POSTS, query);
 export function getPostsQuery(owner: string): CollectionQuery<typeof POSTS> {

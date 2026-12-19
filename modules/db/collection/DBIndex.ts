@@ -115,6 +115,7 @@ export interface DBQueryIndex {
  * Get the index that a query needs, or `undefined` if it needs none.
  *
  * - A query needs no index when it reads the whole table (no filters and no `$order`), or the table by `id`: an `id` equality filter, or only `$order: "id"`.
+ * - A sort by `id` (ascending) after the other keys adds no key, e.g. `{ owner, "id>": after, $order: "id" }` needs `["owner"]`. Firestore ends every index with the id.
  * - Any other query needs an index, also a query on one key. PostgreSQL makes no index for a key on its own, so every index is declared.
  * - With a nearest sort (`key~`), every filter key is an equality key, and the sequence is the vector key.
  * - `$limit` does not change the index.
@@ -145,8 +146,10 @@ export function getDBQueryIndex(query: Query, caller: AnyCaller = getDBQueryInde
 			if (!_EQUAL.has(operator) && !sequence.some(s => s.key.join(".") === path)) ranges.set(path, key);
 		}
 		for (const [, key] of Array.from(ranges).sort(([a], [b]) => (a < b ? -1 : 1))) sequence.push({ key, mode: "asc" });
-		if (!equal.size && !sequence.length) return undefined; // The whole table.
-		if (!equal.size && sequence.length === 1 && sequence[0]?.mode === "asc" && sequence[0].key.join(".") === "id") return undefined;
+		// Firestore ends every index with the id, so a sort by `id` after the other keys needs no key of its own.
+		const last = sequence.at(-1);
+		if (last?.mode === "asc" && last.key.join(".") === "id") sequence.pop();
+		if (!equal.size && !sequence.length) return undefined; // The whole table, or the table by id.
 	}
 	return { equal: Array.from(equal.values()), sequence };
 }

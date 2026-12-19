@@ -59,12 +59,13 @@ describe("ConstraintsDBProvider", () => {
 		const provider = _provider();
 		expect(() => provider.checkQuery(POSTS, { $order: "!when", $limit: 10 })).toThrow(`INDEX("posts", ["!when"])`);
 		expect(() => provider.checkQuery(POSTS, { "when>": 3, $order: "!when" })).toThrow(`INDEX("posts", ["!when"])`);
-		expect(() => provider.checkQuery(POSTS, { owner: "dave", $order: "id" })).toThrow(`INDEX("posts", ["owner", "id"])`);
+		expect(() => provider.checkQuery(POSTS, { public: true, "id>": "a", $order: "id" })).toThrow(`INDEX("posts", ["public"])`);
 	});
 	test("passes a query with only equality keys, or one key, that starts a longer index", () => {
 		const provider = _provider();
 		expect(() => provider.checkQuery(POSTS, { owner: "dave" })).not.toThrow();
 		expect(() => provider.checkQuery(POSTS, { owner: "dave", $order: "owner" })).not.toThrow();
+		expect(() => provider.checkQuery(POSTS, { owner: "dave", "id>": "a", $order: "id" })).not.toThrow();
 		expect(() => provider.checkQuery(POSTS, { public: true, owner: "dave" })).not.toThrow();
 		expect(() => provider.checkQuery(POSTS, { "tags[]": "x", public: true })).not.toThrow();
 		expect(() => provider.checkQuery(POSTS, { "tags[]": "x" })).not.toThrow();

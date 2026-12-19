@@ -26,6 +26,7 @@ It checks each `FOREIGN()` and `CASCADE()` prop (see `IdentifierSchema`), the sa
 `getDBQueryIndex()` gets the index a query needs, and `isDBQueryIndexed()` checks the declared indexes for it.
 
 - A query on the whole table (no filters and no `$order`) or by `id` (an `id` filter, or only `$order: "id"`) needs no index.
+- A sort by `id` (ascending) after the other keys adds no key, so `{ owner, "id>": after, $order: "id" }` needs `["owner"]`. Firestore ends every index with the id.
 - Any other query needs an index with every equality key first (in any order), then the `$order` keys with their directions, then each range key that is not in `$order` (ascending, by name). Equality filters are `key`, `key[]` and a list of values. Range filters are `key<`, `key<=`, `key>`, `key>=`, `!key` and a `!key` list.
 - A longer index also serves a query with only equality keys, or with one key, when its first keys are the query's keys. Firestore serves these with its single-field indexes, and PostgreSQL reads the start of the index.
 - A query that reads a key in `CollectionOptions.unindexed` needs an index with exactly its keys, because Firestore has no single-field index for that key.
