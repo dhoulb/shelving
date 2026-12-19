@@ -3,9 +3,9 @@
 - Kind: function
 - Import: `import { COLLECTION } from "shelving/db";`
 
-Create a `Collection` from a name, an identifier schema, and a data schema.
+Create a `Collection` from a name, a value schema for its ids, and a data schema.
 
-*Factory for `Collection`.*
+Sugar factory for `Collection`.
 
 ## Signatures
 
@@ -18,11 +18,11 @@ COLLECTION(name: K, id: Schema<I>, data: Schemas<T> | DataSchema<T>, options?: C
 | Param | Type | Description |
 | --- | --- | --- |
 | `name` | `K` | Collection name used as the table/collection key. |
-| `id` | `Schema<I>` | Schema for the identifier type. |
+| `id` | `Schema<I>` | Value schema for the ids, e.g. `STRING_ID` for string ids or `INTEGER_ID` for number ids. |
 | `data` | `Schemas<T> \| DataSchema<T>` | Data schema, or the `Schemas` props used to construct one. |
 | `options` | `CollectionOptions<NoInfer<T>>` | Optional. |
 | `.indexes` | `ImmutableArray<CollectionIndex<T>> \| undefined` | Indexes on the collection's table, that a `DBMigrator` makes and keeps. - An index on one `VectorSchema` prop is a vector index. `PostgresMigrator` makes it with HNSW, for nearest queries (`key~`). Read only. Defaults to `[]`. |
-| `.unindexed` | `{ readonly [K in LeafDataPath<T>]?: string } \| undefined` | Keys that no query reads, so the database does not index them, with why for each, e.g. `{ events: "No query reads it." }`. - `getFirestoreIndexes()` lists them as fields with no single-field indexes, which makes writes cheaper. - `ConstraintsDBProvider` rejects a query that filters or sorts on one of them. Read only. Defaults to `{}`. |
+| `.unindexed` | `{ readonly [K in LeafDataPath<T>]?: string } \| undefined` | Keys that no query reads, so the database does not index them, with why for each, e.g. `{ events: "No query reads it." }`. - `getFirestoreIndexes()` lists them as fields with no single-field indexes, which makes writes cheaper. - `ConstraintsDBProvider` rejects a query that filters or sorts on one of them, unless a declared index covers it. Read only. Defaults to `{}`. |
 
 ## Returns
 
@@ -33,8 +33,8 @@ COLLECTION(name: K, id: Schema<I>, data: Schemas<T> | DataSchema<T>, options?: C
 ## Examples
 
 ```ts
-COLLECTION("users", ID, { name: STRING, age: NUMBER }) // Collection<"users", number, { name: string; age: number }>
+COLLECTION("users", STRING_ID, { name: STRING, age: NUMBER }) // Collection<"users", string, { name: string; age: number }>
 ```
 ```ts
-COLLECTION("posts", ID, { owner: STRING, when: NUMBER }, { indexes: [["owner", "!when"]] })
+COLLECTION("posts", STRING_ID, { owner: FOREIGN(USERS), when: NUMBER }, { indexes: [["owner", "!when"]] })
 ```

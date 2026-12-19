@@ -11,7 +11,7 @@ The `KVNamespace` object is provided by the Cloudflare Workers runtime environme
 
 ### Supported
 - Single item operations: `getItem`, `setItem`, `addItem`, `updateItem`, `deleteItem`.
-- ID generation: `addItem()` generates a UUID v4 identifier automatically.
+- ID generation: `addItem()` makes a random 20-character key with `getRandomKey()`.
 
 ### Not supported
 - **Realtime subscriptions:** `getItemSequence()` and `getQuerySequence()` throw `UnsupportedError`.

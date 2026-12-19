@@ -10,7 +10,8 @@ Shared SQL migration logic that diffs collection schemas against live tables to 
 - Scalar props get a typed column. Arrays, dictionaries and nested data get a JSON column.
 - Prop columns allow `NULL`, so a column added to an existing table needs no default.
 - Indexes in `Collection.indexes`, and indexes from `INDEX()` in the list, are made when they are missing. An index that the migrator made, on a table it migrates, is dropped when no collection or `INDEX()` in the list declares it.
-- Statements that drop a column or an index only run with the `drop` option (see `SQLMigratorOptions`).
+- A `FOREIGN()` or `CASCADE()` prop needs a declared index that starts with the prop, so a delete of a target can find the rows that point at it. A backend that has foreign keys makes them (see `PostgresMigrator`).
+- Statements that drop a column, an index or a foreign key only run with the `drop` option (see `SQLMigratorOptions`).
 - Subclasses implement backend-specific schema inspection and column definitions (e.g. SQLite, PostgreSQL).
 
 ## Signatures
@@ -25,7 +26,7 @@ new SQLMigrator<T>(provider: T, { drop = false }: SQLMigratorOptions = {})
 | --- | --- | --- |
 | `provider` | `T` |  |
 | `options` | `SQLMigratorOptions` | Defaults to `{}`. |
-| `.drop` | `boolean \| undefined` | Run statements that drop a column or an index. - When this is off, `migrate()` holds back each `DROP COLUMN` and `DROP INDEX`, and `getMigrations()` marks them as `held`. - A column that changes to a type the database can not convert is dropped and added again. When this is off, both statements are held back, so the column keeps its old type and its data. Read only. Defaults to `false`. |
+| `.drop` | `boolean \| undefined` | Run statements that drop a column, an index or a foreign key. - When this is off, `migrate()` holds back each `DROP COLUMN`, `DROP INDEX` and `DROP CONSTRAINT`, and `getMigrations()` marks them as `held`. - A column that changes to a type the database can not convert is dropped and added again. When this is off, both statements are held back, so the column keeps its old type and its data. Read only. Defaults to `false`. |
 
 ## Returns
 
@@ -37,7 +38,7 @@ new SQLMigrator<T>(provider: T, { drop = false }: SQLMigratorOptions = {})
 
 | Property | Type | Description |
 | --- | --- | --- |
-| `drop` | `boolean` | Whether `migrate()` runs statements that drop a column or an index. Read only. |
+| `drop` | `boolean` | Whether `migrate()` runs statements that drop a column, an index or a foreign key. Read only. |
 
 ## Methods
 

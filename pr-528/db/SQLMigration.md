@@ -19,4 +19,4 @@ One SQL statement that `SQLMigrator.getMigrations()` returns.
 | Property | Type | Description |
 | --- | --- | --- |
 | `sql` | `string` | The SQL statement. Read only. |
-| `held` | `boolean` | `true` when `SQLMigrator.migrate()` holds the statement back: it drops a column or an index, and the `drop` option is off. Read only. |
+| `held` | `boolean` | `true` when `SQLMigrator.migrate()` holds the statement back: it drops a column, an index or a foreign key, and the `drop` option is off. Read only. |

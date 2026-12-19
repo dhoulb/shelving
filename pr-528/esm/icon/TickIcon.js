@@ -1,1 +1,1 @@
-import{pa}from"../chunk-55dgnmej.js";export{pa as TickIcon};
+import{Ia}from"../chunk-qfkejygd.js";export{Ia as TickIcon};
