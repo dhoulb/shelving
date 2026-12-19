@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { CASCADE, COLLECTION, ConstraintsDBProvider, FOREIGN, INDEX, MemoryDBProvider, SELF } from "shelving/db";
+import { CASCADE, COLLECTION, ConstraintsDBProvider, FOREIGN, INDEX, MemoryDBProvider, STRING_ID, STRING_SELF } from "shelving/db";
 import { RequiredError, ValueError } from "shelving/error";
-import { ARRAY, BOOLEAN, KEY, NULLABLE, NUMBER, STRING, VECTOR } from "shelving/schema";
+import { ARRAY, BOOLEAN, NULLABLE, NUMBER, STRING, VECTOR } from "shelving/schema";
 import type { Data } from "shelving/util/data";
 
 const POSTS = COLLECTION(
@@ -121,11 +121,11 @@ describe("ConstraintsDBProvider", () => {
 });
 
 describe("ConstraintsDBProvider: foreign keys", () => {
-	const USERS = COLLECTION("users", KEY, { name: STRING });
-	const ARTICLES = COLLECTION("articles", KEY, { owner: FOREIGN(USERS), title: STRING }, { indexes: [["owner"]] });
-	const COMMENTS = COLLECTION("comments", KEY, { article: CASCADE(ARTICLES), text: STRING }, { indexes: [["article"]] });
-	const REPLIES = COLLECTION("replies", KEY, { comment: NULLABLE(CASCADE(COMMENTS)), text: STRING }, { indexes: [["comment"]] });
-	const LIKES = COLLECTION("likes", KEY, { reply: FOREIGN(REPLIES) }, { indexes: [["reply"]] });
+	const USERS = COLLECTION("users", STRING_ID, { name: STRING });
+	const ARTICLES = COLLECTION("articles", STRING_ID, { owner: FOREIGN(USERS), title: STRING }, { indexes: [["owner"]] });
+	const COMMENTS = COLLECTION("comments", STRING_ID, { article: CASCADE(ARTICLES), text: STRING }, { indexes: [["article"]] });
+	const REPLIES = COLLECTION("replies", STRING_ID, { comment: NULLABLE(CASCADE(COMMENTS)), text: STRING }, { indexes: [["comment"]] });
+	const LIKES = COLLECTION("likes", STRING_ID, { reply: FOREIGN(REPLIES) }, { indexes: [["reply"]] });
 
 	/** Get a provider with a user `dave`, an article `a1` by dave, comments `c1` and `c2` on it, and a reply `r1` to `c1`. */
 	async function _setup(): Promise<ConstraintsDBProvider<string, Data>> {
@@ -191,11 +191,11 @@ describe("ConstraintsDBProvider: foreign keys", () => {
 		expect(await provider.countQuery(COMMENTS, {})).toBe(0);
 		expect(await provider.countQuery(REPLIES, {})).toBe(0);
 	});
-	test("checks and cascades SELF props in the same collection", async () => {
+	test("checks and cascades STRING_SELF props in the same collection", async () => {
 		const FOLDERS = COLLECTION(
 			"folders",
-			KEY,
-			{ parent: NULLABLE(CASCADE(SELF)), link: NULLABLE(FOREIGN(SELF)) },
+			STRING_ID,
+			{ parent: NULLABLE(CASCADE(STRING_SELF)), link: NULLABLE(FOREIGN(STRING_SELF)) },
 			{ indexes: [["parent"], ["link"]] },
 		);
 		const provider = new ConstraintsDBProvider(new MemoryDBProvider<string>(), FOLDERS);

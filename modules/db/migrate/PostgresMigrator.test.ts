@@ -8,12 +8,14 @@ import {
 	getDBForeignKeys,
 	ID,
 	INDEX,
+	INTEGER_ID,
 	PostgresMigrator,
 	SQLProvider,
 	type SQLTableForeignKey,
+	STRING_ID,
 } from "shelving/db";
 import { RequiredError, UnsupportedError } from "shelving/error";
-import { ARRAY, BOOLEAN, DATA, DATE, INTEGER, KEY, NULLABLE, NUMBER, POSITIVE_INTEGER, type Schema, STRING, VECTOR } from "shelving/schema";
+import { ARRAY, BOOLEAN, DATA, DATE, INTEGER, NULLABLE, NUMBER, type Schema, STRING, VECTOR } from "shelving/schema";
 import type { ImmutableArray } from "shelving/util/array";
 
 /** SQL provider that records each query as text, says yes to every advisory lock, and has the given live foreign keys. */
@@ -60,11 +62,11 @@ test("PostgresMigrator: maps schemas to types that Bun reads back as the same va
 });
 
 describe("PostgresMigrator: foreign keys", () => {
-	const USERS = COLLECTION("users", KEY, { name: STRING });
-	const ORDERS = COLLECTION("orders", POSITIVE_INTEGER, { total: NUMBER });
+	const USERS = COLLECTION("users", STRING_ID, { name: STRING });
+	const ORDERS = COLLECTION("orders", INTEGER_ID, { total: NUMBER });
 	const POSTS = COLLECTION(
 		"posts",
-		KEY,
+		STRING_ID,
 		{ owner: FOREIGN(USERS), order: NULLABLE(CASCADE(ORDERS)), editor: ID(USERS) },
 		{ indexes: [["owner"], ["order"]] },
 	);
@@ -100,7 +102,7 @@ describe("PostgresMigrator: foreign keys", () => {
 	});
 	test("throws for a foreign key with no index that starts with its prop", async () => {
 		const migrator = new PostgresMigrator(new TestSQLProvider());
-		const BAD = COLLECTION("bad", KEY, { owner: FOREIGN(USERS), when: NUMBER }, { indexes: [["when", "owner"]] });
+		const BAD = COLLECTION("bad", STRING_ID, { owner: FOREIGN(USERS), when: NUMBER }, { indexes: [["when", "owner"]] });
 		await expect(migrator.getMigrations(USERS, BAD)).rejects.toThrow(
 			`Foreign key "bad.owner" needs an index that starts with "owner", e.g. INDEX("bad", ["owner"])`,
 		);

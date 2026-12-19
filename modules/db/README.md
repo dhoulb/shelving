@@ -9,13 +9,13 @@ Typed database provider abstraction. Define your schema once as a `Collection`, 
 A `Collection` is a declarative description of a database table or collection. It extends `DataSchema` and carries three things: a string `name`, an `id` schema (an `IdentifierSchema` around the value schema of the ids), and a data schema (the shape of each record).
 
 ```ts
-import { COLLECTION, FOREIGN } from "shelving/db";
-import { BOOLEAN, KEY, STRING } from "shelving/schema";
+import { COLLECTION, FOREIGN, STRING_ID } from "shelving/db";
+import { BOOLEAN, STRING } from "shelving/schema";
 
-const USERS = COLLECTION("users", KEY, { name: STRING });
+const USERS = COLLECTION("users", STRING_ID, { name: STRING });
 const POSTS = COLLECTION(
 	"posts",
-	KEY,
+	STRING_ID,
 	{ owner: FOREIGN(USERS), title: STRING, body: STRING, published: BOOLEAN },
 	{ indexes: [["owner"]] },
 );

@@ -1,9 +1,19 @@
 import { describe, expect, test } from "bun:test";
 import { SQL } from "bun";
 import { BunPostgresProvider } from "shelving/bun";
-import { CASCADE, COLLECTION, Collection, FOREIGN, MemoryDBProvider, PostgresMigrator, SELF } from "shelving/db";
+import {
+	CASCADE,
+	COLLECTION,
+	Collection,
+	FOREIGN,
+	INTEGER_ID,
+	MemoryDBProvider,
+	PostgresMigrator,
+	STRING_ID,
+	STRING_SELF,
+} from "shelving/db";
 import { UnsupportedError } from "shelving/error";
-import { ARRAY, KEY, NULLABLE, NUMBER, POSITIVE_INTEGER, STRING, VECTOR } from "shelving/schema";
+import { ARRAY, NULLABLE, NUMBER, STRING, VECTOR } from "shelving/schema";
 import type { Data } from "shelving/util/data";
 import type { Identifier } from "shelving/util/item";
 import { BASICS_COLLECTION, basic1, basic2, basic999, testDBDifferential, testDBProvider, testSQLMigrator } from "../test/index.js";
@@ -268,9 +278,9 @@ if (POSTGRES_URL) {
 	});
 
 	describe("PostgresMigrator on BunPostgresProvider: foreign keys", () => {
-		const USERS = COLLECTION("fk_users", KEY, { name: STRING });
-		const POSTS = COLLECTION("fk_posts", KEY, { owner: FOREIGN(USERS), title: STRING }, { indexes: [["owner"]] });
-		const COMMENTS = COLLECTION("fk_comments", POSITIVE_INTEGER, { post: CASCADE(POSTS), text: STRING }, { indexes: [["post"]] });
+		const USERS = COLLECTION("fk_users", STRING_ID, { name: STRING });
+		const POSTS = COLLECTION("fk_posts", STRING_ID, { owner: FOREIGN(USERS), title: STRING }, { indexes: [["owner"]] });
+		const COMMENTS = COLLECTION("fk_comments", INTEGER_ID, { post: CASCADE(POSTS), text: STRING }, { indexes: [["post"]] });
 		const db = new BunPostgresProvider<Identifier, Data>(sql);
 
 		test("makes foreign keys that block a missing target, block a delete, and cascade a delete", async () => {
@@ -295,8 +305,13 @@ if (POSTGRES_URL) {
 			expect(await db.getItem(USERS, dave)).toBe(undefined);
 		});
 
-		test("makes a foreign key on the table itself for a SELF prop, and cascades through the chain", async () => {
-			const FOLDERS = COLLECTION("fk_folders", KEY, { parent: NULLABLE(CASCADE(SELF)), name: STRING }, { indexes: [["parent"]] });
+		test("makes a foreign key on the table itself for a STRING_SELF prop, and cascades through the chain", async () => {
+			const FOLDERS = COLLECTION(
+				"fk_folders",
+				STRING_ID,
+				{ parent: NULLABLE(CASCADE(STRING_SELF)), name: STRING },
+				{ indexes: [["parent"]] },
+			);
 			await db.exec`DROP TABLE IF EXISTS ${db.sqlIdentifier("fk_folders")}`;
 			const migrator = new PostgresMigrator(db);
 			await migrator.migrate(FOLDERS);
@@ -312,7 +327,7 @@ if (POSTGRES_URL) {
 		test("drops the random UUID default that older versions gave text ids", async () => {
 			await db.exec`DROP TABLE IF EXISTS ${db.sqlIdentifier("fk_legacy")}`;
 			await db.exec`CREATE TABLE "fk_legacy" ("id" text PRIMARY KEY DEFAULT (gen_random_uuid())::text, "name" text NULL DEFAULT NULL)`;
-			const LEGACY = COLLECTION("fk_legacy", KEY, { name: STRING });
+			const LEGACY = COLLECTION("fk_legacy", STRING_ID, { name: STRING });
 			const migrator = new PostgresMigrator(db);
 			expect(await migrator.getMigrations(LEGACY)).toEqual([
 				{ sql: `ALTER TABLE "fk_legacy" ALTER COLUMN "id" DROP DEFAULT;`, held: false },

@@ -49,12 +49,12 @@ await provider.getQuery(POSTS, { owner: "dave", $order: "when" });
 Check one query without running it with `ConstraintsDBProvider.checkQuery()`.
 
 ```ts
-import { CASCADE, COLLECTION, ConstraintsDBProvider, FOREIGN, MemoryDBProvider } from "shelving/db";
-import { KEY, STRING } from "shelving/schema";
+import { CASCADE, COLLECTION, ConstraintsDBProvider, FOREIGN, MemoryDBProvider, STRING_ID } from "shelving/db";
+import { STRING } from "shelving/schema";
 
-const USERS = COLLECTION("users", KEY, { name: STRING });
-const POSTS = COLLECTION("posts", KEY, { owner: FOREIGN(USERS), title: STRING }, { indexes: [["owner"]] });
-const COMMENTS = COLLECTION("comments", KEY, { post: CASCADE(POSTS), text: STRING }, { indexes: [["post"]] });
+const USERS = COLLECTION("users", STRING_ID, { name: STRING });
+const POSTS = COLLECTION("posts", STRING_ID, { owner: FOREIGN(USERS), title: STRING }, { indexes: [["owner"]] });
+const COMMENTS = COLLECTION("comments", STRING_ID, { post: CASCADE(POSTS), text: STRING }, { indexes: [["post"]] });
 
 const provider = new ConstraintsDBProvider(new MemoryDBProvider(), USERS, POSTS, COMMENTS);
 

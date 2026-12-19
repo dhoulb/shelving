@@ -45,8 +45,8 @@ A `FOREIGN()` or `CASCADE()` prop is a foreign key (see `IdentifierSchema`).
 - `SQLiteMigrator` does not make foreign keys. SQLite can only add one when it makes the table again, and it only checks them with `PRAGMA foreign_keys = ON` on each connection. Use `ConstraintsDBProvider` in tests to check them.
 
 ```ts
-const USERS = COLLECTION("users", KEY, { name: STRING });
-const POSTS = COLLECTION("posts", KEY, { owner: FOREIGN(USERS), title: STRING }, { indexes: [["owner"]] });
+const USERS = COLLECTION("users", STRING_ID, { name: STRING });
+const POSTS = COLLECTION("posts", STRING_ID, { owner: FOREIGN(USERS), title: STRING }, { indexes: [["owner"]] });
 await new PostgresMigrator(provider).migrate(USERS, POSTS);
 // ALTER TABLE "posts" ADD CONSTRAINT "shelving_posts_owner_fkey" FOREIGN KEY ("owner") REFERENCES "users" ("id") ON DELETE NO ACTION NOT VALID;
 // ALTER TABLE "posts" VALIDATE CONSTRAINT "shelving_posts_owner_fkey";
@@ -102,13 +102,13 @@ await migrator.migrate(POSTS, COMMENTS);
 ### Add indexes
 
 ```ts
-import { COLLECTION, FOREIGN, INDEX, PostgresMigrator } from "shelving/db";
-import { KEY, NUMBER, STRING, VECTOR } from "shelving/schema";
+import { COLLECTION, FOREIGN, INDEX, PostgresMigrator, STRING_ID } from "shelving/db";
+import { NUMBER, STRING, VECTOR } from "shelving/schema";
 
-const USERS = COLLECTION("users", KEY, { name: STRING });
+const USERS = COLLECTION("users", STRING_ID, { name: STRING });
 const POSTS = COLLECTION(
 	"posts",
-	KEY,
+	STRING_ID,
 	{ owner: FOREIGN(USERS), when: NUMBER, slug: STRING, embedding: VECTOR(768) },
 	{
 		indexes: [

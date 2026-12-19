@@ -84,7 +84,7 @@ export interface CollectionOptions<T extends Data = Data> {
  * - `.item`, `.items`, `.query` and `.queryItems` point back at the collection with `source`, so an endpoint result that uses them can hydrate a database (see `HydratingAPIProvider`).
  *
  * @example
- *  const users = new Collection("users", KEY, { name: STRING, age: NUMBER });
+ *  const users = new Collection("users", STRING_ID, { name: STRING, age: NUMBER });
  *  users.validate({ name: "Dave", age: 40 }); // Validates item data.
  *
  * @see https://shelving.cc/db/Collection
@@ -158,7 +158,7 @@ export class Collection<N extends string = string, I extends Identifier = Identi
 		super({ ...dataSchema, props: dataSchema.props });
 		this.name = name;
 		this.id = new IdentifierSchema<I>({ source: id, collection: this });
-		for (const prop of Object.values<Schema<unknown>>(this.props)) _bindSelf(prop, this as Collection<string, Identifier, Data>); // Bind `SELF` identifiers once `this.id` exists.
+		for (const prop of Object.values<Schema<unknown>>(this.props)) _bindSelf(prop, this as Collection<string, Identifier, Data>); // Bind `STRING_SELF` and `INTEGER_SELF` identifiers once `this.id` exists.
 		this.item = new CollectionItemSchema<I, T>(this);
 		this.items = new CollectionItemsSchema<I, T>(this);
 		this.updates = new UpdatesSchema<T>({ data: this });
@@ -180,10 +180,10 @@ export class Collection<N extends string = string, I extends Identifier = Identi
  * Sugar factory for `Collection`.
  *
  * @param name Collection name used as the table/collection key.
- * @param id Value schema for the ids, e.g. `KEY` for string ids or `POSITIVE_INTEGER` for number ids.
+ * @param id Value schema for the ids, e.g. `STRING_ID` for string ids or `INTEGER_ID` for number ids.
  * @param data Data schema, or the `Schemas` props used to construct one.
- * @example COLLECTION("users", KEY, { name: STRING, age: NUMBER }) // Collection<"users", string, { name: string; age: number }>
- * @example COLLECTION("posts", KEY, { owner: FOREIGN(USERS), when: NUMBER }, { indexes: [["owner", "!when"]] })
+ * @example COLLECTION("users", STRING_ID, { name: STRING, age: NUMBER }) // Collection<"users", string, { name: string; age: number }>
+ * @example COLLECTION("posts", STRING_ID, { owner: FOREIGN(USERS), when: NUMBER }, { indexes: [["owner", "!when"]] })
  * @see https://shelving.cc/db/COLLECTION
  */
 export function COLLECTION<K extends string, I extends Identifier, T extends Data>(
@@ -314,7 +314,7 @@ function _getIndex(collection: string, index: CollectionIndex): DBIndex {
 }
 
 /**
- * Bind each `SELF` identifier in a schema, its sources, its array and dictionary items, and its data props, to a collection.
+ * Bind each `STRING_SELF` or `INTEGER_SELF` identifier in a schema, its sources, its array and dictionary items, and its data props, to a collection.
  */
 function _bindSelf(schema: Schema<unknown>, collection: Collection<string, Identifier, Data>): void {
 	if (schema instanceof IdentifierSchema) schema.bind(collection);

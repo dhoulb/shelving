@@ -8,19 +8,22 @@ import {
 	getDBForeignKeys,
 	ID,
 	IdentifierSchema,
-	SELF,
+	INTEGER_ID,
+	INTEGER_SELF,
+	STRING_ID,
+	STRING_SELF,
 } from "shelving/db";
 import { UnexpectedError } from "shelving/error";
-import { ARRAY, type ArraySchema, DATA, type DataSchema, KEY, NULLABLE, OPTIONAL, POSITIVE_INTEGER, STRING } from "shelving/schema";
+import { ARRAY, type ArraySchema, DATA, type DataSchema, NULLABLE, OPTIONAL, STRING } from "shelving/schema";
 import type { ImmutableArray } from "shelving/util/array";
 import type { Data } from "shelving/util/data";
 import { getSource } from "shelving/util/source";
 
-const USERS = COLLECTION("users", KEY, { name: STRING });
-const ORDERS = COLLECTION("orders", POSITIVE_INTEGER, { total: STRING });
+const USERS = COLLECTION("users", STRING_ID, { name: STRING });
+const ORDERS = COLLECTION("orders", INTEGER_ID, { total: STRING });
 const POSTS = COLLECTION(
 	"posts",
-	KEY,
+	STRING_ID,
 	{
 		owner: FOREIGN(USERS),
 		order: NULLABLE(CASCADE(ORDERS)),
@@ -50,11 +53,11 @@ describe("IdentifierSchema", () => {
 		// @ts-expect-error A number collection does not give a string id.
 		const e1: IdentifierSchema<string> = ID(ORDERS);
 	});
-	test("SELF binds to the collection that the prop is in, through wrappers, arrays and nested data", () => {
-		const TREES = COLLECTION("trees", POSITIVE_INTEGER, {
-			parent: NULLABLE(CASCADE<number>(SELF)),
-			links: ARRAY(ID<number>(SELF)),
-			meta: DATA({ by: FOREIGN<number>(SELF) }),
+	test("INTEGER_SELF and STRING_SELF bind to the collection that the prop is in, through wrappers, arrays and nested data", () => {
+		const TREES = COLLECTION("trees", INTEGER_ID, {
+			parent: NULLABLE(CASCADE(INTEGER_SELF)),
+			links: ARRAY(ID(INTEGER_SELF)),
+			meta: DATA({ by: FOREIGN(INTEGER_SELF) }),
 		});
 		expect(getSource(IdentifierSchema, TREES.props.parent)?.collection).toBe(TREES);
 		expect(getSource(IdentifierSchema, (TREES.props.links as ArraySchema<number>).items)?.collection).toBe(TREES);
@@ -64,34 +67,45 @@ describe("IdentifierSchema", () => {
 		expect(getDBForeignKeys(TREES)).toEqual([
 			{ name: "shelving_trees_parent_fkey", table: "trees", key: "parent", collection: TREES, foreign: "cascade" },
 		]);
-		const s1: IdentifierSchema<string> = ID(SELF);
-		expect(s1).toBeInstanceOf(IdentifierSchema);
+		const s1: IdentifierSchema<string> = ID(STRING_SELF);
+		const s2: IdentifierSchema<number> = ID(INTEGER_SELF);
+		expect([s1, s2]).toEqual([expect.any(IdentifierSchema), expect.any(IdentifierSchema)]);
+		const FOLDERS = COLLECTION("folders", STRING_ID, { parent: NULLABLE(FOREIGN(STRING_SELF)) });
+		expect(getSource(IdentifierSchema, FOLDERS.props.parent)?.collection).toBe(FOLDERS);
 	});
-	test("throws for a SELF identifier that is not in a collection", () => {
-		expect(() => ID(SELF).validate("a")).toThrow(UnexpectedError);
-		expect(() => ID(SELF).collection).toThrow(UnexpectedError);
+	test("throws for a SELF constant that does not match the collection's ids", () => {
+		expect(() => COLLECTION("a", STRING_ID, { parent: ID(INTEGER_SELF) })).toThrow(UnexpectedError);
+		expect(() => COLLECTION("b", INTEGER_ID, { parent: ID(STRING_SELF) })).toThrow(UnexpectedError);
+	});
+	test("throws for a STRING_SELF identifier that is not in a collection", () => {
+		expect(() => ID(STRING_SELF).validate("a")).toThrow(UnexpectedError);
+		expect(() => ID(STRING_SELF).collection).toThrow(UnexpectedError);
 	});
 	test("Collection.id is an IdentifierSchema for the collection itself", () => {
 		expect(USERS.id).toBeInstanceOf(IdentifierSchema);
 		expect(USERS.id.collection).toBe(USERS);
-		expect(USERS.id.source).toBe(KEY);
+		expect(USERS.id.source).toBe(STRING_ID);
 		expect(USERS.id.foreign).toBe(undefined);
 		expect(USERS.item.props.id).toBe(USERS.id);
 	});
 	test("validates like the source of the target's ids", () => {
-		expect(USERS.id.validate("a1b2-c3")).toBe("a1b2c3");
-		expect(FOREIGN(USERS).validate("a1b2-c3")).toBe("a1b2c3");
+		expect(USERS.id.validate("a1b2-c3")).toBe("a1b2-c3");
+		expect(FOREIGN(USERS).validate("A1b2-c3")).toBe("A1b2-c3");
 		expect(() => FOREIGN(USERS).validate("")).toThrow();
-		expect(() => ID(USERS).validate("x".repeat(33))).toThrow();
+		expect(() => FOREIGN(USERS).validate("a_b")).toThrow();
+		expect(() => FOREIGN(USERS).validate("a b")).toThrow();
+		expect(ID(USERS).validate("x".repeat(36))).toBe("x".repeat(36));
+		expect(() => ID(USERS).validate("x".repeat(37))).toThrow();
 		expect(CASCADE(ORDERS).validate("12")).toBe(12);
 		expect(() => CASCADE(ORDERS).validate(0)).toThrow();
 		expect(() => ID(ORDERS).validate("abc")).toThrow();
+		expect(() => ID(ORDERS).validate(2147483648)).toThrow();
 	});
 	test("ID(), FOREIGN() and CASCADE() point at the collection, with the foreign key rule", () => {
 		for (const schema of [ID(USERS), FOREIGN(USERS), CASCADE(USERS)]) {
 			expect(schema).toBeInstanceOf(IdentifierSchema);
 			expect(schema.collection).toBe(USERS);
-			expect(schema.source).toBe(KEY);
+			expect(schema.source).toBe(STRING_ID);
 		}
 		expect(ID(USERS).foreign).toBe(undefined);
 		expect(FOREIGN(USERS).foreign).toBe(true);

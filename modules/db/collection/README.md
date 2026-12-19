@@ -11,7 +11,7 @@ By convention, instantiated collections are constants and use `UPPERCASE`.
 A `Collection<N, I, T>` carries three things, and optional index details:
 
 - `name` — the string key used as the table or collection name in the database.
-- `id` — an `IdentifierSchema<I>` for the ids of the collection's items. `COLLECTION()` takes a value schema for the ids and wraps it. Use `KEY` for string ids, or `POSITIVE_INTEGER` for number ids that the database makes (see below).
+- `id` — an `IdentifierSchema<I>` for the ids of the collection's items. `COLLECTION()` takes a value schema for the ids and wraps it. Use `STRING_ID` for string ids, or `INTEGER_ID` for number ids that the database makes (see below).
 - The data schema — the shape of each record, defined as a plain object of named schemas. `Collection` extends `DataSchema`, so it validates data directly via `Schema.validate()`.
 - `indexes` — the indexes on the table, from `CollectionOptions.indexes`. A `DBMigrator` makes them (see below).
 - `unindexed` — the keys that no query reads, from `CollectionOptions.unindexed`.
@@ -44,28 +44,28 @@ Use a sugar factory for a prop that holds the id of a row in another collection.
 - A foreign key prop needs a declared index that starts with the prop, so a delete of a target can find the rows that point at it. `DBMigrator` throws a `RequiredError` if there is none.
 - A foreign key prop can be `NULLABLE()` or `OPTIONAL()`. A `null` points at nothing.
 - An id in an array (`ARRAY(FOREIGN(USERS))`) or in nested data (`DATA({ by: FOREIGN(USERS) })`) is a link only. PostgreSQL cannot put a foreign key on them.
-- `PostgresMigrator` makes real foreign keys. `ConstraintsDBProvider` checks them in tests, on any provider. `SQLiteMigrator` does not make them, and `getFirestoreIndexes()` throws for a `CASCADE()` prop, because Firestore has no foreign keys.
-- `addItem()` makes string ids with `getRandomKey(20)` on every provider, so ids look the same everywhere and fit `KEY`. For number ids (a `NumberSchema` source), the database makes the id.
+- `PostgresMigrator` makes real foreign keys. `ConstraintsDBProvider` checks them in tests, on any provider. `SQLiteMigrator` and Firestore do not make them, so the props are links only there.
+- `addItem()` makes string ids with `getRandomKey(20)` on every provider, so ids look the same everywhere and fit `STRING_ID`. For number ids (a `NumberSchema` source), the database makes the id.
 
 ```ts
-import { CASCADE, COLLECTION, FOREIGN } from "shelving/db";
-import { KEY, STRING } from "shelving/schema";
+import { CASCADE, COLLECTION, FOREIGN, STRING_ID } from "shelving/db";
+import { STRING } from "shelving/schema";
 
-const USERS = COLLECTION("users", KEY, { name: STRING });
-const POSTS = COLLECTION("posts", KEY, { owner: FOREIGN(USERS), title: STRING }, { indexes: [["owner"]] });
-const COMMENTS = COLLECTION("comments", KEY, { post: CASCADE(POSTS), text: STRING }, { indexes: [["post"]] });
+const USERS = COLLECTION("users", STRING_ID, { name: STRING });
+const POSTS = COLLECTION("posts", STRING_ID, { owner: FOREIGN(USERS), title: STRING }, { indexes: [["owner"]] });
+const COMMENTS = COLLECTION("comments", STRING_ID, { post: CASCADE(POSTS), text: STRING }, { indexes: [["post"]] });
 ```
 
-A collection does not exist yet when its own props are made, so use `SELF` for a prop that points at a row in the same collection. The `Collection` constructor binds it to the collection, with the collection's own value schema. With `SELF`, the id type is `string` unless you give it, e.g. `ID<number>(SELF)`.
+A collection does not exist yet when its own props are made, so use `STRING_SELF` (in a `STRING_ID` collection) or `INTEGER_SELF` (in an `INTEGER_ID` collection) for a prop that points at a row in the same collection. The `Collection` constructor binds it to the collection, and throws if it does not match the collection's ids.
 
 ```ts
-import { CASCADE, COLLECTION, ID, SELF } from "shelving/db";
-import { ARRAY, KEY, NULLABLE, STRING } from "shelving/schema";
+import { CASCADE, COLLECTION, ID, STRING_ID, STRING_SELF } from "shelving/db";
+import { ARRAY, NULLABLE, STRING } from "shelving/schema";
 
 const FOLDERS = COLLECTION(
 	"folders",
-	KEY,
-	{ parent: NULLABLE(CASCADE(SELF)), links: ARRAY(ID(SELF)), name: STRING },
+	STRING_ID,
+	{ parent: NULLABLE(CASCADE(STRING_SELF)), links: ARRAY(ID(STRING_SELF)), name: STRING },
 	{ indexes: [["parent"]] },
 );
 ```
@@ -75,7 +75,7 @@ const FOLDERS = COLLECTION(
 Put an id on the child, and point it up to its owner: `post.owner → user`. Never point an id down from the owner to a child, e.g. `user.pinnedPost → post`. Put a "down" fact on the child: `post.pinned = true`.
 
 - The collections have no import cycles. `POSTS` imports `USERS`, and `USERS` does not import `POSTS`.
-- A row can point at a row in its own table with `SELF`, e.g. a parent. The rows stay in one table, so this still shards by owner.
+- A row can point at a row in its own table with `STRING_SELF` or `INTEGER_SELF`, e.g. a parent. The rows stay in one table, so this still shards by owner.
 - Rows shard cleanly by owner.
 
 ### Utility types
@@ -96,18 +96,18 @@ The module exports helper types to extract typed parts from a `Collection` varia
 ### Define a collection
 
 ```ts
-import { CASCADE, COLLECTION } from "shelving/db";
-import { BOOLEAN, KEY, POSITIVE_INTEGER, STRING } from "shelving/schema";
+import { CASCADE, COLLECTION, INTEGER_ID, STRING_ID } from "shelving/db";
+import { BOOLEAN, STRING } from "shelving/schema";
 
 // String identifiers.
-const POSTS = COLLECTION("posts", KEY, {
+const POSTS = COLLECTION("posts", STRING_ID, {
 	title: STRING,
 	body: STRING,
 	published: BOOLEAN,
 });
 
 // Auto-increment integer identifiers, and a foreign key to a post.
-const COMMENTS = COLLECTION("comments", POSITIVE_INTEGER, { post: CASCADE(POSTS), message: STRING }, { indexes: [["post"]] });
+const COMMENTS = COLLECTION("comments", INTEGER_ID, { post: CASCADE(POSTS), message: STRING }, { indexes: [["post"]] });
 ```
 
 ### Declare indexes
@@ -117,7 +117,7 @@ Give the indexes in the options, the fourth argument. Write each index as a list
 ```ts
 const POSTS = COLLECTION(
 	"posts",
-	KEY,
+	STRING_ID,
 	{ owner: FOREIGN(USERS), when: NUMBER, username: STRING, tags: ARRAY(STRING), body: STRING },
 	{
 		indexes: [["owner", "!when"], { keys: ["username"], unique: true, why: "Find a post by its username." }, ["tags[]", "!when"]],

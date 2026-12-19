@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
-import { Collection, MemoryDBProvider } from "shelving/db";
-import { KEY, POSITIVE_INTEGER, STRING, VECTOR } from "shelving/schema";
+import { Collection, INTEGER_ID, MemoryDBProvider, STRING_ID } from "shelving/db";
+import { STRING, VECTOR } from "shelving/schema";
 import { runMicrotasks } from "shelving/util/async";
 import { runSequence } from "shelving/util/sequence";
 import type { BasicItem } from "../../test/index.js";
@@ -22,14 +22,14 @@ testDBDifferential("MemoryDBProvider.transact()", () => new MemoryDBProvider<str
 
 describe("MemoryDBProvider.addItem()", () => {
 	test("makes a 20-character key for string ids", async () => {
-		const USERS = new Collection("users", KEY, { name: STRING });
+		const USERS = new Collection("users", STRING_ID, { name: STRING });
 		const provider = new MemoryDBProvider<string>();
 		const id = await provider.addItem(USERS, { name: "Dave" });
 		expect(id).toMatch(/^[0-9a-z]{20}$/);
 		expect(USERS.id.validate(id)).toBe(id);
 	});
 	test("makes an integer in the range of the id schema for number ids", async () => {
-		const ORDERS = new Collection("orders", POSITIVE_INTEGER, { total: STRING });
+		const ORDERS = new Collection("orders", INTEGER_ID, { total: STRING });
 		const provider = new MemoryDBProvider<number>();
 		for (let i = 0; i < 20; i++) {
 			const id = await provider.addItem(ORDERS, { total: "1" });
