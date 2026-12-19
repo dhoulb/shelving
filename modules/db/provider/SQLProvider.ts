@@ -11,6 +11,7 @@ import {
 	getQueryOrders,
 	type Query,
 	type QueryFilter,
+	type QueryNearest,
 	type QueryOrder,
 } from "../../util/query.js";
 import { getUpdates, type Update, type Updates, updateData } from "../../util/update.js";
@@ -75,6 +76,20 @@ export abstract class SQLProvider<I extends Identifier = Identifier, T extends D
 	 * @see https://shelving.cc/db/SQLProvider/exec
 	 */
 	abstract exec<X extends Data>(strings: TemplateStringsArray, ...values: ImmutableArray<unknown>): Promise<ImmutableArray<X>>;
+
+	/**
+	 * Run a callback with a provider that sends every query on one database connection, e.g. to hold a session lock.
+	 *
+	 * - The base implementation calls the callback with this provider. A provider with a pool of connections overrides it to reserve one connection, and releases it when the callback ends.
+	 *
+	 * @param callback The callback to run with the reserved provider.
+	 * @returns The value that the callback returns.
+	 * @example await provider.reserve(async reserved => reserved.exec`SELECT 1`)
+	 * @see https://shelving.cc/db/SQLProvider/reserve
+	 */
+	reserve<X>(callback: (provider: this) => Promise<X>): Promise<X> {
+		return callback(this);
+	}
 
 	override async getItem<II extends I, TT extends T>(collection: Collection<string, II, TT>, id: II): Promise<OptionalItem<II, TT>> {
 		const rows = await this.exec<Item<II, TT>>`
@@ -258,7 +273,7 @@ export abstract class SQLProvider<I extends Identifier = Identifier, T extends D
 	sqlSetters<TT extends Data>(data: TT): SQLFragment {
 		const entries = Object.entries(data);
 		return this.sqlConcat(
-			entries.map(([key, value]) => this.sql`${this.sqlIdentifier(key)} = ${value}`),
+			entries.map(([key, value]) => this.sql`${this.sqlIdentifier(key)} = ${this.sqlValue(value)}`),
 			", ",
 		);
 	}
@@ -294,7 +309,7 @@ export abstract class SQLProvider<I extends Identifier = Identifier, T extends D
 		if (key.length > 1) throw new UnsupportedError("SQLProvider does not support nested update keys");
 		const target = this.sqlIdentifier(key[0]);
 		const column = this.sqlColumn(key[0], table);
-		if (action === "set") return this.sql`${target} = ${value}`;
+		if (action === "set") return this.sql`${target} = ${this.sqlValue(value)}`;
 		if (action === "sum") return this.sql`${target} = ${column} + ${value}`;
 		throw new UnsupportedError(`SQLProvider does not support "${action}" updates`);
 	}
@@ -325,10 +340,22 @@ export abstract class SQLProvider<I extends Identifier = Identifier, T extends D
 			", ",
 		);
 		const values = this.sqlConcat(
-			entries.map(([, value]) => this.sql`${value}`),
+			entries.map(([, value]) => this.sqlValue(value)),
 			", ",
 		);
 		return this.sql`(${keys}) VALUES (${values})`;
+	}
+
+	/**
+	 * Define an SQL fragment for a value that a write stores in a column, e.g. `$1`.
+	 * - The base implementation binds the value as it is. Subclasses override it to bind a value in a special format, e.g. a vector.
+	 *
+	 * @param value The value to write.
+	 * @example this.sqlValue(123); // $1
+	 * @see https://shelving.cc/db/SQLProvider/sqlValue
+	 */
+	sqlValue(value: unknown): SQLFragment {
+		return this.sql`${value}`;
 	}
 
 	/**
@@ -363,21 +390,35 @@ export abstract class SQLProvider<I extends Identifier = Identifier, T extends D
 	 * Define an SQL fragment for a `WHERE` clause, e.g. ` WHERE x = 1 AND y <= 100`.
 	 *
 	 * - Returns an empty fragment when the query has no filters.
+	 * - A nearest sort (`key~`) adds a filter that leaves out rows with no vector at `key`, the same as `sortNearestItems()`.
 	 *
 	 * @param query The query whose filters become the `WHERE` clause.
-	 * @throws `UnsupportedError` if the query has a nearest sort (`key~`), because SQL cannot sort by a vector here.
+	 * @throws `UnsupportedError` if the query has a nearest sort (`key~`) and the provider can not sort by a vector (see `sqlNearest()`).
 	 * @example this.sqlWhere(query); // WHERE x = 1
 	 * @see https://shelving.cc/db/SQLProvider/sqlWhere
 	 */
 	sqlWhere(query: Query<Item>) {
-		if (getQueryNearest(query, this.sqlWhere))
-			throw new UnsupportedError("SQL providers do not support nearest queries", { query, caller: this.sqlWhere });
-		const filters = getQueryFilters(query);
+		const nearest = getQueryNearest(query, this.sqlWhere);
+		const filters = getQueryFilters(query).map(filter => this.sqlFilter(filter));
+		if (nearest) {
+			this.sqlNearest(nearest); // Throws if the provider can not sort by a vector.
+			filters.push(this.sqlFilter({ key: nearest.key, operator: "not", value: null }));
+		}
 		if (!filters.length) return this.sql``;
-		return this.sql` WHERE ${this.sqlConcat(
-			filters.map(filter => this.sqlFilter(filter)),
-			" AND ",
-		)}`;
+		return this.sql` WHERE ${this.sqlConcat(filters, " AND ")}`;
+	}
+
+	/**
+	 * Define an SQL fragment that sorts by a nearest sort (`key~`), for the `ORDER BY` clause.
+	 * - The base implementation throws, because standard SQL can not sort by a vector. Subclasses override it, e.g. `PostgresProvider` with pgvector.
+	 *
+	 * @param nearest The nearest sort to translate.
+	 * @throws `UnsupportedError` if the provider can not sort by a vector.
+	 * @example this.sqlNearest({ key: ["vector"], value }); // "vector" <#> $1::vector
+	 * @see https://shelving.cc/db/SQLProvider/sqlNearest
+	 */
+	sqlNearest(nearest: QueryNearest): SQLFragment {
+		throw new UnsupportedError("SQL providers do not support nearest queries", { received: nearest, caller: this.sqlNearest });
 	}
 
 	/**
@@ -410,6 +451,7 @@ export abstract class SQLProvider<I extends Identifier = Identifier, T extends D
 	/**
 	 * Define an SQL fragment for an `ORDER BY` clause, e.g. ` ORDER BY "a" ASC, "b" DESC`.
 	 * - Returns an empty fragment when the query has no orders.
+	 * - A nearest sort (`key~`) sorts with `sqlNearest()`.
 	 * - Nested keys (multi-segment) throw `UnsupportedError`.
 	 *
 	 * @param query The query whose orders become the `ORDER BY` clause.
@@ -418,6 +460,8 @@ export abstract class SQLProvider<I extends Identifier = Identifier, T extends D
 	 * @see https://shelving.cc/db/SQLProvider/sqlOrder
 	 */
 	sqlOrder(query: Query<Item>) {
+		const nearest = getQueryNearest(query, this.sqlOrder);
+		if (nearest) return this.sql` ORDER BY ${this.sqlNearest(nearest)}`;
 		const orders = getQueryOrders(query);
 		if (orders.length < 1) return this.sql``;
 		return this.sql` ORDER BY ${this.sqlConcat(

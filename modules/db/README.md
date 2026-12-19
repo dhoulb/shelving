@@ -61,7 +61,7 @@ Cloud providers live in the `shelving/cloudflare` and `shelving/firebase` siblin
 
 ### Migrations
 
-`DBMigrator` is an abstract base for schema migrations. SQL-backed providers ship `SQLiteMigrator` and `PostgresMigrator`, which implement `DBMigrator.migrate()` to create or alter tables to match the current collection schemas.
+`DBMigrator` is an abstract base for schema migrations. SQL-backed providers ship `SQLiteMigrator` and `PostgresMigrator`, which implement `DBMigrator.migrate()` to create or alter tables to match the current collection schemas, and to make the indexes from `INDEX()`. They hold back drops unless you set the `drop` option.
 
 ## Usage
 

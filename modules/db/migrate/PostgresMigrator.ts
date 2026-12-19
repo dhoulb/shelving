@@ -1,3 +1,4 @@
+import { UnsupportedError } from "../../error/UnsupportedError.js";
 import { ArraySchema } from "../../schema/ArraySchema.js";
 import { BooleanSchema } from "../../schema/BooleanSchema.js";
 import { ChoiceSchema } from "../../schema/ChoiceSchema.js";
@@ -7,13 +8,20 @@ import { DictionarySchema } from "../../schema/DictionarySchema.js";
 import { NumberSchema } from "../../schema/NumberSchema.js";
 import type { Schema } from "../../schema/Schema.js";
 import { StringSchema } from "../../schema/StringSchema.js";
+import { VectorSchema } from "../../schema/VectorSchema.js";
+import type { ImmutableArray } from "../../util/array.js";
+import { getDelay } from "../../util/async.js";
 import type { Data } from "../../util/data.js";
 import type { Identifier } from "../../util/item.js";
 import { getSource } from "../../util/source.js";
 import type { Collection } from "../collection/Collection.js";
 import type { SQLProvider } from "../provider/SQLProvider.js";
-import { SQLMigrator, type SQLTable, type SQLTableColumn } from "./SQLMigrator.js";
+import { type DBIndex, isDBIndexName } from "./DBIndex.js";
+import { type SQLMigration, SQLMigrator, type SQLTable, type SQLTableColumn, type SQLTableIndex } from "./SQLMigrator.js";
 
+// Constants.
+const LOCK_KEY = 7_363_656_174; // Fixed key for `pg_try_advisory_lock()`, so every migrator takes the same lock.
+const LOCK_DELAY = 200; // Milliseconds between tries to take the lock.
 const INT4_MAX = 2147483647;
 const INT4_MIN = -2147483648;
 const COMPATIBLE_NUMBER_TYPES = ["integer", "bigint", "numeric", "int", "int4", "int8", "double precision", "real"];
@@ -34,6 +42,9 @@ type PostgreSQLColumnRow = {
  *
  * - Types match what Bun's PostgreSQL client reads back: `text`, `integer`, `double precision`, `boolean`, and `jsonb` for JSON props.
  * - Dates are `text`, because the client reads a `date` column as a `Date` object, not the string that `DateSchema` makes.
+ * - Vectors are pgvector `vector(size)` columns. The migrator runs `CREATE EXTENSION IF NOT EXISTS vector` before it makes one.
+ * - Indexes use `CREATE INDEX CONCURRENTLY`, so writes to the table do not stop while the index builds. An index on a vector is an HNSW index with `vector_ip_ops`, which nearest queries (`key~`) use.
+ * - `migrate()` and `migrateSQL()` hold a PostgreSQL advisory lock on one connection, so only one migrator changes the database at a time. Another migrator waits for the lock.
  *
  * @see https://shelving.cc/db/PostgresMigrator
  */
@@ -82,6 +93,74 @@ export class PostgresMigrator<T extends SQLProvider<never, never> = SQLProvider>
 		};
 	}
 
+	protected override async getIndexes(tables: ImmutableArray<string>): Promise<ImmutableArray<SQLTableIndex>> {
+		const rows = await this.provider.exec<{ name: string; table: string; valid: boolean }>`
+			SELECT
+				i.relname AS ${this.provider.sqlIdentifier("name")},
+				t.relname AS ${this.provider.sqlIdentifier("table")},
+				x.indisvalid AS ${this.provider.sqlIdentifier("valid")}
+			FROM ${this.provider.sqlIdentifier("pg_index")} x
+			JOIN ${this.provider.sqlIdentifier("pg_class")} i ON i.oid = x.indexrelid
+			JOIN ${this.provider.sqlIdentifier("pg_class")} t ON t.oid = x.indrelid
+			WHERE t.relnamespace = ${"public"}::regnamespace
+				AND NOT x.indisprimary
+				AND NOT EXISTS (SELECT 1 FROM ${this.provider.sqlIdentifier("pg_constraint")} c WHERE c.conindid = x.indexrelid)
+			ORDER BY i.relname
+		`;
+		return rows.filter(({ name, table }) => isDBIndexName(name) && tables.includes(table));
+	}
+
+	/** Make the index with `CONCURRENTLY`, and make an index on a vector with HNSW. */
+	override getCreateIndexQuery(index: DBIndex): string {
+		const { name, collection, orders, unique } = index;
+		const [first] = orders;
+		if (first && this.isVectorSchema(this.getIndexSchema(index, first.key))) {
+			if (orders.length > 1 || unique || first.direction === "desc")
+				throw new UnsupportedError(`Vector index "${name}" must have one ascending key and not be unique`, { received: index });
+			return `CREATE INDEX CONCURRENTLY IF NOT EXISTS ${this.quoteIdentifier(name)} ON ${this.quoteIdentifier(collection.name)} USING hnsw (${this.quoteIdentifier(first.key.join("."))} vector_ip_ops);`;
+		}
+		return super.getCreateIndexQuery(index).replace(/^CREATE (UNIQUE )?INDEX /, "CREATE $1INDEX CONCURRENTLY ");
+	}
+
+	protected override getDropIndexQuery(name: string): string {
+		return `DROP INDEX CONCURRENTLY IF EXISTS ${this.quoteIdentifier(name)};`;
+	}
+
+	/** Install pgvector when a collection has a vector prop and the extension is missing. */
+	protected override async getSetupMigrations(
+		collections: ImmutableArray<Collection<string, Identifier, Data>>,
+	): Promise<ImmutableArray<SQLMigration>> {
+		const vectors = collections.some(c => Object.values<Schema<unknown>>(c.props).some(s => this.isVectorSchema(s)));
+		if (!vectors) return [];
+		const rows = await this.provider.exec`
+			SELECT 1 FROM ${this.provider.sqlIdentifier("pg_extension")} WHERE extname = ${"vector"}
+		`;
+		return rows.length ? [] : [this.getMigration("CREATE EXTENSION IF NOT EXISTS vector;")];
+	}
+
+	/**
+	 * Hold a PostgreSQL advisory lock on one reserved connection while the callback runs.
+	 * - The callback gets a copy of this migrator that sends every query on that connection.
+	 * - It tries `pg_try_advisory_lock()` again and again, and does not wait in `pg_advisory_lock()`. A waiting query has a snapshot, and `CREATE INDEX CONCURRENTLY` in the migrator that has the lock would wait for that snapshot, so the two would deadlock.
+	 */
+	protected override lock<X>(callback: (migrator: this) => Promise<X>): Promise<X> {
+		return this.provider.reserve(async provider => {
+			// A copy of this migrator that inherits everything from it, but uses the reserved provider.
+			const migrator: this = Object.create(this, { provider: { value: provider } });
+			while (
+				!(
+					await provider.exec<{ locked: boolean }>`SELECT pg_try_advisory_lock(${LOCK_KEY}::bigint) AS ${provider.sqlIdentifier("locked")}`
+				)[0]?.locked
+			)
+				await getDelay(LOCK_DELAY);
+			try {
+				return await callback(migrator);
+			} finally {
+				await provider.exec`SELECT pg_advisory_unlock(${LOCK_KEY}::bigint)`;
+			}
+		});
+	}
+
 	protected override getCreateTableSuffix<TData extends Data>(_collection: Collection<string, Identifier, TData>): string {
 		return "";
 	}
@@ -98,10 +177,10 @@ export class PostgresMigrator<T extends SQLProvider<never, never> = SQLProvider>
 		return "text PRIMARY KEY DEFAULT (gen_random_uuid())::text";
 	}
 
-	protected override getAlterColumnQueries(tableName: string, from: SQLTableColumn, to: SQLTableColumn): readonly string[] {
+	protected override getAlterColumnMigrations(tableName: string, from: SQLTableColumn, to: SQLTableColumn): ImmutableArray<SQLMigration> {
 		const parsedFrom = this.parseColumn(from);
 		const parsedTo = this.parseColumn(to);
-		if (!parsedFrom || !parsedTo || parsedFrom.generated || parsedTo.generated) return super.getAlterColumnQueries(tableName, from, to);
+		if (!parsedFrom || !parsedTo || parsedFrom.generated || parsedTo.generated) return super.getAlterColumnMigrations(tableName, from, to);
 		const table = this.quoteIdentifier(tableName);
 		const column = this.quoteIdentifier(to.name);
 		const migrations: string[] = [];
@@ -109,7 +188,7 @@ export class PostgresMigrator<T extends SQLProvider<never, never> = SQLProvider>
 			if (_areCompatibleTypes(parsedFrom.type, parsedTo.type)) {
 				migrations.push(`ALTER TABLE ${table} ALTER COLUMN ${column} TYPE ${parsedTo.type} USING ${column}::${parsedTo.type};`);
 			} else {
-				return super.getAlterColumnQueries(tableName, from, to);
+				return super.getAlterColumnMigrations(tableName, from, to);
 			}
 		}
 		if (parsedFrom.nullable !== parsedTo.nullable) {
@@ -118,11 +197,13 @@ export class PostgresMigrator<T extends SQLProvider<never, never> = SQLProvider>
 		if ((parsedFrom.defaultValue ?? "NULL") !== (parsedTo.defaultValue ?? "NULL")) {
 			migrations.push(`ALTER TABLE ${table} ALTER COLUMN ${column} SET DEFAULT ${parsedTo.defaultValue ?? "NULL"};`);
 		}
-		return migrations.length ? migrations : super.getAlterColumnQueries(tableName, from, to);
+		return migrations.length ? migrations.map(sql => this.getMigration(sql)) : super.getAlterColumnMigrations(tableName, from, to);
 	}
 
 	/** Map a schema to a column type that Bun's PostgreSQL client reads back as the same JavaScript value. */
 	protected override definition<TValue>(schema: Schema<TValue>): string | undefined {
+		const vector = getSource(VectorSchema, schema);
+		if (vector) return `vector(${vector.size})`;
 		if (getSource(StringSchema, schema) || getSource(ChoiceSchema, schema) || getSource(DateSchema, schema)) return "text";
 		const num = getSource(NumberSchema, schema);
 		if (num) return Number.isInteger(num.step) && num.min >= INT4_MIN && num.max <= INT4_MAX ? "integer" : "double precision";
@@ -141,7 +222,16 @@ export class PostgresMigrator<T extends SQLProvider<never, never> = SQLProvider>
 		}
 	}
 
-	protected getCurrentColumnStatement({ generated, identity, name: _name, nullable, primary, type, value }: PostgreSQLColumnRow): string {
+	protected getCurrentColumnStatement({
+		generated,
+		identity,
+		name: _name,
+		nullable,
+		primary,
+		type,
+		value: rawValue,
+	}: PostgreSQLColumnRow): string {
+		const value = rawValue?.match(/^NULL::[\w ]+$/) ? null : rawValue; // A typed null default reads back as e.g. `NULL::vector`.
 		if (identity && primary) return `${type} GENERATED ALWAYS AS IDENTITY PRIMARY KEY`;
 		if (primary) return `${type} PRIMARY KEY${value ? ` DEFAULT ${value}` : ""}`;
 		if (generated) return `${type} GENERATED ALWAYS AS (${value ?? "NULL"}) STORED`;

@@ -54,5 +54,5 @@ if (process.env.MINIFLARE) {
 
 	testDBProvider("CloudflareD1Provider", () => provider, { realtime: false });
 	testDBDifferential("CloudflareD1Provider", () => provider, { runs: 10 }); // Each D1 query in Miniflare takes about 4.5ms, so run fewer sequences than the default 25.
-	testSQLMigrator("SQLiteMigrator on CloudflareD1Provider", () => migrator);
+	testSQLMigrator("SQLiteMigrator on CloudflareD1Provider", options => new SQLiteMigrator(provider, options));
 }

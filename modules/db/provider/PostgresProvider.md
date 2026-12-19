@@ -6,6 +6,21 @@ It is abstract — a concrete subclass implements `exec()` against a specific Po
 
 Nested keys such as `sub.num` work in filters, orders and updates. The path binds as a `text[]` value and the compared or written value binds as `jsonb`, so nested numbers compare and sort as numbers.
 
+## Vectors
+
+Vectors use the [pgvector](https://github.com/pgvector/pgvector) `vector` type. `PostgresMigrator` makes a `vector(size)` column for each `VectorSchema` prop.
+
+- A write binds a `VectorArray` as pgvector text, e.g. `'[1,2,3]'::vector`.
+- A read turns each `VectorSchema` prop back into a `VectorArray`.
+- A nearest query (`key~`) sorts with `ORDER BY "key" <#> $1::vector`: the highest dot product comes first, the same as `MemoryDBProvider`. Rows with no vector are left out. Give the query a `$limit`.
+- Make an HNSW index with `INDEX(COLLECTION, ["key"])`, so a nearest query does not read every row.
+
+```ts
+const DOCS = COLLECTION("docs", STRING, { title: STRING, embedding: VECTOR(768) });
+await new PostgresMigrator(provider).migrate(DOCS, INDEX(DOCS, ["embedding"]));
+const nearest = await provider.getQuery(DOCS, { "embedding~": embedding, $limit: 10 });
+```
+
 ## Usage
 
 ```ts
