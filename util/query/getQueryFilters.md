@@ -8,7 +8,7 @@ Get the `QueryFilter` objects decoded from a query.
 ## Signatures
 
 ```ts
-getQueryFilters(query: Query<T>): ImmutableArray<QueryFilter>
+getQueryFilters(query: Query<T>, caller: AnyCaller = getQueryFilters): ImmutableArray<QueryFilter>
 ```
 
 ## Parameters
@@ -16,9 +16,16 @@ getQueryFilters(query: Query<T>): ImmutableArray<QueryFilter>
 | Param | Type | Description |
 | --- | --- | --- |
 | `query` | `Query<T>` | The query to extract filters from. |
+| `caller` | `AnyCaller` | The function to name in the error. Defaults to `getQueryFilters`. |
 
 ## Returns
 
 | Type | Description |
 | --- | --- |
-| `ImmutableArray<QueryFilter>` | Array of decoded `QueryFilter` objects (excludes `$order` and `$limit` and any `undefined` values). |
+| `ImmutableArray<QueryFilter>` | Array of decoded `QueryFilter` objects (excludes `$order` and `$limit`). |
+
+## Throws
+
+| Type | Description |
+| --- | --- |
+| `RequiredError` | If a filter's value is `undefined`: the key would drop out, so the query would not have the shape its code shows. |

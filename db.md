@@ -61,7 +61,7 @@ Providers are layered wrappers. Each takes a `source` and delegates to it, inter
 
 - **`MemoryDBProvider`** — fully in-memory, ideal for testing and as a lightweight standalone store.
 - **`ValidationDBProvider`** — validates data in and out using the collection's schema. Throws `ValueError` on bad data from the backend.
-- **`ConstraintsDBProvider`** — checks in tests that a declared index covers each query, with Firestore's strict rules, and checks foreign keys. Throws `RequiredError` that names the index a query needs, or a missing target. Blocks and cascades deletes.
+- **`ConstraintsDBProvider`** — checks in tests that a declared index covers each query, and checks foreign keys and unique indexes. `getDBLintPlugin()` checks the queries in the code with the same rules, before they run. Throws `RequiredError` that names the index a query needs, or a missing target. Blocks and cascades deletes.
 - **`ThroughDBProvider`** — identity wrapper; extend this to intercept only specific methods (e.g. `DebugDBProvider`).
 - **`SQLiteProvider`** / **`PostgresProvider`** — SQL-backed abstract providers. Concrete subclasses bind them to a specific driver.
 
@@ -145,6 +145,8 @@ See the `shelving/react` module for full usage.
 - [INDEX()](db/INDEX.md): Declare an index outside a collection, on the table of a collection with this name.
 - [UNIQUE()](db/UNIQUE.md): Declare a unique index outside a collection, on the table of a collection with this name.
 - [formatDBIndexKeys()](db/formatDBIndexKeys.md): Format the keys of an index back into the $order syntax, e.g. ["owner", "!when", "tags[]"].
+- [getDBQueryIndex()](db/getDBQueryIndex.md): Get the index that a query needs, or undefined if it needs none.
+- [isDBQueryIndexed()](db/isDBQueryIndexed.md): Does one of a list of indexes serve the index that a query needs?
 - [isDBIndex()](db/isDBIndex.md): Is an unknown value a DBIndex?
 - [isDBIndexName()](db/isDBIndexName.md): Is an index or constraint name one that shelving makes, so a migrator owns it?
 - [getDBName()](db/getDBName.md): Get the name of an index or constraint that shelving makes, with the shelving_ prefix, so a migrator knows that it owns it.
@@ -152,6 +154,7 @@ See the `shelving/react` module for full usage.
 - [FOREIGN()](db/FOREIGN.md): Create an IdentifierSchema for a foreign key: the id of a row in a collection that must exist.
 - [CASCADE()](db/CASCADE.md): Create an IdentifierSchema for a foreign key that deletes the row when its target is deleted.
 - [getDBForeignKeys()](db/getDBForeignKeys.md): Get the foreign keys of a collection: each top-level prop that is a FOREIGN() or CASCADE() identifier.
+- [getDBLintPlugin()](db/getDBLintPlugin.md): Get a lint plugin whose query-index rule checks each query in the code against the declared indexes, before the code runs.
 - [replayOperations()](db/replayOperations.md): Replay a list of database operations onto a provider, re-issuing each one in order.
 
 ## Classes
@@ -168,7 +171,7 @@ See the `shelving/react` module for full usage.
 - [PostgresMigrator](db/PostgresMigrator.md): PostgreSQL migrator that inspects the live schema via pg_catalog tables to diff and migrate columns.
 - [SQLiteMigrator](db/SQLiteMigrator.md): SQLite (and Cloudflare D1) migrator that uses sqlite_master as the schema source of truth.
 - [SQLMigrator](db/SQLMigrator.md): Shared SQL migration logic that diffs collection schemas against live tables to produce migration statements.
-- [ConstraintsDBProvider](db/ConstraintsDBProvider.md): Database provider that checks each query against the declared indexes, with Firestore's strict rules, and checks foreign keys, before it passes the operation to its source.
+- [ConstraintsDBProvider](db/ConstraintsDBProvider.md): Database provider that checks each query against the declared indexes, and checks foreign keys and unique indexes, before it passes the operation to its source.
 - [DBProvider](db/DBProvider.md): Provider with a fully asynchronous interface for database access.
 - [DebugDBProvider](db/DebugDBProvider.md): Database provider that logs every operation it performs to the console for debugging.
 - [MemoryDBProvider](db/MemoryDBProvider.md): Synchronous in-memory database provider, storing each collection in a MemoryTable.
@@ -192,8 +195,11 @@ See the `shelving/react` module for full usage.
 - [CollectionOptions](db/CollectionOptions.md): Allowed options for Collection.
 - [DBTable](db/DBTable.md): One collection and every index on its table, as getDBTables() returns it.
 - [DBIndex](db/DBIndex.md): Database index on one or more keys of a table.
+- [DBQueryIndex](db/DBQueryIndex.md): The index that a query needs: its equality keys, in any order, then its sequence keys, in order.
 - [IdentifierSchemaOptions](db/IdentifierSchemaOptions.md): Allowed options for IdentifierSchema.
 - [DBForeignKey](db/DBForeignKey.md): Foreign key on a collection's table, as getDBForeignKeys() returns it.
+- [DBLintRule](db/DBLintRule.md): Lint rule in the shape that bun lint and ESLint plugins use.
+- [DBLintPlugin](db/DBLintPlugin.md): Lint plugin in the shape that bun lint and ESLint read from the plugins of eslint.config.js.
 - [SQLMigratorOptions](db/SQLMigratorOptions.md): Allowed options for SQLMigrator.
 
 ## Types
@@ -206,6 +212,7 @@ See the `shelving/react` module for full usage.
 - [CollectionItem](db/CollectionItem.md): Extract the Item type from a Collection instance.
 - [OptionalCollectionItem](db/OptionalCollectionItem.md): Extract the optional (possibly undefined) Item type from a Collection instance.
 - [CollectionItems](db/CollectionItems.md): Extract the array of Item types from a Collection instance.
+- [CollectionQuery](db/CollectionQuery.md): The Query type for the items of a Collection instance.
 - [Collections](db/Collections.md): A readonly array of Collection instances, optionally narrowed to a standardised Identifier and Data type.
 - [CollectionNames](db/CollectionNames.md): Extract the union of string collection names from a Collections type.
 - [CollectionsDatabase](db/CollectionsDatabase.md): Convert a Collections array type to a database-style object mapping in { name: data } format.

@@ -1,1 +1,1 @@
-import{ca}from"../chunk-bbd7kgga.js";export{ca as MenuIcon};
+import{fa}from"../chunk-agkvd7kt.js";export{fa as MenuIcon};

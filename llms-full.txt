@@ -4301,7 +4301,7 @@ Providers are layered wrappers. Each takes a `source` and delegates to it, inter
 
 - **`MemoryDBProvider`** — fully in-memory, ideal for testing and as a lightweight standalone store.
 - **`ValidationDBProvider`** — validates data in and out using the collection's schema. Throws `ValueError` on bad data from the backend.
-- **`ConstraintsDBProvider`** — checks in tests that a declared index covers each query, with Firestore's strict rules, and checks foreign keys. Throws `RequiredError` that names the index a query needs, or a missing target. Blocks and cascades deletes.
+- **`ConstraintsDBProvider`** — checks in tests that a declared index covers each query, and checks foreign keys and unique indexes. `getDBLintPlugin()` checks the queries in the code with the same rules, before they run. Throws `RequiredError` that names the index a query needs, or a missing target. Blocks and cascades deletes.
 - **`ThroughDBProvider`** — identity wrapper; extend this to intercept only specific methods (e.g. `DebugDBProvider`).
 - **`SQLiteProvider`** / **`PostgresProvider`** — SQL-backed abstract providers. Concrete subclasses bind them to a specific driver.
 
@@ -4385,6 +4385,8 @@ See the `shelving/react` module for full usage.
 - [INDEX()](db/INDEX.md): Declare an index outside a collection, on the table of a collection with this name.
 - [UNIQUE()](db/UNIQUE.md): Declare a unique index outside a collection, on the table of a collection with this name.
 - [formatDBIndexKeys()](db/formatDBIndexKeys.md): Format the keys of an index back into the $order syntax, e.g. ["owner", "!when", "tags[]"].
+- [getDBQueryIndex()](db/getDBQueryIndex.md): Get the index that a query needs, or undefined if it needs none.
+- [isDBQueryIndexed()](db/isDBQueryIndexed.md): Does one of a list of indexes serve the index that a query needs?
 - [isDBIndex()](db/isDBIndex.md): Is an unknown value a DBIndex?
 - [isDBIndexName()](db/isDBIndexName.md): Is an index or constraint name one that shelving makes, so a migrator owns it?
 - [getDBName()](db/getDBName.md): Get the name of an index or constraint that shelving makes, with the shelving_ prefix, so a migrator knows that it owns it.
@@ -4392,6 +4394,7 @@ See the `shelving/react` module for full usage.
 - [FOREIGN()](db/FOREIGN.md): Create an IdentifierSchema for a foreign key: the id of a row in a collection that must exist.
 - [CASCADE()](db/CASCADE.md): Create an IdentifierSchema for a foreign key that deletes the row when its target is deleted.
 - [getDBForeignKeys()](db/getDBForeignKeys.md): Get the foreign keys of a collection: each top-level prop that is a FOREIGN() or CASCADE() identifier.
+- [getDBLintPlugin()](db/getDBLintPlugin.md): Get a lint plugin whose query-index rule checks each query in the code against the declared indexes, before the code runs.
 - [replayOperations()](db/replayOperations.md): Replay a list of database operations onto a provider, re-issuing each one in order.
 
 ## Classes
@@ -4408,7 +4411,7 @@ See the `shelving/react` module for full usage.
 - [PostgresMigrator](db/PostgresMigrator.md): PostgreSQL migrator that inspects the live schema via pg_catalog tables to diff and migrate columns.
 - [SQLiteMigrator](db/SQLiteMigrator.md): SQLite (and Cloudflare D1) migrator that uses sqlite_master as the schema source of truth.
 - [SQLMigrator](db/SQLMigrator.md): Shared SQL migration logic that diffs collection schemas against live tables to produce migration statements.
-- [ConstraintsDBProvider](db/ConstraintsDBProvider.md): Database provider that checks each query against the declared indexes, with Firestore's strict rules, and checks foreign keys, before it passes the operation to its source.
+- [ConstraintsDBProvider](db/ConstraintsDBProvider.md): Database provider that checks each query against the declared indexes, and checks foreign keys and unique indexes, before it passes the operation to its source.
 - [DBProvider](db/DBProvider.md): Provider with a fully asynchronous interface for database access.
 - [DebugDBProvider](db/DebugDBProvider.md): Database provider that logs every operation it performs to the console for debugging.
 - [MemoryDBProvider](db/MemoryDBProvider.md): Synchronous in-memory database provider, storing each collection in a MemoryTable.
@@ -4432,8 +4435,11 @@ See the `shelving/react` module for full usage.
 - [CollectionOptions](db/CollectionOptions.md): Allowed options for Collection.
 - [DBTable](db/DBTable.md): One collection and every index on its table, as getDBTables() returns it.
 - [DBIndex](db/DBIndex.md): Database index on one or more keys of a table.
+- [DBQueryIndex](db/DBQueryIndex.md): The index that a query needs: its equality keys, in any order, then its sequence keys, in order.
 - [IdentifierSchemaOptions](db/IdentifierSchemaOptions.md): Allowed options for IdentifierSchema.
 - [DBForeignKey](db/DBForeignKey.md): Foreign key on a collection's table, as getDBForeignKeys() returns it.
+- [DBLintRule](db/DBLintRule.md): Lint rule in the shape that bun lint and ESLint plugins use.
+- [DBLintPlugin](db/DBLintPlugin.md): Lint plugin in the shape that bun lint and ESLint read from the plugins of eslint.config.js.
 - [SQLMigratorOptions](db/SQLMigratorOptions.md): Allowed options for SQLMigrator.
 
 ## Types
@@ -4446,6 +4452,7 @@ See the `shelving/react` module for full usage.
 - [CollectionItem](db/CollectionItem.md): Extract the Item type from a Collection instance.
 - [OptionalCollectionItem](db/OptionalCollectionItem.md): Extract the optional (possibly undefined) Item type from a Collection instance.
 - [CollectionItems](db/CollectionItems.md): Extract the array of Item types from a Collection instance.
+- [CollectionQuery](db/CollectionQuery.md): The Query type for the items of a Collection instance.
 - [Collections](db/Collections.md): A readonly array of Collection instances, optionally narrowed to a standardised Identifier and Data type.
 - [CollectionNames](db/CollectionNames.md): Extract the union of string collection names from a Collections type.
 - [CollectionsDatabase](db/CollectionsDatabase.md): Convert a Collections array type to a database-style object mapping in { name: data } format.
@@ -5156,6 +5163,29 @@ Items<CollectionIdentifier<C>, CollectionData<C>>
 
 ---
 
+# CollectionQuery
+
+- Kind: type
+- Import: `import { CollectionQuery } from "shelving/db";`
+
+The `Query` type for the items of a `Collection` instance.
+
+- Give a function that builds a query this return type, e.g. `function getPostsQuery(user: string): CollectionQuery<typeof POSTS>`. The type names the collection, so `getDBLintPlugin()` can check the query against its indexes.
+
+## Signatures
+
+```ts
+Query<CollectionItem<C>>
+```
+
+## Types
+
+- [Query](util/query/Query.md): Query that can be applied to a list of data objects.
+- [CollectionItem](db/CollectionItem.md): Extract the Item type from a Collection instance.
+
+
+---
+
 # Collections
 
 - Kind: type
@@ -5690,6 +5720,121 @@ formatDBIndexKeys(POSTS.indexes[0].keys) // ["owner", "!when"]
 
 ---
 
+# DBQueryIndex
+
+- Kind: interface
+- Import: `import { DBQueryIndex } from "shelving/db";`
+
+The index that a query needs: its equality keys, in any order, then its sequence keys, in order.
+
+## Signatures
+
+```ts
+{
+	readonly equal: ImmutableArray<DBIndexKey>;
+	readonly sequence: ImmutableArray<DBIndexKey>;
+}
+```
+
+## Properties
+
+| Property | Type | Description |
+| --- | --- | --- |
+| `equal` | `ImmutableArray<DBIndexKey>` | The keys of the equality filters (`key`, `key[]`, or a list of values). An index can have them in any order. Read only. |
+| `sequence` | `ImmutableArray<DBIndexKey>` | The `$order` keys with their directions, then each range key that is not in `$order` (ascending, by name), or the key of a nearest sort. Read only. |
+
+
+---
+
+# getDBQueryIndex()
+
+- Kind: function
+- Import: `import { getDBQueryIndex } from "shelving/db";`
+
+Get the index that a query needs, or `undefined` if it needs none.
+
+- A query needs no index when it reads the whole table (no filters and no `$order`), or the table by `id`: an `id` equality filter, or only `$order: "id"`.
+- A sort by `id` (ascending) after the other keys adds no key, e.g. `{ owner, "id>": after, $order: "id" }` needs `["owner"]`. Firestore ends every index with the id.
+- Any other query needs an index, also a query on one key. PostgreSQL makes no index for a key on its own, so every index is declared.
+- With a nearest sort (`key~`), every filter key is an equality key, and the sequence is the vector key.
+- `$limit` does not change the index.
+
+## Signatures
+
+```ts
+getDBQueryIndex(query: Query, caller: AnyCaller = getDBQueryIndex): DBQueryIndex | undefined
+```
+
+## Parameters
+
+| Param | Type | Description |
+| --- | --- | --- |
+| `query` | `Query` | The query to read. |
+| `caller` | `AnyCaller` | The function to name in an error. Defaults to `getDBQueryIndex`. |
+
+## Returns
+
+| Type | Description |
+| --- | --- |
+| `DBQueryIndex \| undefined` |  |
+
+## Throws
+
+| Type | Description |
+| --- | --- |
+| `unknown` | `RequiredError` if the query is not valid, e.g. a filter is `undefined`. |
+
+## Examples
+
+```ts
+getDBQueryIndex({ owner: "dave", $order: "!when" }) // { equal: [owner], sequence: [!when] }
+```
+
+
+---
+
+# isDBQueryIndexed()
+
+- Kind: function
+- Import: `import { isDBQueryIndexed } from "shelving/db";`
+
+Does one of a list of indexes serve the index that a query needs?
+
+- An index with exactly the needed keys serves it: the equality keys first, in any order, then the sequence keys, in order, with the same modes.
+- A longer index also serves a query with only equality keys, or with only one sequence key, when its first keys are the needed keys. A query on one key can read the index in either direction.
+- Both rules work in PostgreSQL and in Firestore. Firestore serves the longer-index cases with its single-field indexes, so the keys must not be in `CollectionOptions.unindexed`: give `exact` to allow only the first rule.
+
+## Signatures
+
+```ts
+isDBQueryIndexed(indexes: ImmutableArray<DBIndex>, need: DBQueryIndex, exact = false): boolean
+```
+
+## Parameters
+
+| Param | Type | Description |
+| --- | --- | --- |
+| `indexes` | `ImmutableArray<DBIndex>` | The indexes on the table. |
+| `need` | `DBQueryIndex` | The index that the query needs, from `getDBQueryIndex()`. |
+| `.equal` | `ImmutableArray<DBIndexKey>` | The keys of the equality filters (`key`, `key[]`, or a list of values). An index can have them in any order. Read only. |
+| `.sequence` | `ImmutableArray<DBIndexKey>` | The `$order` keys with their directions, then each range key that is not in `$order` (ascending, by name), or the key of a nearest sort. Read only. |
+| `exact` | `unknown` | Whether only an index with exactly the needed keys serves it. Defaults to `false`. |
+
+## Returns
+
+| Type | Description |
+| --- | --- |
+| `boolean` |  |
+
+## Examples
+
+```ts
+isDBQueryIndexed(POSTS.indexes, getDBQueryIndex({ owner: "dave" })) // true with an index on ["owner", "!when"]
+```
+
+
+---
+
 # isDBIndex()
 
 - Kind: function
@@ -6213,6 +6358,169 @@ getDBForeignKeys(POSTS) // [{ name: "shelving_posts_owner_fkey", table: "posts",
 
 ---
 
+# DBLintRule
+
+- Kind: interface
+- Import: `import { DBLintRule } from "shelving/db";`
+
+Lint rule in the shape that `bun lint` and ESLint plugins use.
+
+## Signatures
+
+```ts
+{
+	readonly meta: { readonly type: "problem"; readonly docs: { readonly description: string } };
+	create(context: _Context): { readonly [type: string]: (node: _Node) => void };
+}
+```
+
+## Properties
+
+| Property | Type | Description |
+| --- | --- | --- |
+| `meta` | `{ readonly type: "problem"; readonly docs: { readonly description: string } }` | Read only. |
+
+## Methods
+
+- [DBLintRule.create()](db/DBLintRule/create.md)
+
+
+---
+
+# DBLintRule.create()
+
+- Kind: method
+- Member of: `DBLintRule`
+
+## Signatures
+
+```ts
+create(context: _Context): { readonly [type: string]: (node: _Node) => void }
+```
+
+
+---
+
+# DBLintPlugin
+
+- Kind: interface
+- Import: `import { DBLintPlugin } from "shelving/db";`
+
+Lint plugin in the shape that `bun lint` and ESLint read from the `plugins` of `eslint.config.js`.
+
+## Signatures
+
+```ts
+{
+	readonly meta: { readonly name: string };
+	readonly rules: { readonly [_RULE]: DBLintRule };
+}
+```
+
+## Properties
+
+| Property | Type | Description |
+| --- | --- | --- |
+| `meta` | `{ readonly name: string }` | Read only. |
+| `rules` | `{ readonly [_RULE]: DBLintRule }` | Read only. |
+
+
+---
+
+# getDBLintPlugin()
+
+- Kind: function
+- Import: `import { getDBLintPlugin } from "shelving/db";`
+
+Get a lint plugin whose `query-index` rule checks each query in the code against the declared indexes, before the code runs.
+
+- Give it the exports of the module that declares your collections, e.g. `import * as COLLECTIONS from "./collections.ts"`. It finds each `Collection` by its export name, and each index from `INDEX()`.
+- It checks the query given to any method or function whose name ends in `Query` (e.g. `getQuery()`, `countQuery()`, `deleteQuery()`, or your own `getPagedQuery()`): the argument after the first collection constant. It also checks the object that a function with a `CollectionQuery<typeof X>` return type returns, and the object given to a variable with that type.
+- It uses the same rules as `ConstraintsDBProvider` (see `getDBQueryIndex()` and `isDBQueryIndexed()`), and reports the `INDEX()` that a query needs.
+- It reads the keys and `$order` of a query, never its values. So it reports a query that it can not read: a spread, a computed key, an `$order` that is not a string, or a query from a parameter.
+- It reports a function with a `Query<T>` return type that names no collection. `Query<CollectionItem<typeof X>>` names `X`.
+
+Get a lint plugin that checks every query in your code against the declared indexes, before the code runs. `ConstraintsDBProvider` checks only the queries that your tests run. This rule reads the code, so it also finds a query that no test reaches.
+
+## Things to know
+
+- It is a plugin in the ESLint shape, so `bun lint` runs it (and ESLint and oxlint can too). Its one rule is `query-index`.
+- Give it the exports of the module that declares your collections. It finds each `Collection` by its export name, and each index from `INDEX()`.
+- It uses the same rules as `ConstraintsDBProvider`, and its message names the `INDEX()` that a query needs.
+- It reads the keys and `$order` of a query, never the values, so the values can be any code.
+- It checks a query in three places:
+  - The query given to any method or function whose name ends in `Query`: the argument after its first collection constant. This covers `getQuery()`, `countQuery()`, `setQuery()`, `updateQuery()`, `deleteQuery()`, and your own functions, e.g. `getPagedQuery(db, POSTS, query)`.
+  - The object that a function with a `CollectionQuery<typeof X>` (or `Query<CollectionItem<typeof X>>`) return type returns.
+  - The object given to a variable with that type.
+- A query method can also take a call to a query function, or a variable that one of these places sets.
+- It reports a query that it can not read: a spread, a computed key, an `$order` that is not a string or an array of strings, or a query from a parameter. Write the query out, or split it into one query function for each case.
+- It reports a function with a `Query<T>` return type that names no collection. Use `CollectionQuery<typeof X>`, or `Query<CollectionItem<typeof X>>`.
+- A query on a collection from a variable can only need no index, e.g. `{ id }`, because the rule can not tell which table it is. A function that runs queries for its callers (like `getPagedQuery()` above) takes its collection and query as parameters: turn the rule off on that one line with `// eslint-disable-next-line shelving/query-index`, because each caller's query is checked.
+
+## Usage
+
+```ts
+// collections.ts
+import { COLLECTION, type CollectionQuery, INDEX } from "shelving/db";
+import { NUMBER, STRING } from "shelving/schema";
+
+export const POSTS = COLLECTION("posts", STRING, { owner: STRING, when: NUMBER, public: STRING }, { indexes: [["owner", "!when"]] });
+export const PUBLIC_POSTS = INDEX("posts", ["public", "!when"], "The newest public posts.");
+
+export function getPostsQuery(owner: string): CollectionQuery<typeof POSTS> {
+	return { owner, $order: "!when" };
+}
+```
+
+```js
+// eslint.config.js
+import { getDBLintPlugin } from "shelving/db";
+import * as COLLECTIONS from "./collections.ts";
+
+export default [
+	{ files: ["api/**/*.ts"], plugins: { shelving: getDBLintPlugin(COLLECTIONS) }, rules: { "shelving/query-index": "error" } },
+];
+```
+
+```ts
+await db.getQuery(POSTS, getPostsQuery("dave")); // Passes.
+await db.getQuery(POSTS, { public: "yes", $order: "!when", $limit: 10 }); // Passes.
+await db.getQuery(POSTS, { owner: "dave", $order: "when" });
+// Query on "posts" needs an index: INDEX("posts", ["owner", "when"])
+await db.getQuery(POSTS, { owner: "dave", ...filters });
+// Query can not use a spread: write each key out, so its index can be checked
+```
+
+Run it with `bun lint`.
+
+
+## Signatures
+
+```ts
+getDBLintPlugin(exports: ImmutableDictionary<unknown>): DBLintPlugin
+```
+
+## Parameters
+
+| Param | Type | Description |
+| --- | --- | --- |
+| `exports` | `ImmutableDictionary<unknown>` | The exports of the module that declares the collections, and any indexes from `INDEX()`. |
+
+## Returns
+
+| Type | Description |
+| --- | --- |
+| `DBLintPlugin` | The plugin, with one rule, `query-index`. |
+
+## Throws
+
+| Type | Description |
+| --- | --- |
+| `unknown` | `RequiredError` if an index from `INDEX()` is on a table that no collection in the exports has. |
+
+
+---
+
 # DBMigrator
 
 - Kind: class
@@ -6687,26 +6995,27 @@ getCreateTableColumns(collection: Collection<string, Identifier, T>): readonly S
 - Import: `import { ConstraintsDBProvider } from "shelving/db";`
 - Extends: `ThroughDBProvider<I, T>`
 
-Database provider that checks each query against the declared indexes, with Firestore's strict rules, and checks foreign keys, before it passes the operation to its source.
+Database provider that checks each query against the declared indexes, and checks foreign keys and unique indexes, before it passes the operation to its source.
 
 - Give it the collections and the indexes from `INDEX()`, the same list that a `DBMigrator` or `getFirestoreIndexes()` gets.
+- Every query needs a declared index, also a query on one key, so the same code runs well on PostgreSQL and Firestore. Only a query on the whole table or by `id` needs none (see `getDBQueryIndex()` and `isDBQueryIndexed()`).
 - A query that no declared index covers throws a `RequiredError` that names the collection, the query and the index it needs, so you can copy the index into the code.
-- A query that filters or sorts on a key in `CollectionOptions.unindexed` throws a `RequiredError` too, unless a declared index covers it. Firestore turns off only the single-field indexes of an unindexed key.
+- A query that reads a key in `CollectionOptions.unindexed` needs an index with exactly its keys, because Firestore has no single-field index for that key.
 - A write that gives two items the same values for the keys of a `UNIQUE()` index throws a `ValueError`. An item with a `null` or missing value in a key is not checked, as in PostgreSQL.
 - A write that sets a `FOREIGN()` or `CASCADE()` prop to the id of an item that does not exist throws a `RequiredError`.
 - A delete of an item that a `FOREIGN()` prop in a declared collection points at throws a `ValueError`. A delete of an item that a `CASCADE()` prop points at deletes the items that point at it too, and their own cascades.
 - A delete reads every item it deletes before it deletes any, so a `ValueError` leaves the data as it was. The deletes are not atomic: call it in `transact()` when that matters.
-- Use it in tests and development, to find a missing index or a broken link before you deploy. PostgreSQL does not need it: its planner picks the indexes, a query with no index is only slower, and `PostgresMigrator` makes real foreign keys. It adds a little time to each operation.
+- Use it in tests and development, to find a missing index or a broken link before you deploy. `getDBLintPlugin()` checks the queries in your code before they run. Production does not need it: PostgreSQL makes real foreign keys, and a query with no index is only slower. It adds a little time to each operation.
 
 Checks each query against the declared indexes, and checks foreign keys, before it passes the operation to its source. Use it in tests and development, so a query with no index or a broken link fails in `bun test`, and not in production after a deploy.
 
 ## Things to know
 
 - Give it the same list that `DBMigrator.migrate()` and `getFirestoreIndexes()` get: the collections, and the indexes from `INDEX()`.
-- It uses Firestore's strict rules, so a query that passes here also has an index in Firestore.
+- Every query needs a declared index, also a query on one key. PostgreSQL makes no index on its own, and Firestore's free single-field indexes are a Firestore habit, so the same rules work on both.
 - A query with no index throws `RequiredError`. The message names the collection and the index that the query needs, so you can copy it into the code. The error also has `collection`, `query` and `index` fields.
-- A query that filters or sorts on a key in `CollectionOptions.unindexed` throws `RequiredError` too, unless a declared index covers it.
-- PostgreSQL does not need it. The planner picks the indexes, and a query with no index is only slower. Do not use it in production: it adds a little time to each query.
+- It only checks the queries that run. `getDBLintPlugin()` checks every query in the code, with the same rules, before it runs.
+- Do not use it in production: it adds a little time to each query.
 - A write that gives two items the same values for the keys of a `UNIQUE()` index throws `ValueError`. A `null` or missing value is not checked, as in PostgreSQL. A query write (`ConstraintsDBProvider.updateQuery()`, `ConstraintsDBProvider.setQuery()`) on a table with a unique index reads the items first.
 
 ## Foreign keys
@@ -6717,13 +7026,17 @@ It checks each `FOREIGN()` and `CASCADE()` prop (see `IdentifierSchema`), the sa
 - A delete of an item that a `FOREIGN()` prop points at throws `ValueError`. It finds the rows with a query on the prop, in each collection in its list.
 - A delete of an item that a `CASCADE()` prop points at deletes the rows that point at it, then their own cascades.
 - It reads every item that a delete reaches before it deletes any, so a `ValueError` leaves the data as it was. The deletes are not atomic: call it in `DBProvider.transact()` when that matters.
-- Firestore has no foreign keys, so `getFirestoreIndexes()` throws for a `CASCADE()` prop. Delete the child items in code, and use `FOREIGN()` so a test fails when you forget.
+- Firestore has no foreign keys, so a `FOREIGN()` or `CASCADE()` prop is a link only there. Delete the child items in code: this provider makes a test fail when you forget.
 
 ## Rules
 
-- A query with only equality filters (`key`, `key[]`, or a list of values) and no `$order` needs no composite index.
-- A query on one field (a filter, a `$order`, or both, on the same key) needs no composite index.
-- Any other query needs an index with every equality key first (in any order, and either direction), then the `$order` keys with their directions, then each range key that is not in `$order` (ascending, by name). Range filters are `key<`, `key<=`, `key>`, `key>=`, `!key` and a `!key` list.
+`getDBQueryIndex()` gets the index a query needs, and `isDBQueryIndexed()` checks the declared indexes for it.
+
+- A query on the whole table (no filters and no `$order`) or by `id` (an `id` filter, or only `$order: "id"`) needs no index.
+- A sort by `id` (ascending) after the other keys adds no key, so `{ owner, "id>": after, $order: "id" }` needs `["owner"]`. Firestore ends every index with the id.
+- Any other query needs an index with every equality key first (in any order), then the `$order` keys with their directions, then each range key that is not in `$order` (ascending, by name). Equality filters are `key`, `key[]` and a list of values. Range filters are `key<`, `key<=`, `key>`, `key>=`, `!key` and a `!key` list.
+- A longer index also serves a query with only equality keys, or with one key, when its first keys are the query's keys. Firestore serves these with its single-field indexes, and PostgreSQL reads the start of the index.
+- A query that reads a key in `CollectionOptions.unindexed` needs an index with exactly its keys, because Firestore has no single-field index for that key.
 - A nearest query (`key~`) needs a vector index on the key, after every filter key.
 - `$limit` does not change the index.
 
@@ -6739,7 +7052,9 @@ const INDEXES = [INDEX("posts", ["public", "!when"], "The newest public posts.")
 const provider = new ConstraintsDBProvider(new MemoryDBProvider(), POSTS, ...INDEXES);
 
 await provider.getQuery(POSTS, { owner: "dave", $order: "!when" }); // Passes.
-await provider.getQuery(POSTS, { owner: "dave" }); // Passes: only equality filters.
+await provider.getQuery(POSTS, { owner: "dave" }); // Passes: the start of an index.
+await provider.getQuery(POSTS, { public: true });
+// Throws RequiredError: Query on "posts" needs an index: INDEX("posts", ["public"])
 await provider.getQuery(POSTS, { owner: "dave", $order: "when" });
 // Throws RequiredError: Query on "posts" needs an index: INDEX("posts", ["owner", "when"])
 ```
@@ -6850,11 +7165,7 @@ checkUnique(collection: Collection<string, II, TT>, items: ImmutableArray<{ read
 
 Check that a declared index covers a query.
 
-- A query with only equality filters (`key`, `key[]`, or a list of values) and no `$order` needs no composite index.
-- A query on one field (a filter or `$order`, or both, on the same key) needs no composite index.
-- Any other query needs an index with every equality key first (in any order), then the `$order` keys with their directions, then each range key that is not in `$order` (ascending, by name).
-- A nearest query (`key~`) needs a vector index on the key, after every filter key.
-- `$limit` does not change the index.
+- `getDBQueryIndex()` gets the index the query needs, and `isDBQueryIndexed()` checks the declared indexes for it.
 
 ## Signatures
 
@@ -11019,9 +11330,9 @@ await Bun.write("infra/firestore-fields.json", JSON.stringify(fields, null, "\t"
 - Each index is `{ name, why, collection, fields }`. Each field is `{ field, order: "ASCENDING" | "DESCENDING" }`, `{ field, array: "CONTAINS" }` (from a `"key[]"` key) or `{ field, vector: size }` (from a `VectorSchema` prop). The `id` key is `__name__`, and a nested key is a dotted path.
 - Firestore makes a single-field index for each field on its own, so an index with one key is left out. An index on a vector is always kept.
 - Firestore adds `__name__` before a vector field, so the config lists it too. Then a plan does not want to replace the index each time.
-- `fields` lists each key in `CollectionOptions.unindexed` as `{ collection, field, why }`: a field with its single-field indexes turned off, which makes writes cheaper.
+- `fields` lists the fields with their single-field indexes turned off, as `{ collection, field, why }`, which makes writes cheaper. Every query has a declared index (see `ConstraintsDBProvider`), so a prop that no declared index reads needs none. The list has each key in `CollectionOptions.unindexed`, each prop in no declared index that is costly to index (an array, a dictionary, a data object, a vector, or a string with no `max` or a `max` over 500), and every prop of a table with no declared index.
 - It throws `UnsupportedError` for an index that Firestore can not make: a unique index, two `key[]` keys, two vectors, a vector that is not the last key or has a direction, or a vector bigger than 2048.
-- Firestore has no foreign keys. A `FOREIGN()` prop is a link only (check it in tests with `ConstraintsDBProvider`). It throws `UnsupportedError` for a `CASCADE()` prop, because Firestore would never delete the rows that point at a deleted item.
+- Firestore has no foreign keys. A `FOREIGN()` or `CASCADE()` prop is a link only: check it in tests with `ConstraintsDBProvider`, and delete the rows that point at a deleted item in code.
 - Use `ConstraintsDBProvider` from `shelving/db` in tests, to check that each query has an index before you deploy.
 
 ## Behaviour notes
@@ -11227,7 +11538,7 @@ Firestore field with its single-field indexes turned off, as `getFirestoreIndexe
 | --- | --- | --- |
 | `collection` | `string` | The collection that the field is in. Read only. |
 | `field` | `string` | The path of the field, with dots for a nested field. Read only. |
-| `why` | `string` | Why no query reads the field, from `CollectionOptions.unindexed`. Read only. |
+| `why` | `string` | Why no query reads the field, from `CollectionOptions.unindexed` or the rule that exempts it. Read only. |
 
 
 ---
@@ -11268,7 +11579,10 @@ Get the Firestore index config for a set of collections and indexes, as plain da
 - `"key"` is an `ASCENDING` field, `"!key"` is `DESCENDING`, `"key[]"` is an `array-contains` field, and a `VectorSchema` prop is a vector field. The `id` key is `__name__`.
 - Firestore makes a single-field index for each field on its own, so an index with one key is left out. An index on one vector is kept, because Firestore never makes a vector index on its own.
 - Firestore adds `__name__` before a vector field, so the config lists it too, and a plan does not want to replace the index.
-- The keys in `CollectionOptions.unindexed` become the `fields` list: fields with no single-field indexes.
+- The `fields` list has the fields with no single-field indexes. Every query has a declared index (see `ConstraintsDBProvider`), so a prop that no declared index reads does not need them. These props are in the list:
+  - The keys in `CollectionOptions.unindexed`.
+  - Each prop that is in no declared index on its table and is costly to index: an array, a dictionary, a data object, a vector, or a string with no `max` or a `max` over 500.
+  - Every prop of a table with no declared index, because only `id` reads it.
 - Firestore has no foreign keys, so `FOREIGN()` and `CASCADE()` props are links only here. The config only lists indexes, so a schema made for PostgreSQL still makes a Firestore config.
 
 ## Signatures
@@ -66139,19 +66453,17 @@ Query that can be applied to a list of data objects.
 
 ```ts
 {
-	readonly [K in LeafDataPath<T> as `${K}` | `!${K}`]?: LeafData<T>[K] | ImmutableArray<LeafData<T>[K]> | undefined; // is/not/in/out
+	readonly [K in LeafDataPath<T> as `${K}` | `!${K}`]?: _Defined<LeafData<T>[K]> | ImmutableArray<_Defined<LeafData<T>[K]>>; // is/not/in/out
 } & {
-	readonly [K in LeafDataPath<T> as `${K}<` | `${K}<=` | `${K}>` | `${K}>=`]?: LeafData<T>[K] | undefined; // gt/gte/lt/lte
+	readonly [K in LeafDataPath<T> as `${K}<` | `${K}<=` | `${K}>` | `${K}>=`]?: _Defined<LeafData<T>[K]>; // gt/gte/lt/lte
 } & {
-	readonly [K in LeafDataPath<T> as `${K}[]`]?: LeafData<T>[K] extends ImmutableArray<infer X> ? X | ImmutableArray<X> | undefined : never; // contains/any
+	readonly [K in LeafDataPath<T> as `${K}[]`]?: _Defined<LeafData<T>[K]> extends ImmutableArray<infer X>
+		? _Defined<X> | ImmutableArray<_Defined<X>>
+		: never; // contains/any
 } & {
-	readonly [K in LeafDataPath<T> as LeafData<T>[K] extends VectorArray ? `${K}~` : never]?: VectorArray | undefined; // nearest
+	readonly [K in LeafDataPath<T> as _Defined<LeafData<T>[K]> extends VectorArray ? `${K}~` : never]?: VectorArray; // nearest
 } & {
-	readonly $order?:
-		| `${LeafDataPath<T>}`
-		| `!${LeafDataPath<T>}`
-		| undefined
-		| ImmutableArray<`${LeafDataPath<T>}` | `!${LeafDataPath<T>}` | undefined>;
+	readonly $order?: `${LeafDataPath<T>}` | `!${LeafDataPath<T>}` | ImmutableArray<`${LeafDataPath<T>}` | `!${LeafDataPath<T>}`>;
 	readonly $limit?: number | undefined;
 }
 ```
@@ -66160,6 +66472,7 @@ Query that can be applied to a list of data objects.
 
 - [LeafDataPath](util/data/LeafDataPath.md): Helper type to get the leaf paths for a flattened data object with deep paths flattened into a.c.b format.
 - `K`
+- `_Defined`
 - [LeafData](util/data/LeafData.md): Helper type to get a flattened data object with only leaf nodes of the data, flattened into a.c.b format. i.e. LeafData<{ a: { a2: number } }> produces { "a.a2": number }
 - [ImmutableArray](util/array/ImmutableArray.md): Immutable array: an array that cannot be changed.
 - `X`
@@ -66272,7 +66585,7 @@ Get the `QueryFilter` objects decoded from a query.
 ## Signatures
 
 ```ts
-getQueryFilters(query: Query<T>): ImmutableArray<QueryFilter>
+getQueryFilters(query: Query<T>, caller: AnyCaller = getQueryFilters): ImmutableArray<QueryFilter>
 ```
 
 ## Parameters
@@ -66280,12 +66593,19 @@ getQueryFilters(query: Query<T>): ImmutableArray<QueryFilter>
 | Param | Type | Description |
 | --- | --- | --- |
 | `query` | `Query<T>` | The query to extract filters from. |
+| `caller` | `AnyCaller` | The function to name in the error. Defaults to `getQueryFilters`. |
 
 ## Returns
 
 | Type | Description |
 | --- | --- |
-| `ImmutableArray<QueryFilter>` | Array of decoded `QueryFilter` objects (excludes `$order` and `$limit` and any `undefined` values). |
+| `ImmutableArray<QueryFilter>` | Array of decoded `QueryFilter` objects (excludes `$order` and `$limit`). |
+
+## Throws
+
+| Type | Description |
+| --- | --- |
+| `RequiredError` | If a filter's value is `undefined`: the key would drop out, so the query would not have the shape its code shows. |
 
 
 ---
