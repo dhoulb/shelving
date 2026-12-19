@@ -1,0 +1,113 @@
+import { afterAll, beforeAll, describe, expect, test } from "bun:test";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { COLLECTION, getDBLintPlugin, INDEX } from "shelving/db";
+import { RequiredError } from "shelving/error";
+import { STRING } from "shelving/schema";
+
+const DB = join(import.meta.dir, "../index.ts");
+const SCHEMA = join(import.meta.dir, "../../schema/index.ts");
+let dir = "";
+
+/** Lint some code with the plugin, and get each problem as `line: message`. */
+function _lint(code: string): string[] {
+	writeFileSync(
+		join(dir, "code.ts"),
+		`import { db, other, POSTS } from "./collections.ts";\nimport type { CollectionQuery, Query } from "${DB}";\n\n${code}\n`,
+	);
+	const { stdout, stderr } = Bun.spawnSync([process.execPath, "lint", "code.ts"], { cwd: dir });
+	const output = `${stdout.toString()}${stderr.toString()}`;
+	return Array.from(
+		output.matchAll(/<error file="code\.ts" line="(\d+)"[^>]*>\n([^\n]+)/g),
+		([, line, message]) => `${Number(line) - 3}: ${message}`,
+	);
+}
+
+beforeAll(() => {
+	dir = mkdtempSync(join(tmpdir(), "shelving-lint-"));
+	writeFileSync(join(dir, "package.json"), `{ "name": "lint", "type": "module" }`);
+	writeFileSync(
+		join(dir, "collections.ts"),
+		`import { COLLECTION, INDEX } from "${DB}";
+import { ARRAY, NUMBER, STRING } from "${SCHEMA}";
+export const POSTS = COLLECTION("posts", STRING, { owner: STRING, when: NUMBER, tags: ARRAY(STRING), body: STRING }, { indexes: [["owner", "!when"]] });
+export const TAGGED = INDEX("posts", ["tags[]", "!when"]);
+export const db = {} as any;
+export const other = {} as any;
+`,
+	);
+	writeFileSync(
+		join(dir, "eslint.config.js"),
+		`import { getDBLintPlugin } from "${DB}";
+import * as COLLECTIONS from "./collections.ts";
+export default [{ files: ["**/*.ts"], plugins: { shelving: getDBLintPlugin(COLLECTIONS) }, rules: { "shelving/query-index": "error" } }];
+`,
+	);
+});
+afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+describe("getDBLintPlugin()", () => {
+	test("passes queries that a declared index covers, or that need none", () => {
+		expect(
+			_lint(`db.getQuery(POSTS, { owner: "a", $order: "!when", $limit: 5 });
+db.countQuery(POSTS, { owner: "a" });
+db.deleteQuery(POSTS, { "tags[]": "a", $order: "!when" });
+db.getQuery(POSTS, { id: ["a", "b"] });
+db.getQuery(POSTS);
+db.getQuery(POSTS, getPostsQuery("a"));
+db.getQuery(other, { id: "a" });
+const query = { owner: "a" };
+db.getQuery(POSTS, query);
+export function getPostsQuery(owner: string): CollectionQuery<typeof POSTS> {
+	return owner ? { owner, $order: "!when" } : { owner: "x" };
+}`),
+		).toEqual([]);
+	});
+	test("names the index that a query needs", () => {
+		expect(
+			_lint(`db.getQuery(POSTS, { body: "a" });
+db.updateQuery(POSTS, { owner: "a", $order: "when" }, {});
+const query = { "when>": 1 };
+db.getQuery(POSTS, query);
+export function getBodyQuery(body: string): CollectionQuery<typeof POSTS> {
+	return { body };
+}
+const getWhenQuery = (): CollectionQuery<typeof POSTS> => ({ $order: "!when" });
+const tagged: CollectionQuery<typeof POSTS> = { "tags[]": "a", owner: "b" };`),
+		).toEqual([
+			`1: Query on "posts" needs an index: INDEX("posts", ["body"])`,
+			`2: Query on "posts" needs an index: INDEX("posts", ["owner", "when"])`,
+			`3: Query on "posts" needs an index: INDEX("posts", ["when"])`,
+			`6: Query on "posts" needs an index: INDEX("posts", ["body"])`,
+			`8: Query on "posts" needs an index: INDEX("posts", ["!when"])`,
+			`9: Query on "posts" needs an index: INDEX("posts", ["tags[]", "owner"])`,
+		]);
+	});
+	test("reports a query that it can not read", () => {
+		expect(
+			_lint(`db.getQuery(POSTS, { owner: "a", ...{} });
+db.getQuery(POSTS, { owner: "a", $order: db.order });
+db.getQuery(POSTS, { [db.key]: "a" });
+function read(query: CollectionQuery<typeof POSTS>) {
+	return db.getQuery(POSTS, query);
+}
+db.getQuery(other, { owner: "a" });
+export function getQuery(owner: string): Query<{ owner: string }> {
+	return { owner };
+}`),
+		).toEqual([
+			"1: Query can not use a spread: write each key out, so its index can be checked",
+			"2: Query $order needs to be a string, or an array of strings, written out here",
+			"3: Query key needs to be written out, so its index can be checked",
+			"5: Query from a parameter or import can not be checked: write it out here, or get it from a CollectionQuery function",
+			"7: Query needs a collection constant, so its index can be checked",
+			"8: Query type needs to name its collection: use CollectionQuery<typeof COLLECTION>",
+		]);
+	});
+	test("throws for an index on a table that no collection has", () => {
+		const POSTS = COLLECTION("posts", STRING, { owner: STRING });
+		expect(() => getDBLintPlugin({ POSTS, USERS: INDEX("users", ["name"]) })).toThrow(RequiredError);
+		expect(Object.keys(getDBLintPlugin({ POSTS }).rules)).toEqual(["query-index"]);
+	});
+});

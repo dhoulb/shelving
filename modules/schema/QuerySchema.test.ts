@@ -49,7 +49,7 @@ describe("validate()", () => {
 	});
 	test("validates $order", () => {
 		expect(QUERY_SCHEMA.validate({ $order: "!num" })).toEqual({ $order: "!num" });
-		expect(QUERY_SCHEMA.validate({ $order: ["str", "!sub.num", undefined] })).toEqual({ $order: ["str", "!sub.num", undefined] });
+		expect(QUERY_SCHEMA.validate({ $order: ["str", "!sub.num"] })).toEqual({ $order: ["str", "!sub.num"] });
 		expect(() => QUERY_SCHEMA.validate({ $order: "nope" })).toThrow('$order: Unknown prop "nope"');
 		expect(() => QUERY_SCHEMA.validate({ $order: ["str", "!nope"] })).toThrow('$order: Unknown prop "!nope"');
 		expect(() => QUERY_SCHEMA.validate({ $order: 123 })).toThrow("$order: Must be string");

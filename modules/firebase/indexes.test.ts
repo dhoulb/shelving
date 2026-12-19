@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { CASCADE, COLLECTION, FOREIGN, INDEX, UNIQUE } from "shelving/db";
 import { RequiredError, UnsupportedError } from "shelving/error";
 import { type FirestoreIndexConfig, getFirestoreIndexes } from "shelving/firebase";
-import { ARRAY, BOOLEAN, DATA, NUMBER, STRING, VECTOR } from "shelving/schema";
+import { ARRAY, BOOLEAN, DATA, DICTIONARY, NUMBER, STRING, StringSchema, VECTOR } from "shelving/schema";
 
 const USERS = COLLECTION(
 	"user",
@@ -87,6 +87,38 @@ describe("getFirestoreIndexes()", () => {
 	test("leaves out an index with one key", () => {
 		expect(getFirestoreIndexes(USERS, INDEX("user", ["tags[]"])).indexes.map(i => i.name)).toEqual([
 			"shelving_user_tags_contains_public_popularity_desc",
+		]);
+	});
+	test("turns off single-field indexes for costly props that no index reads", () => {
+		const POSTS = COLLECTION(
+			"posts",
+			STRING,
+			{
+				owner: STRING,
+				when: NUMBER,
+				code: new StringSchema({ max: 3 }),
+				title: new StringSchema({ max: 100 }),
+				body: new StringSchema({ max: 5000 }),
+				notes: STRING,
+				tags: ARRAY(STRING),
+				counts: DICTIONARY(NUMBER),
+				meta: DATA({ a: STRING }),
+				vector: VECTOR(2),
+				text: new StringSchema({ max: 5000 }),
+			},
+			{ indexes: [["owner", "!when", "text"]], unindexed: { title: "Set by hand." } },
+		);
+		const CACHE = COLLECTION("cache", STRING, { value: NUMBER, expires: NUMBER });
+		expect(getFirestoreIndexes(POSTS, CACHE).fields).toEqual([
+			{ collection: "posts", field: "title", why: "Set by hand." },
+			{ collection: "posts", field: "body", why: "No index reads it, and it is long text." },
+			{ collection: "posts", field: "notes", why: "No index reads it, and it is text with no max length." },
+			{ collection: "posts", field: "tags", why: "No index reads it, and it is a list, with one index entry per item." },
+			{ collection: "posts", field: "counts", why: "No index reads it, and it is a map, with one index entry per key." },
+			{ collection: "posts", field: "meta", why: "No index reads it, and it is an object, with one index entry per prop." },
+			{ collection: "posts", field: "vector", why: "No index reads it, and it is a vector." },
+			{ collection: "cache", field: "value", why: "No index is on its table: only its id reads it." },
+			{ collection: "cache", field: "expires", why: "No index is on its table: only its id reads it." },
 		]);
 	});
 	test("returns empty lists for no declarations", () => {

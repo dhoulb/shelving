@@ -10,6 +10,7 @@ import type { Data, LeafData, LeafDataPath } from "../../util/data.js";
 import type { ImmutableDictionary } from "../../util/dictionary.js";
 import type { AnyCaller } from "../../util/function.js";
 import type { Identifier, Item, Items, OptionalItem } from "../../util/item.js";
+import type { Query } from "../../util/query.js";
 import { CollectionItemSchema } from "./CollectionItemSchema.js";
 import { CollectionItemsSchema } from "./CollectionItemsSchema.js";
 import { CollectionQueryItemsSchema } from "./CollectionQueryItemsSchema.js";
@@ -236,6 +237,15 @@ export type OptionalCollectionItem<C extends Collection> = OptionalItem<Collecti
  * @see https://shelving.cc/db/CollectionItems
  */
 export type CollectionItems<C extends Collection> = Items<CollectionIdentifier<C>, CollectionData<C>>;
+
+/**
+ * The `Query` type for the items of a `Collection` instance.
+ *
+ * - Give a function that builds a query this return type, e.g. `function getPostsQuery(user: string): CollectionQuery<typeof POSTS>`. The type names the collection, so `getDBLintPlugin()` can check the query against its indexes.
+ *
+ * @see https://shelving.cc/db/CollectionQuery
+ */
+export type CollectionQuery<C extends Collection> = Query<CollectionItem<C>>;
 
 /**
  * A readonly array of `Collection` instances, optionally narrowed to a standardised `Identifier` and `Data` type.

@@ -47,15 +47,29 @@ describe("ConstraintsDBProvider", () => {
 		expect(() => provider.checkQuery(POSTS, { public: true, owner: "dave", $order: "when" })).not.toThrow();
 		expect(() => provider.checkQuery(POSTS, { public: true, owner: ["dave", "sam"], "when>": 3 })).not.toThrow();
 	});
-	test("passes a query with only equality filters, or on one field", () => {
+	test("passes a query on the whole table or by id with no index", () => {
 		const provider = _provider();
 		expect(() => provider.checkQuery(POSTS, undefined)).not.toThrow();
 		expect(() => provider.checkQuery(POSTS, {})).not.toThrow();
-		expect(() => provider.checkQuery(POSTS, { owner: "dave", public: true, "tags[]": "x" })).not.toThrow();
-		expect(() => provider.checkQuery(POSTS, { $order: "!when", $limit: 10 })).not.toThrow();
-		expect(() => provider.checkQuery(POSTS, { "when>": 3, $order: "!when" })).not.toThrow();
+		expect(() => provider.checkQuery(POSTS, { $limit: 10 })).not.toThrow();
+		expect(() => provider.checkQuery(POSTS, { id: ["a", "b"], owner: "dave", $order: "!when" })).not.toThrow();
+		expect(() => provider.checkQuery(POSTS, { $order: "id" })).not.toThrow();
+	});
+	test("needs an index for a query on one key", () => {
+		const provider = _provider();
+		expect(() => provider.checkQuery(POSTS, { $order: "!when", $limit: 10 })).toThrow(`INDEX("posts", ["!when"])`);
+		expect(() => provider.checkQuery(POSTS, { "when>": 3, $order: "!when" })).toThrow(`INDEX("posts", ["!when"])`);
+		expect(() => provider.checkQuery(POSTS, { owner: "dave", $order: "id" })).toThrow(`INDEX("posts", ["owner", "id"])`);
+	});
+	test("passes a query with only equality keys, or one key, that starts a longer index", () => {
+		const provider = _provider();
+		expect(() => provider.checkQuery(POSTS, { owner: "dave" })).not.toThrow();
 		expect(() => provider.checkQuery(POSTS, { owner: "dave", $order: "owner" })).not.toThrow();
-		expect(() => provider.checkQuery(POSTS, { owner: "dave", $order: "id" })).not.toThrow();
+		expect(() => provider.checkQuery(POSTS, { public: true, owner: "dave" })).not.toThrow();
+		expect(() => provider.checkQuery(POSTS, { "tags[]": "x", public: true })).not.toThrow();
+		expect(() => provider.checkQuery(POSTS, { "tags[]": "x" })).not.toThrow();
+		expect(() => provider.checkQuery(POSTS, { owner: "dave", "tags[]": "x" })).toThrow(`INDEX("posts", ["owner", "tags[]"])`);
+		expect(() => provider.checkQuery(POSTS, { public: true })).toThrow(`INDEX("posts", ["public"])`);
 	});
 	test("throws for a query that no index covers, and names the index it needs", () => {
 		const provider = _provider();
@@ -98,12 +112,14 @@ describe("ConstraintsDBProvider", () => {
 		expect(() => provider.checkQuery(DOCS, { "vector~": VECTOR_QUERY })).toThrow(`INDEX("docs", ["vector"])`);
 		const other = new ConstraintsDBProvider(new MemoryDBProvider<string>(), DOCS, INDEX("docs", ["vector"]));
 		expect(() => other.checkQuery(DOCS, { "vector~": VECTOR_QUERY })).not.toThrow();
-		expect(() => other.checkQuery(DOCS, { id: "a", "vector~": VECTOR_QUERY })).toThrow(`INDEX("docs", ["id", "vector"])`);
+		expect(() => other.checkQuery(DOCS, { id: "a", "vector~": VECTOR_QUERY })).not.toThrow();
 	});
-	test("throws for a query that reads an unindexed key", () => {
+	test("needs an index with exactly its keys for a query that reads an unindexed key", () => {
 		const provider = _provider();
-		expect(() => provider.checkQuery(POSTS, { body: "x" })).toThrow(`cannot read unindexed key "body"`);
-		expect(() => provider.checkQuery(POSTS, { $order: "body" })).toThrow(RequiredError);
+		expect(() => provider.checkQuery(POSTS, { body: "x" })).toThrow(`INDEX("posts", ["body"])`);
+		const BODIES = new ConstraintsDBProvider(new MemoryDBProvider<string>(), POSTS, INDEX("posts", ["body", "!when"]));
+		expect(() => BODIES.checkQuery(POSTS, { body: "x" })).toThrow(`INDEX("posts", ["body"])`);
+		expect(() => BODIES.checkQuery(POSTS, { body: "x", $order: "!when" })).not.toThrow();
 	});
 	test("passes a query on an unindexed key that a declared index covers", () => {
 		const SEARCH = COLLECTION(
@@ -119,7 +135,7 @@ describe("ConstraintsDBProvider", () => {
 	test("needs an index for a collection that is not declared", () => {
 		const provider = _provider();
 		const OTHER = COLLECTION("other", STRING, { a: STRING, b: NUMBER });
-		expect(() => provider.checkQuery(OTHER, { a: "x" })).not.toThrow();
+		expect(() => provider.checkQuery(OTHER, { a: "x" })).toThrow(`INDEX("other", ["a"])`);
 		expect(() => provider.checkQuery(OTHER, { a: "x", $order: "b" })).toThrow(`INDEX("other", ["a", "b"])`);
 	});
 	test("throws for an index on a table that is not declared", () => {

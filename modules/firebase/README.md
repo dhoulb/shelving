@@ -56,9 +56,9 @@ await Bun.write("infra/firestore-fields.json", JSON.stringify(fields, null, "\t"
 - Each index is `{ name, why, collection, fields }`. Each field is `{ field, order: "ASCENDING" | "DESCENDING" }`, `{ field, array: "CONTAINS" }` (from a `"key[]"` key) or `{ field, vector: size }` (from a `VectorSchema` prop). The `id` key is `__name__`, and a nested key is a dotted path.
 - Firestore makes a single-field index for each field on its own, so an index with one key is left out. An index on a vector is always kept.
 - Firestore adds `__name__` before a vector field, so the config lists it too. Then a plan does not want to replace the index each time.
-- `fields` lists each key in `CollectionOptions.unindexed` as `{ collection, field, why }`: a field with its single-field indexes turned off, which makes writes cheaper.
+- `fields` lists the fields with their single-field indexes turned off, as `{ collection, field, why }`, which makes writes cheaper. Every query has a declared index (see `ConstraintsDBProvider`), so a prop that no declared index reads needs none. The list has each key in `CollectionOptions.unindexed`, each prop in no declared index that is costly to index (an array, a dictionary, a data object, a vector, or a string with no `max` or a `max` over 500), and every prop of a table with no declared index.
 - It throws `UnsupportedError` for an index that Firestore can not make: a unique index, two `key[]` keys, two vectors, a vector that is not the last key or has a direction, or a vector bigger than 2048.
-- Firestore has no foreign keys. A `FOREIGN()` prop is a link only (check it in tests with `ConstraintsDBProvider`). It throws `UnsupportedError` for a `CASCADE()` prop, because Firestore would never delete the rows that point at a deleted item.
+- Firestore has no foreign keys. A `FOREIGN()` or `CASCADE()` prop is a link only: check it in tests with `ConstraintsDBProvider`, and delete the rows that point at a deleted item in code.
 - Use `ConstraintsDBProvider` from `shelving/db` in tests, to check that each query has an index before you deploy.
 
 ## Behaviour notes
