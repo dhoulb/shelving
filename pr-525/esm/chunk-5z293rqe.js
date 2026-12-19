@@ -1,0 +1,2 @@
+import{qe,Xe,ze}from"./chunk-txd4r8b3.js";import{a}from"./chunk-ybxx3rza.js";import{Kt,ht}from"./chunk-61htt7qc.js";class gr extends ht{payload;constructor(o,r,i,s=0){let t=new Kt(o),y=i&&(async(e)=>{if(s>0)await ze(qe(s),Xe(e));let n=t.loading?await ze(t.next,Xe(e)):t.value;return i(n,e)});super(r,y),this.payload=t,p(this)}async[Symbol.asyncDispose](){await a(this.payload,super[Symbol.asyncDispose]())}}async function p(o){for await(let r of o.payload.next)o.invalidate(),o.refresh()}
+export{gr};
