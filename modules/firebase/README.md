@@ -58,6 +58,7 @@ await Bun.write("infra/firestore-fields.json", JSON.stringify(fields, null, "\t"
 - Firestore adds `__name__` before a vector field, so the config lists it too. Then a plan does not want to replace the index each time.
 - `fields` lists each key in `CollectionOptions.unindexed` as `{ collection, field, why }`: a field with its single-field indexes turned off, which makes writes cheaper.
 - It throws `UnsupportedError` for an index that Firestore can not make: a unique index, two `key[]` keys, two vectors, a vector that is not the last key or has a direction, or a vector bigger than 2048.
+- Firestore has no foreign keys. A `FOREIGN()` prop is a link only (check it in tests with `ConstraintsDBProvider`). It throws `UnsupportedError` for a `CASCADE()` prop, because Firestore would never delete the rows that point at a deleted item.
 - Use `ConstraintsDBProvider` from `shelving/db` in tests, to check that each query has an index before you deploy.
 
 ## Behaviour notes

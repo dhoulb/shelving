@@ -81,6 +81,7 @@ export function testDBProvider(
 			const id2 = await db.addItem(BASICS_COLLECTION, basic999);
 			expect(typeof id1).toBe("string");
 			expect(typeof id2).toBe("string");
+			expect(id1).toMatch(/^[0-9a-z]{20}$/); // Every provider makes string ids with `getRandomKey(20)`.
 			expect(id1).not.toBe(id2);
 			expect(await db.getItem(BASICS_COLLECTION, id1)).toMatchObject(basic999);
 			expect(await db.countQuery(BASICS_COLLECTION, {})).toBe(2);

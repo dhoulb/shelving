@@ -107,11 +107,11 @@ export function isDBIndex(value: unknown): value is DBIndex {
 }
 
 /**
- * Is an index name one that shelving makes, so a migrator owns it?
+ * Is an index or constraint name one that shelving makes, so a migrator owns it?
  *
  * - A custom `SQLMigrator` uses it in `getIndexes()`, to find the indexes it can drop.
  *
- * @param name The index name to check.
+ * @param name The index or constraint name to check.
  * @see https://shelving.cc/db/isDBIndexName
  */
 export function isDBIndexName(name: string): boolean {
@@ -123,7 +123,7 @@ function _createIndex(table: string, keys: ImmutableArray<string>, unique: boole
 	if (!keys.length) throw new RequiredError(`Index on "${table}" must have keys`, { received: keys, caller });
 	const parsed = keys.map(k => _getIndexKey(table, k, caller));
 	const parts = parsed.map(({ key, mode }) => (mode === "asc" ? key.join("_") : `${key.join("_")}_${mode}`));
-	const name = _getIndexName(`${_INDEX_PREFIX}${[table, ...parts].join("_")}${unique ? "_unique" : ""}`);
+	const name = getDBName(`${[table, ...parts].join("_")}${unique ? "_unique" : ""}`);
 	return why === undefined ? { name, table, keys: parsed, unique } : { name, table, keys: parsed, unique, why };
 }
 
@@ -136,8 +136,18 @@ function _getIndexKey(table: string, raw: string, caller: AnyCaller): DBIndexKey
 	return { key: splitDataPath(path), mode: desc ? "desc" : contains ? "contains" : "asc" };
 }
 
-/** Keep an index name within 63 bytes: cut a long name and add a hash of the full name, so two long names stay different. */
-function _getIndexName(name: string): string {
+/**
+ * Get the name of an index or constraint that shelving makes, with the `shelving_` prefix, so a migrator knows that it owns it.
+ *
+ * - A name longer than 63 bytes (the PostgreSQL limit) is cut, and gets a hash of the full name, so two long names stay different.
+ *
+ * @param unprefixed The name with no prefix, e.g. `posts_owner_fkey`.
+ * @returns The full name, e.g. `shelving_posts_owner_fkey`.
+ * @example getDBName("posts_owner_fkey") // "shelving_posts_owner_fkey"
+ * @see https://shelving.cc/db/getDBName
+ */
+export function getDBName(unprefixed: string): string {
+	const name = `${_INDEX_PREFIX}${unprefixed}`;
 	if (_ENCODER.encode(name).length <= _INDEX_MAX_BYTES) return name;
 	const hash = `_${_hash(name)}`;
 	let cut = name;

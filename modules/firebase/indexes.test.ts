@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { COLLECTION, INDEX, UNIQUE } from "shelving/db";
+import { CASCADE, COLLECTION, FOREIGN, INDEX, UNIQUE } from "shelving/db";
 import { RequiredError, UnsupportedError } from "shelving/error";
 import { type FirestoreIndexConfig, getFirestoreIndexes } from "shelving/firebase";
 import { ARRAY, BOOLEAN, DATA, NUMBER, STRING, VECTOR } from "shelving/schema";
@@ -19,6 +19,18 @@ const USERS = COLLECTION(
 const SEARCH = COLLECTION("search", STRING, { type: STRING, vector: VECTOR(1026) }, { indexes: [["type", "vector"]] });
 
 describe("getFirestoreIndexes()", () => {
+	test("keeps FOREIGN() and CASCADE() props as links", () => {
+		const POSTS = COLLECTION("posts", STRING, { owner: FOREIGN(USERS), when: NUMBER }, { indexes: [["owner", "!when"]] });
+		expect(getFirestoreIndexes(USERS, POSTS).indexes.at(-1)).toMatchObject({
+			collection: "posts",
+			fields: [
+				{ field: "owner", order: "ASCENDING" },
+				{ field: "when", order: "DESCENDING" },
+			],
+		});
+		const COMMENTS = COLLECTION("comments", STRING, { post: CASCADE(POSTS) }, { indexes: [["post"]] });
+		expect(getFirestoreIndexes(USERS, POSTS, COMMENTS).indexes.some(({ collection }) => collection === "comments")).toBe(false);
+	});
 	test("makes the index config in the shape that Terraform reads", () => {
 		const config: FirestoreIndexConfig = getFirestoreIndexes(
 			USERS,

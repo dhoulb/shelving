@@ -17,6 +17,7 @@ import type { Identifier } from "../../util/item.js";
 import { getSource } from "../../util/source.js";
 import { type Collection, type DBDeclaration, getDBTables } from "../collection/Collection.js";
 import type { DBIndex } from "../collection/DBIndex.js";
+import { type DBForeignKey, getDBForeignKeys, type IdentifierForeign } from "../collection/IdentifierSchema.js";
 import type { SQLProvider } from "../provider/SQLProvider.js";
 import { DBMigrator } from "./DBMigrator.js";
 
@@ -54,13 +55,30 @@ export type SQLTableIndex = {
 };
 
 /**
+ * Foreign key in a live SQL table that a migrator owns, as read back from the database.
+ * @see https://shelving.cc/db/SQLTableForeignKey
+ */
+export type SQLTableForeignKey = {
+	readonly name: string;
+	readonly table: string;
+	/** The column that holds the id. */
+	readonly key: string;
+	/** The table that the id points at. */
+	readonly target: string;
+	/** What a delete of the target does. */
+	readonly foreign: IdentifierForeign;
+	/** `false` when the database has not checked the rows that were there before the foreign key, e.g. after a failed `VALIDATE CONSTRAINT`. The migrator checks them again. */
+	readonly valid: boolean;
+};
+
+/**
  * One SQL statement that `SQLMigrator.getMigrations()` returns.
  * @see https://shelving.cc/db/SQLMigration
  */
 export type SQLMigration = {
 	/** The SQL statement. */
 	readonly sql: string;
-	/** `true` when `SQLMigrator.migrate()` holds the statement back: it drops a column or an index, and the `drop` option is off. */
+	/** `true` when `SQLMigrator.migrate()` holds the statement back: it drops a column, an index or a foreign key, and the `drop` option is off. */
 	readonly held: boolean;
 };
 
@@ -70,8 +88,8 @@ export type SQLMigration = {
  */
 export interface SQLMigratorOptions {
 	/**
-	 * Run statements that drop a column or an index.
-	 * - When this is off, `migrate()` holds back each `DROP COLUMN` and `DROP INDEX`, and `getMigrations()` marks them as `held`.
+	 * Run statements that drop a column, an index or a foreign key.
+	 * - When this is off, `migrate()` holds back each `DROP COLUMN`, `DROP INDEX` and `DROP CONSTRAINT`, and `getMigrations()` marks them as `held`.
 	 * - A column that changes to a type the database can not convert is dropped and added again. When this is off, both statements are held back, so the column keeps its old type and its data.
 	 * @default false
 	 */
@@ -85,14 +103,15 @@ export interface SQLMigratorOptions {
  * - Scalar props get a typed column. Arrays, dictionaries and nested data get a JSON column.
  * - Prop columns allow `NULL`, so a column added to an existing table needs no default.
  * - Indexes in `Collection.indexes`, and indexes from `INDEX()` in the list, are made when they are missing. An index that the migrator made, on a table it migrates, is dropped when no collection or `INDEX()` in the list declares it.
- * - Statements that drop a column or an index only run with the `drop` option (see `SQLMigratorOptions`).
+ * - A `FOREIGN()` or `CASCADE()` prop needs a declared index that starts with the prop, so a delete of a target can find the rows that point at it. A backend that has foreign keys makes them (see `PostgresMigrator`).
+ * - Statements that drop a column, an index or a foreign key only run with the `drop` option (see `SQLMigratorOptions`).
  * - Subclasses implement backend-specific schema inspection and column definitions (e.g. SQLite, PostgreSQL).
  *
  * @see https://shelving.cc/db/SQLMigrator
  */
 export abstract class SQLMigrator<T extends SQLProvider<never, never> = SQLProvider> extends DBMigrator<T> {
 	/**
-	 * Whether `migrate()` runs statements that drop a column or an index.
+	 * Whether `migrate()` runs statements that drop a column, an index or a foreign key.
 	 * @see https://shelving.cc/db/SQLMigrator/drop
 	 */
 	readonly drop: boolean;
@@ -143,6 +162,7 @@ export abstract class SQLMigrator<T extends SQLProvider<never, never> = SQLProvi
 	 * @param declarations The collections whose schemas and indexes (see `Collection.indexes`) the tables should match, and indexes from `INDEX()`.
 	 * @returns Promise resolving to the ordered list of SQL migration statements.
 	 * @throws `RequiredError` if an index from `INDEX()` is on a table that no collection in the list has.
+	 * @throws `RequiredError` if a `FOREIGN()` or `CASCADE()` prop has no declared index that starts with the prop.
 	 * @example const migrations = await migrator.getMigrations(USERS, POSTS, INDEX("posts", ["owner", "!when"]))
 	 * @see https://shelving.cc/db/SQLMigrator/getMigrations
 	 */
@@ -168,7 +188,35 @@ export abstract class SQLMigrator<T extends SQLProvider<never, never> = SQLProvi
 			}
 		}
 		for (const name of live.keys()) if (!wanted.has(name)) migrations.push(this.getMigration(this.getDropIndexQuery(name), true));
+
+		// Check that an index starts with each foreign key, then make and drop the foreign keys.
+		const keys: DBForeignKey[] = [];
+		for (const { collection, indexes } of tables) {
+			for (const key of getDBForeignKeys(collection)) {
+				if (!indexes.some(({ keys: [first] }) => first?.mode !== "contains" && first?.key.join(".") === key.key))
+					throw new RequiredError(
+						`Foreign key "${collection.name}.${key.key}" needs an index that starts with "${key.key}", e.g. INDEX("${collection.name}", ["${key.key}"])`,
+						{ received: key, caller: this.getMigrations },
+					);
+				keys.push(key);
+			}
+		}
+		const names = collections.map(c => c.name);
+		migrations.push(...(await this.getForeignKeyMigrations(keys, names, new Set([...existing, ...names]))));
 		return migrations;
+	}
+
+	/**
+	 * Get the statements that make the declared foreign keys and drop the owned foreign keys that are not declared.
+	 * - It gets the declared foreign keys on the tables that this run migrates, the names of those tables, and the names of every table that exists after the tables are made.
+	 * - The base implementation makes no foreign keys. A backend with foreign keys overrides it (see `PostgresMigrator`).
+	 */
+	protected async getForeignKeyMigrations(
+		_keys: ImmutableArray<DBForeignKey>,
+		_tables: ImmutableArray<string>,
+		_known: ReadonlySet<string>,
+	): Promise<ImmutableArray<SQLMigration>> {
+		return [];
 	}
 
 	/**

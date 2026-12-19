@@ -1,4 +1,4 @@
-import { StringSchema } from "../../schema/StringSchema.js";
+import { NumberSchema } from "../../schema/NumberSchema.js";
 import { DeferredSequence } from "../../sequence/DeferredSequence.js";
 import { requireArray } from "../../util/array.js";
 import type { Data } from "../../util/data.js";
@@ -10,6 +10,7 @@ import { countItems } from "../../util/iterate.js";
 import type { Query } from "../../util/query.js";
 import { getQueryKey, queryItems, queryWritableItems } from "../../util/query.js";
 import { getRandom, getRandomKey } from "../../util/random.js";
+import { getSource } from "../../util/source.js";
 import type { Updates } from "../../util/update.js";
 import { updateData } from "../../util/update.js";
 import type { Collection } from "../collection/Collection.js";
@@ -285,14 +286,17 @@ export class MemoryTable<I extends Identifier, T extends Data> implements AsyncD
 
 	/**
 	 * Generate a unique id for a new item in this table.
-	 * - Uses a random string for `StringSchema` ids, otherwise a random number, regenerating until it doesn't collide.
+	 * - Uses a random integer in the range of the id schema for number ids (a `NumberSchema` source), otherwise a random 20-character key from `getRandomKey()`. It makes a new id until no item uses it.
 	 *
 	 * @returns An id that no existing item in this table uses.
-	 * @example table.generateUniqueID() // 4827193 (or a random string)
+	 * @example table.generateUniqueID() // "x3k9m2p4q8r7t6v5w1z0" (or a random integer)
 	 * @see https://shelving.cc/db/MemoryTable/generateUniqueID
 	 */
 	generateUniqueID(): I {
-		const gen = (this.collection.id instanceof StringSchema ? getRandomKey : getRandom) as () => I;
+		const num = getSource(NumberSchema, this.collection.id);
+		const gen = (
+			num ? () => getRandom(Math.max(num.min, Number.MIN_SAFE_INTEGER), Math.min(num.max, Number.MAX_SAFE_INTEGER)) : () => getRandomKey(20)
+		) as () => I; // `as` needed: TypeScript can't narrow I from the schema check.
 		let id = gen();
 		while (this._data.has(id)) id = gen(); // Regenerate ID until unique.
 		return id;

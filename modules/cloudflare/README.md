@@ -8,7 +8,7 @@ Both providers accept a binding object injected by the Cloudflare Workers runtim
 
 Workers KV is a globally distributed key-value store. It is the right choice when you need fast single-item reads and writes by ID across Cloudflare's edge network, and do not need to query or filter across items.
 
-Items are stored as JSON under keys formatted as `collection:id`. `DBProvider.addItem()` generates a UUID v4 identifier automatically.
+Items are stored as JSON under keys formatted as `collection:id`. `DBProvider.addItem()` makes a random 20-character key with `getRandomKey()`.
 
 **Limitations:**
 
