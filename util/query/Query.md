@@ -13,7 +13,8 @@ Query that can be applied to a list of data objects.
 
 ```ts
 {
-	readonly [K in LeafDataPath<T> as `${K}` | `!${K}`]?: _Defined<LeafData<T>[K]> | ImmutableArray<_Defined<LeafData<T>[K]>>; // is/not/in/out
+	readonly [K in LeafDataPath<T> as `${K}` | `!${K}`]?:
+		_Defined<LeafData<T>[K]> | ImmutableArray<_Defined<LeafData<T>[K]>>; // is/not/in/out
 } & {
 	readonly [K in LeafDataPath<T> as `${K}<` | `${K}<=` | `${K}>` | `${K}>=`]?: _Defined<LeafData<T>[K]>; // gt/gte/lt/lte
 } & {

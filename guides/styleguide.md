@@ -13,9 +13,9 @@ The rules here are portable: they describe the style itself, not this repository
 
 ## Tooling
 
-- **Biome** for linting and formatting; **TypeScript** in strict mode; **Bun** as the test runner.
-- Formatting: **tabs** for indentation, **line width 140**, `arrowParentheses: "asNeeded"`.
-- Notable lint rules (treat as law even without Biome):
+- **Bun** for linting (`bun lint`), formatting (`bun fmt`), type checks (`bun check`) and tests; **TypeScript** in strict mode.
+- Formatting: **tabs** for indentation, **line width 140**, `arrowParens: "avoid"`.
+- Notable lint rules (treat as law even without a linter):
   - No non-null assertions (`!`) in source code (allowed in tests).
   - No namespace imports (`import * as`), no default exports, no unused imports.
   - No floating promises — every promise is awaited, returned, or explicitly `.catch`-ed.
@@ -87,7 +87,7 @@ Reserved for the UI layer — don't repurpose them for unrelated helpers:
 - Always use the `.js` extension in import paths: `import { x } from "./x.js"`.
 - **Named exports only** — no default exports. (CSS modules are the one exception.)
 - In source files, import from the declaration file directly (`../util/array.js`), never from a barrel.
-- In test files, import from the package's public barrel (`mypackage/util/array`), never a relative source path — this verifies the barrel actually re-exports the token. Wire package-name → source resolution via `tsconfig.json` `paths`, and enforce with a lint rule (Biome `noRestrictedImports`) if possible.
+- In test files, import from the package's public barrel (`mypackage/util/array`), never a relative source path — this verifies the barrel actually re-exports the token. Wire package-name → source resolution via `tsconfig.json` `paths`, and enforce with a lint rule (`no-restricted-imports`) if possible.
 - `import type { ... }` is mandatory for type-only imports (`verbatimModuleSyntax`). Inline `type` in mixed imports: `import { type Foo, bar }`.
 
 ## Types
@@ -281,7 +281,7 @@ Example shape:
 
 ## Workflow
 
-- After making any code change, run the auto-fixer (`bun run fix` — Biome fix + format) before committing.
+- After making any code change, run the auto-fixer (`bun run fix` — lint fix + format) before committing.
 - Verify with the full check suite: lint, type check, and unit tests (run in parallel where possible).
 - When adding or removing a public export, update the nearest barrel `index.ts`; when adding or removing a package subpath, update `package.json` `exports` too.
 
