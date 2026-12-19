@@ -14,7 +14,8 @@ Sugar factory for `IdentifierSchema`.
 ## Signatures
 
 ```ts
-CASCADE(collection: Self): IdentifierSchema<I>
+CASCADE(collection: typeof STRING_SELF): IdentifierSchema<string>
+CASCADE(collection: typeof INTEGER_SELF): IdentifierSchema<number>
 CASCADE(collection: Collection<string, I, Data>): IdentifierSchema<I>
 ```
 
@@ -22,17 +23,20 @@ CASCADE(collection: Collection<string, I, Data>): IdentifierSchema<I>
 
 | Param | Type | Description |
 | --- | --- | --- |
-| `collection` | `Self` | The collection that the ids belong to, or `SELF` for the collection that the prop is in. With `SELF`, the id type is `string` unless you give it, e.g. `ID<number>(SELF)`. |
+| `collection` | `typeof STRING_SELF` | The collection that the ids belong to, or `STRING_SELF` / `INTEGER_SELF` for the collection that the prop is in. |
+| `collection` | `typeof INTEGER_SELF` |  |
 | `collection` | `Collection<string, I, Data>` |  |
 
 ## Returns
 
 | Type | Description |
 | --- | --- |
+| `IdentifierSchema<string>` |  |
+| `IdentifierSchema<number>` |  |
 | `IdentifierSchema<I>` |  |
 
 ## Examples
 
 ```ts
-const POSTS = COLLECTION("posts", KEY, { owner: CASCADE(USERS) }, { indexes: [["owner"]] });
+const POSTS = COLLECTION("posts", STRING_ID, { owner: CASCADE(USERS) }, { indexes: [["owner"]] });
 ```

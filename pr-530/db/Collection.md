@@ -53,6 +53,6 @@ new Collection<N, I, T>(name: N, id: Schema<I>, data: Schemas<T> | DataSchema<T>
 ## Examples
 
 ```ts
-const users = new Collection("users", KEY, { name: STRING, age: NUMBER });
+const users = new Collection("users", STRING_ID, { name: STRING, age: NUMBER });
  users.validate({ name: "Dave", age: 40 }); // Validates item data.
 ```

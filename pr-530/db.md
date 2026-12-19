@@ -12,13 +12,13 @@ Typed database provider abstraction. Define your schema once as a `Collection`, 
 A `Collection` is a declarative description of a database table or collection. It extends `DataSchema` and carries three things: a string `name`, an `id` schema (an `IdentifierSchema` around the value schema of the ids), and a data schema (the shape of each record).
 
 ```ts
-import { COLLECTION, FOREIGN } from "shelving/db";
-import { BOOLEAN, KEY, STRING } from "shelving/schema";
+import { COLLECTION, FOREIGN, STRING_ID } from "shelving/db";
+import { BOOLEAN, STRING } from "shelving/schema";
 
-const USERS = COLLECTION("users", KEY, { name: STRING });
+const USERS = COLLECTION("users", STRING_ID, { name: STRING });
 const POSTS = COLLECTION(
 	"posts",
-	KEY,
+	STRING_ID,
 	{ owner: FOREIGN(USERS), title: STRING, body: STRING, published: BOOLEAN },
 	{ indexes: [["owner"]] },
 );
@@ -211,7 +211,7 @@ See the `shelving/react` module for full usage.
 - [CollectionsDatabase](db/CollectionsDatabase.md): Convert a Collections array type to a database-style object mapping in { name: data } format.
 - [DBDeclaration](db/DBDeclaration.md): Something that declares database structure: a collection (with its own indexes), or an index outside a collection (see INDEX()).
 - [DBIndexKey](db/DBIndexKey.md): One key of a DBIndex, with its mode.
-- [Self](db/Self.md): Type of SELF.
+- [Self](db/Self.md): Constant for "this collection": STRING_SELF or INTEGER_SELF.
 - [IdentifierForeign](db/IdentifierForeign.md): What a database does with an identifier that points at another row.
 - [SQLTableColumn](db/SQLTableColumn.md): Column definition in a live SQL table, pairing a column name with its raw definition statement.
 - [SQLTable](db/SQLTable.md): Existing SQL table schema keyed by column name, as read back from the database.
@@ -224,4 +224,7 @@ See the `shelving/react` module for full usage.
 
 ## Constants
 
-- [SELF](db/SELF.md): Constant for "this collection", for a prop that holds the id of a row in the same collection, e.g. ID(SELF) for a parent.
+- [STRING_ID](db/STRING_ID.md): Schema for a string id: 1 to 36 characters of a-z, A-Z, 0-9 and -.
+- [INTEGER_ID](db/INTEGER_ID.md): Schema for an integer id: a whole number from 1 to 2,147,483,647.
+- [STRING_SELF](db/STRING_SELF.md): Constant for "this collection" in a STRING_ID collection, for a prop that holds the id of a row in the same collection, e.g. ID(STRING_SELF) for a parent.
+- [INTEGER_SELF](db/INTEGER_SELF.md): Constant for "this collection" in an INTEGER_ID collection, for a prop that holds the id of a row in the same collection, e.g. ID(INTEGER_SELF) for a parent.

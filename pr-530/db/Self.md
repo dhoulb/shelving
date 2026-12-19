@@ -3,10 +3,10 @@
 - Kind: type
 - Import: `import { Self } from "shelving/db";`
 
-Type of `SELF`.
+Constant for "this collection": `STRING_SELF` or `INTEGER_SELF`.
 
 ## Signatures
 
 ```ts
-typeof SELF
+typeof STRING_SELF | typeof INTEGER_SELF
 ```

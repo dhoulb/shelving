@@ -9,12 +9,12 @@ const provider = new ConstraintsDBProvider(new MemoryDBProvider(), POSTS, ...IND
 await provider.getQuery(POSTS, { owner: &quot;dave&quot;, $order: &quot;!when&quot; }); // Passes.
 await provider.getQuery(POSTS, { owner: &quot;dave&quot; }); // Passes: only equality filters.
 await provider.getQuery(POSTS, { owner: &quot;dave&quot;, $order: &quot;when&quot; });
-// Throws RequiredError: Query on &quot;posts&quot; needs an index: INDEX(&quot;posts&quot;, [&quot;owner&quot;, &quot;when&quot;])</code></pre><p>Check one query without running it with <a href="https://shelving.cc/pr-530/db/ConstraintsDBProvider/checkQuery" class="link_2NDd3g"><code class="code_nt1Inw">ConstraintsDBProvider.checkQuery()</code></a>.</p><pre><code>import { CASCADE, COLLECTION, ConstraintsDBProvider, FOREIGN, MemoryDBProvider } from &quot;shelving/db&quot;;
-import { KEY, STRING } from &quot;shelving/schema&quot;;
+// Throws RequiredError: Query on &quot;posts&quot; needs an index: INDEX(&quot;posts&quot;, [&quot;owner&quot;, &quot;when&quot;])</code></pre><p>Check one query without running it with <a href="https://shelving.cc/pr-530/db/ConstraintsDBProvider/checkQuery" class="link_2NDd3g"><code class="code_nt1Inw">ConstraintsDBProvider.checkQuery()</code></a>.</p><pre><code>import { CASCADE, COLLECTION, ConstraintsDBProvider, FOREIGN, MemoryDBProvider, STRING_ID } from &quot;shelving/db&quot;;
+import { STRING } from &quot;shelving/schema&quot;;
 
-const USERS = COLLECTION(&quot;users&quot;, KEY, { name: STRING });
-const POSTS = COLLECTION(&quot;posts&quot;, KEY, { owner: FOREIGN(USERS), title: STRING }, { indexes: [[&quot;owner&quot;]] });
-const COMMENTS = COLLECTION(&quot;comments&quot;, KEY, { post: CASCADE(POSTS), text: STRING }, { indexes: [[&quot;post&quot;]] });
+const USERS = COLLECTION(&quot;users&quot;, STRING_ID, { name: STRING });
+const POSTS = COLLECTION(&quot;posts&quot;, STRING_ID, { owner: FOREIGN(USERS), title: STRING }, { indexes: [[&quot;owner&quot;]] });
+const COMMENTS = COLLECTION(&quot;comments&quot;, STRING_ID, { post: CASCADE(POSTS), text: STRING }, { indexes: [[&quot;post&quot;]] });
 
 const provider = new ConstraintsDBProvider(new MemoryDBProvider(), USERS, POSTS, COMMENTS);
 

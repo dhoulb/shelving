@@ -20,6 +20,6 @@ Allowed options for `IdentifierSchema`.
 
 | Property | Type | Description |
 | --- | --- | --- |
-| `source` | `Schema<I> \| undefined` | The value schema of the collection's ids. Leave it out for `SELF`: the collection gives it when it binds the identifier. Read only. Optional. |
-| `collection` | `Collection<string, I, Data> \| Self` | The collection that the identifiers belong to, or `SELF` for the collection that the prop is in. Read only. |
+| `source` | `Schema<I> \| undefined` | The value schema of the collection's ids. Leave it out for `STRING_SELF` and `INTEGER_SELF`: the collection gives it when it binds the identifier. Read only. Optional. |
+| `collection` | `Collection<string, I, Data> \| Self` | The collection that the identifiers belong to, or `STRING_SELF` / `INTEGER_SELF` for the collection that the prop is in. Read only. |
 | `foreign` | `IdentifierForeign \| undefined` | Make the identifier a foreign key (see `IdentifierForeign`). Read only. Defaults to `undefined`. |

@@ -6,10 +6,10 @@
 
 Schema for the identifier of a row in a collection.
 
-- It validates with its source, the value schema of the collection's ids (e.g. `KEY` or `POSITIVE_INTEGER`).
+- It validates with its source, the value schema of the collection's ids (e.g. `STRING_ID` or `INTEGER_ID`).
 - `collection` is the collection that the ids belong to. `Collection.id` is the identifier schema of the collection itself.
 - `foreign` makes it a foreign key (see `IdentifierForeign`). A `DBMigrator` makes the foreign key, and `ConstraintsDBProvider` checks it.
-- Make one with `ID()`, `FOREIGN()` or `CASCADE()`. Use `SELF` for the collection that the prop is in.
+- Make one with `ID()`, `FOREIGN()` or `CASCADE()`. Use `STRING_SELF` or `INTEGER_SELF` for the collection that the prop is in.
 
 ## Signatures
 
@@ -22,8 +22,8 @@ new IdentifierSchema<I>({ collection, foreign, source, ...options }: IdentifierS
 | Param | Type | Description |
 | --- | --- | --- |
 | `options` | `IdentifierSchemaOptions<I>` |  |
-| `.source` | `Schema<I> \| undefined` | The value schema of the collection's ids. Leave it out for `SELF`: the collection gives it when it binds the identifier. Read only. Optional. |
-| `.collection` | `Collection<string, I, Data> \| Self` | The collection that the identifiers belong to, or `SELF` for the collection that the prop is in. Read only. |
+| `.source` | `Schema<I> \| undefined` | The value schema of the collection's ids. Leave it out for `STRING_SELF` and `INTEGER_SELF`: the collection gives it when it binds the identifier. Read only. Optional. |
+| `.collection` | `Collection<string, I, Data> \| Self` | The collection that the identifiers belong to, or `STRING_SELF` / `INTEGER_SELF` for the collection that the prop is in. Read only. |
 | `.foreign` | `IdentifierForeign \| undefined` | Make the identifier a foreign key (see `IdentifierForeign`). Read only. Defaults to `undefined`. |
 
 ## Returns
@@ -42,9 +42,9 @@ new IdentifierSchema<I>({ collection, foreign, source, ...options }: IdentifierS
 ## Examples
 
 ```ts
-const OWNER = new IdentifierSchema({ source: KEY, collection: USERS, foreign: true });
+const OWNER = new IdentifierSchema({ source: STRING_ID, collection: USERS, foreign: true });
 ```
 
 ## Methods
 
-- [IdentifierSchema.bind()](IdentifierSchema/bind.md): Bind a SELF identifier to the collection that its prop is in. The Collection constructor calls it, so you do not need to.
+- [IdentifierSchema.bind()](IdentifierSchema/bind.md): Bind a STRING_SELF or INTEGER_SELF identifier to the collection that its prop is in. The Collection constructor calls it, so you do not need to.

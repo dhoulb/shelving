@@ -1,0 +1,2 @@
+import{fe,rt,nt}from"./chunk-g5jdvm3f.js";import{a}from"./chunk-y1tq74jg.js";import{Xt,Rt}from"./chunk-2yre76zk.js";class Pr extends Rt{payload;constructor(o,r,i,s=0){let t=new Xt(o),y=i&&(async(e)=>{if(s>0)await nt(fe(s),rt(e));let n=t.loading?await nt(t.next,rt(e)):t.value;return i(n,e)});super(r,y),this.payload=t,p(this)}async[Symbol.asyncDispose](){await a(this.payload,super[Symbol.asyncDispose]())}}async function p(o){for await(let r of o.payload.next)o.invalidate(),o.refresh()}
+export{Pr};

@@ -18,7 +18,7 @@ COLLECTION(name: K, id: Schema<I>, data: Schemas<T> | DataSchema<T>, options?: C
 | Param | Type | Description |
 | --- | --- | --- |
 | `name` | `K` | Collection name used as the table/collection key. |
-| `id` | `Schema<I>` | Value schema for the ids, e.g. `KEY` for string ids or `POSITIVE_INTEGER` for number ids. |
+| `id` | `Schema<I>` | Value schema for the ids, e.g. `STRING_ID` for string ids or `INTEGER_ID` for number ids. |
 | `data` | `Schemas<T> \| DataSchema<T>` | Data schema, or the `Schemas` props used to construct one. |
 | `options` | `CollectionOptions<NoInfer<T>>` | Optional. |
 | `.indexes` | `ImmutableArray<CollectionIndex<T>> \| undefined` | Indexes on the collection's table, that a `DBMigrator` makes and keeps. - An index on one `VectorSchema` prop is a vector index. `PostgresMigrator` makes it with HNSW, for nearest queries (`key~`). Read only. Defaults to `[]`. |
@@ -33,8 +33,8 @@ COLLECTION(name: K, id: Schema<I>, data: Schemas<T> | DataSchema<T>, options?: C
 ## Examples
 
 ```ts
-COLLECTION("users", KEY, { name: STRING, age: NUMBER }) // Collection<"users", string, { name: string; age: number }>
+COLLECTION("users", STRING_ID, { name: STRING, age: NUMBER }) // Collection<"users", string, { name: string; age: number }>
 ```
 ```ts
-COLLECTION("posts", KEY, { owner: FOREIGN(USERS), when: NUMBER }, { indexes: [["owner", "!when"]] })
+COLLECTION("posts", STRING_ID, { owner: FOREIGN(USERS), when: NUMBER }, { indexes: [["owner", "!when"]] })
 ```
