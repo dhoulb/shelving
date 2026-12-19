@@ -105,6 +105,17 @@ describe("ConstraintsDBProvider", () => {
 		expect(() => provider.checkQuery(POSTS, { body: "x" })).toThrow(`cannot read unindexed key "body"`);
 		expect(() => provider.checkQuery(POSTS, { $order: "body" })).toThrow(RequiredError);
 	});
+	test("passes a query on an unindexed key that a declared index covers", () => {
+		const SEARCH = COLLECTION(
+			"search",
+			STRING,
+			{ type: STRING, vector: VECTOR(2) },
+			{ indexes: [["type", "vector"]], unindexed: { vector: "Big." } },
+		);
+		const provider = new ConstraintsDBProvider(new MemoryDBProvider<string>(), SEARCH);
+		expect(() => provider.checkQuery(SEARCH, { type: "a", "vector~": VECTOR_QUERY })).not.toThrow();
+		expect(() => provider.checkQuery(SEARCH, { "vector~": VECTOR_QUERY })).toThrow(RequiredError);
+	});
 	test("needs an index for a collection that is not declared", () => {
 		const provider = _provider();
 		const OTHER = COLLECTION("other", STRING, { a: STRING, b: NUMBER });
@@ -215,5 +226,57 @@ describe("ConstraintsDBProvider: foreign keys", () => {
 		await expect(provider.transact(db => db.deleteItem(USERS, "dave"))).rejects.toThrow(ValueError);
 		await provider.transact(db => db.deleteItem(ARTICLES, "a1"));
 		expect(await provider.countQuery(COMMENTS, {})).toBe(0);
+	});
+});
+
+describe("ConstraintsDBProvider: unique indexes", () => {
+	const USERS = COLLECTION(
+		"users",
+		STRING_ID,
+		{ username: NULLABLE(STRING), team: STRING, number: NUMBER },
+		{
+			indexes: [
+				{ keys: ["username"], unique: true },
+				{ keys: ["team", "number"], unique: true },
+			],
+		},
+	);
+	async function _setup(): Promise<ConstraintsDBProvider<string, Data>> {
+		const provider = new ConstraintsDBProvider(new MemoryDBProvider<string>(), USERS);
+		await provider.setItem(USERS, "a", { username: "dave", team: "red", number: 1 });
+		await provider.setItem(USERS, "b", { username: null, team: "red", number: 2 });
+		return provider;
+	}
+
+	test("passes writes with unique values, and writes that keep an item's own values", async () => {
+		const provider = await _setup();
+		await provider.setItem(USERS, "a", { username: "dave", team: "red", number: 1 });
+		await provider.addItem(USERS, { username: "sharna", team: "blue", number: 1 });
+		await provider.updateItem(USERS, "a", { number: 3 });
+		await provider.upsertItem(USERS, "c", { number: 4 }, { username: "c", team: "red", number: 4 });
+		expect(await provider.countQuery(USERS, {})).toBe(4);
+	});
+	test("does not check null values", async () => {
+		const provider = await _setup();
+		await provider.setItem(USERS, "c", { username: null, team: "green", number: 1 });
+		expect(await provider.countQuery(USERS, {})).toBe(3);
+	});
+	test("throws ValueError for a write that repeats the values of a unique index", async () => {
+		const provider = await _setup();
+		await expect(provider.addItem(USERS, { username: "dave", team: "blue", number: 9 })).rejects.toThrow(ValueError);
+		await expect(provider.setItem(USERS, "c", { username: "x", team: "red", number: 1 })).rejects.toThrow(
+			`Item in "users" must have unique "team", "number"`,
+		);
+		await expect(provider.updateItem(USERS, "b", { username: "dave" })).rejects.toThrow(ValueError);
+		await expect(provider.upsertItem(USERS, "b", { number: 1 }, { username: null, team: "red", number: 1 })).rejects.toThrow(ValueError);
+		await expect(provider.upsertItem(USERS, "c", {}, { username: "dave", team: "red", number: 5 })).rejects.toThrow(ValueError);
+		expect(await provider.countQuery(USERS, {})).toBe(2);
+	});
+	test("throws ValueError for a query write that gives two items the same values", async () => {
+		const provider = await _setup();
+		await expect(provider.updateQuery(USERS, { team: "red" }, { number: 7 })).rejects.toThrow(ValueError);
+		await provider.updateQuery(USERS, { team: "red" }, { "+=number": 10 });
+		expect(await provider.getItem(USERS, "a")).toMatchObject({ number: 11 });
+		await expect(provider.setQuery(USERS, { team: "red" }, { username: null, team: "red", number: 1 })).rejects.toThrow(ValueError);
 	});
 });

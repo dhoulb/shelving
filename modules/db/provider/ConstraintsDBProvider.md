@@ -7,9 +7,9 @@ Checks each query against the declared indexes, and checks foreign keys, before 
 - Give it the same list that `DBMigrator.migrate()` and `getFirestoreIndexes()` get: the collections, and the indexes from `INDEX()`.
 - It uses Firestore's strict rules, so a query that passes here also has an index in Firestore.
 - A query with no index throws `RequiredError`. The message names the collection and the index that the query needs, so you can copy it into the code. The error also has `collection`, `query` and `index` fields.
-- A query that filters or sorts on a key in `CollectionOptions.unindexed` throws `RequiredError` too.
+- A query that filters or sorts on a key in `CollectionOptions.unindexed` throws `RequiredError` too, unless a declared index covers it.
 - PostgreSQL does not need it. The planner picks the indexes, and a query with no index is only slower. Do not use it in production: it adds a little time to each query.
-- It does not enforce unique indexes yet.
+- A write that gives two items the same values for the keys of a `UNIQUE()` index throws `ValueError`. A `null` or missing value is not checked, as in PostgreSQL. A query write (`ConstraintsDBProvider.updateQuery()`, `ConstraintsDBProvider.setQuery()`) on a table with a unique index reads the items first.
 
 ## Foreign keys
 
