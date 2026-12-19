@@ -46,6 +46,8 @@ export interface PopoverProps extends ClassProps {
  * Trigger element that reveals a floating popover panel beside it when active or focused.
  * - The first `children` node is the trigger; the rest become the popover contents.
  * - While open, calls `onClose` when focus leaves the popover or on `Escape`. Focus is never held, so Tab can always move past it.
+ * - `Escape` on an open popover closes only the popover. It stops the key, so a `<Dialog>` around the popover stays open until the next `Escape`.
+ * - `onClose` must close the popover. If it does not, the popover stays open and `Escape` never reaches a `<Dialog>` around it.
  * - `className` lands on the floating panel rather than the wrapper, since the panel is the surface worth styling.
  *
  * @returns A wrapper element containing the trigger and (when open) the popover panel.
@@ -67,7 +69,15 @@ export function Popover({
 				// Close only while open, and only when focus leaves the popover (to another element, or to nothing).
 				if (open && !e.currentTarget.contains(e.relatedTarget)) onClose?.();
 			}}
-			onKeyDown={e => e.key === "Escape" && onClose?.()}
+			onKeyDown={e => {
+				if (e.key !== "Escape") return;
+				// Escape closes only the open popover. Stop it here so a `<dialog>` around the popover does not also close.
+				if (open && onClose) {
+					e.preventDefault();
+					e.stopPropagation();
+				}
+				onClose?.();
+			}}
 		>
 			{trigger}
 			{open ? (
