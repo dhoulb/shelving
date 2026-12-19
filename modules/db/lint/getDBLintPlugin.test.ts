@@ -14,7 +14,7 @@ let dir = "";
 function _lint(code: string): string[] {
 	writeFileSync(
 		join(dir, "code.ts"),
-		`import { db, other, POSTS } from "./collections.ts";\nimport type { CollectionItem, CollectionQuery, Query } from "${DB}";\n\n${code}\n`,
+		`import { db, getPagedQuery, other, POSTS } from "./collections.ts";\nimport type { CollectionItem, CollectionQuery, Query } from "${DB}";\n\n${code}\n`,
 	);
 	const { stdout, stderr } = Bun.spawnSync([process.execPath, "lint", "code.ts"], { cwd: dir });
 	const output = `${stdout.toString()}${stderr.toString()}`;
@@ -35,6 +35,7 @@ export const POSTS = COLLECTION("posts", STRING, { owner: STRING, when: NUMBER, 
 export const TAGGED = INDEX("posts", ["tags[]", "!when"]);
 export const db = {} as any;
 export const other = {} as any;
+export const getPagedQuery = (..._args: unknown[]) => [];
 `,
 	);
 	writeFileSync(
@@ -56,6 +57,8 @@ db.deleteQuery(POSTS, { "tags[]": "a", $order: "!when" });
 db.getQuery(POSTS, { id: ["a", "b"] });
 db.getQuery(POSTS);
 db.getQuery(POSTS, getPostsQuery("a"));
+getPagedQuery(db, POSTS, { owner: "a" });
+db.setItem(POSTS, "a", { owner: "a" });
 db.getQuery(other, { id: "a" });
 const query = { owner: "a" };
 db.getQuery(POSTS, query);
@@ -71,6 +74,7 @@ export function getOwnerQuery(owner: string): Query<CollectionItem<typeof POSTS>
 		expect(
 			_lint(`db.getQuery(POSTS, { body: "a" });
 db.updateQuery(POSTS, { owner: "a", $order: "when" }, {});
+getPagedQuery(db, POSTS, { body: "a" });
 const query = { "when>": 1 };
 db.getQuery(POSTS, query);
 export function getBodyQuery(body: string): CollectionQuery<typeof POSTS> {
@@ -81,10 +85,11 @@ const tagged: CollectionQuery<typeof POSTS> = { "tags[]": "a", owner: "b" };`),
 		).toEqual([
 			`1: Query on "posts" needs an index: INDEX("posts", ["body"])`,
 			`2: Query on "posts" needs an index: INDEX("posts", ["owner", "when"])`,
-			`3: Query on "posts" needs an index: INDEX("posts", ["when"])`,
-			`6: Query on "posts" needs an index: INDEX("posts", ["body"])`,
-			`8: Query on "posts" needs an index: INDEX("posts", ["!when"])`,
-			`9: Query on "posts" needs an index: INDEX("posts", ["tags[]", "owner"])`,
+			`3: Query on "posts" needs an index: INDEX("posts", ["body"])`,
+			`4: Query on "posts" needs an index: INDEX("posts", ["when"])`,
+			`7: Query on "posts" needs an index: INDEX("posts", ["body"])`,
+			`9: Query on "posts" needs an index: INDEX("posts", ["!when"])`,
+			`10: Query on "posts" needs an index: INDEX("posts", ["tags[]", "owner"])`,
 		]);
 	});
 	test("reports a query that it can not read", () => {

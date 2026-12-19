@@ -56,7 +56,7 @@ export interface DBLintPlugin {
  * Get a lint plugin whose `query-index` rule checks each query in the code against the declared indexes, before the code runs.
  *
  * - Give it the exports of the module that declares your collections, e.g. `import * as COLLECTIONS from "./collections.ts"`. It finds each `Collection` by its export name, and each index from `INDEX()`.
- * - It checks the object given to `getQuery()`, `getQuerySequence()`, `countQuery()`, `setQuery()`, `updateQuery()` and `deleteQuery()`, the object a function with a `CollectionQuery<typeof X>` return type returns, and the object given to a variable with that type.
+ * - It checks the query given to any method or function whose name ends in `Query` (e.g. `getQuery()`, `countQuery()`, `deleteQuery()`, or your own `getPagedQuery()`): the argument after the first collection constant. It also checks the object that a function with a `CollectionQuery<typeof X>` return type returns, and the object given to a variable with that type.
  * - It uses the same rules as `ConstraintsDBProvider` (see `getDBQueryIndex()` and `isDBQueryIndexed()`), and reports the `INDEX()` that a query needs.
  * - It reads the keys and `$order` of a query, never its values. So it reports a query that it can not read: a spread, a computed key, an `$order` that is not a string, or a query from a parameter.
  * - It reports a function with a `Query<T>` return type that names no collection. `Query<CollectionItem<typeof X>>` names `X`.
@@ -103,21 +103,25 @@ class _Checker {
 		this._tables = tables;
 	}
 
-	/** Check a call to a query method, e.g. `db.getQuery(POSTS, { owner })`. */
+	/** Check a call to a query method or function, e.g. `db.getQuery(POSTS, { owner })` or `getPagedQuery(db, POSTS, { owner })`. */
 	checkCall(node: _Node): void {
 		const callee = node.callee as _Node;
-		if (callee.type !== "MemberExpression" || !_METHODS.has(_getName(callee.property as _Node) ?? "")) return;
-		const [first, query] = node.arguments as ImmutableArray<_Node>;
-		if (!first || first.type === "ObjectExpression") return; // Not a call on a collection.
-		const collection = first.type === "Identifier" ? this._names.get(first.name as string) : undefined;
-		if (!query) return;
-		if (!collection) {
-			// A collection from a variable: only a query that needs no index can be checked.
-			if (query.type !== "ObjectExpression") this._report(query, "Query needs a collection constant, so its index can be checked");
-			else if (this._getQuery(query)) this._report(query, "Query needs a collection constant, so its index can be checked");
+		const name = _getName(callee.type === "MemberExpression" ? (callee.property as _Node) : callee) ?? "";
+		if (!name.endsWith("Query")) return;
+		const args = node.arguments as ImmutableArray<_Node>;
+		// The query is the argument after the first collection constant.
+		const i = args.findIndex(arg => arg.type === "Identifier" && this._names.has(arg.name as string));
+		if (i >= 0) {
+			const query = args[i + 1];
+			const collection = this._names.get(args[i]?.name as string);
+			if (query && collection) this._checkQueryArgument(collection, query);
 			return;
 		}
-		this._checkQueryArgument(collection, query);
+		// A query method with a collection from a variable: only a query that needs no index can be checked.
+		const [first, query] = args;
+		if (!_METHODS.has(name) || callee.type !== "MemberExpression" || !first || first.type === "ObjectExpression" || !query) return;
+		if (query.type !== "ObjectExpression") this._report(query, "Query needs a collection constant, so its index can be checked");
+		else if (this._getQuery(query)) this._report(query, "Query needs a collection constant, so its index can be checked");
 	}
 
 	/** Check the object that a function with a `CollectionQuery<typeof X>` return type returns. */
