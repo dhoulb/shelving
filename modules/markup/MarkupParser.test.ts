@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
-import { isValidElement } from "react";
+import { createElement, isValidElement } from "react";
 import { renderToString } from "react-dom/server";
-import { MarkupParser } from "shelving/markup";
+import { createMarkupRule, MarkupParser } from "shelving/markup";
 
 const PARSER = new MarkupParser();
 
@@ -170,6 +170,29 @@ describe("MarkupParser", () => {
 		});
 		test("Edge cases", () => {
 			expect(PARSER.parse("")).toBe(null);
+		});
+	});
+	describe("priorities", () => {
+		test("default rules sort highest first", () => {
+			expect(PARSER.priorities).toEqual([10, 0, -10]);
+		});
+		test("custom priorities sort as numbers, highest first", () => {
+			const rules = [2, 10, -1, -10, 0].map(priority => createMarkupRule(/X/, key => createElement("b", { key }), ["inline"], priority));
+			expect(new MarkupParser({ rules }).priorities).toEqual([10, 2, 0, -1, -10]);
+		});
+		test("higher priority rule wins over a lower priority rule", () => {
+			const rules = [
+				createMarkupRule(/X/, key => createElement("b", { key }), ["inline"], 2),
+				createMarkupRule(/X/, key => createElement("i", { key }), ["inline"], 10),
+			];
+			expect(new MarkupParser({ rules }).parse("X", "inline")).toMatchObject({ type: "i" });
+		});
+		test("higher negative priority rule wins over a lower negative priority rule", () => {
+			const rules = [
+				createMarkupRule(/X/, key => createElement("b", { key }), ["inline"], -10),
+				createMarkupRule(/X/, key => createElement("i", { key }), ["inline"], -1),
+			];
+			expect(new MarkupParser({ rules }).parse("X", "inline")).toMatchObject({ type: "i" });
 		});
 	});
 });
