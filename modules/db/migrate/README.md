@@ -17,6 +17,7 @@ Schema migration for SQL-backed database providers. `DBMigrator` and its subclas
 - Compares the live columns against the desired columns derived from the collection schema.
 - Runs `CREATE TABLE` for new tables, `ALTER TABLE … ADD COLUMN` for new columns, and `ALTER TABLE … DROP COLUMN` for removed columns.
 - Makes the missing indexes, and drops the indexes that it made before but that no collection or `INDEX()` in the list declares.
+- Checks that an index starts with each foreign key prop, then makes the foreign keys (see below).
 
 `SQLMigrator` only supports integer (`number` with `step: 1`) and string identifiers. A table has an `id` column, then one column for each top-level prop: the same layout that `SQLProvider` reads and writes. Prop columns allow `NULL`, so a new column needs no default.
 
@@ -33,12 +34,31 @@ A collection declares its indexes in `CollectionOptions.indexes`. Write the keys
 - The migrator only checks the indexes on the tables of the collections that you give it. An index on another table stays.
 - A changed index has a new name, so the migrator makes the new index and drops the old one.
 
+### Foreign keys
+
+A `FOREIGN()` or `CASCADE()` prop is a foreign key (see `IdentifierSchema`).
+
+- Each foreign key prop needs a declared index that starts with the prop, e.g. `["owner"]` or `["owner", "!when"]`. A delete of the target uses it to find the rows that point at the target. Else `migrate()` throws a `RequiredError` that names the index.
+- `PostgresMigrator` makes the tables first, then the indexes, then the foreign keys. It adds each one with `NOT VALID`, then runs `VALIDATE CONSTRAINT`, so writes to the table do not stop while PostgreSQL checks the rows. `FOREIGN()` is `ON DELETE NO ACTION`, and `CASCADE()` is `ON DELETE CASCADE`.
+- A foreign key is named `shelving_<table>_<prop>_fkey`. The migrator drops an owned foreign key that is no longer declared (held back without `drop`). A foreign key that changed, e.g. from `FOREIGN()` to `CASCADE()`, is replaced at once.
+- An id in an array or in nested data is a link only, with no foreign key.
+- `SQLiteMigrator` does not make foreign keys. SQLite can only add one when it makes the table again, and it only checks them with `PRAGMA foreign_keys = ON` on each connection. Use `ConstraintsDBProvider` in tests to check them.
+
+```ts
+const USERS = COLLECTION("users", STRING_ID, { name: STRING });
+const POSTS = COLLECTION("posts", STRING_ID, { owner: FOREIGN(USERS), title: STRING }, { indexes: [["owner"]] });
+await new PostgresMigrator(provider).migrate(USERS, POSTS);
+// ALTER TABLE "posts" ADD CONSTRAINT "shelving_posts_owner_fkey" FOREIGN KEY ("owner") REFERENCES "users" ("id") ON DELETE NO ACTION NOT VALID;
+// ALTER TABLE "posts" VALIDATE CONSTRAINT "shelving_posts_owner_fkey";
+```
+
 ### Safe drops
 
 `SQLMigratorOptions.drop` is `false` by default. Then `migrate()` holds back every statement that drops data:
 
 - `DROP COLUMN` for a prop that you removed.
 - `DROP INDEX` for an index that is no longer declared.
+- `DROP CONSTRAINT` for a foreign key that is no longer declared.
 - A column that changes to a type the database can not convert. The migrator must drop the column and add it again, so it holds back both statements. The column keeps its old type and its data.
 
 `SQLMigrator.getMigrations()` still lists these statements, with `held: true`. Read them, then run the migrator again with `drop: true` when you are sure.
@@ -57,7 +77,7 @@ Targets SQLite and Cloudflare D1. Tables are created with `STRICT` mode. Numbers
 
 ### PostgresMigrator
 
-Targets PostgreSQL. Types match what Bun's client reads back: `text`, `integer`, `double precision`, `boolean`, and `jsonb` for JSON props. Dates are `text`. String ids get a random UUID default, so `DBProvider.addItem()` works. Reads the live schema from `pg_catalog`. Supports in-place `ALTER COLUMN TYPE` for compatible numeric and string type changes rather than drop-and-add.
+Targets PostgreSQL. Types match what Bun's client reads back: `text`, `integer`, `double precision`, `boolean`, and `jsonb` for JSON props. Dates are `text`. Integer ids are identity columns. String ids are `text` with no default: `DBProvider.addItem()` makes them with `getRandomKey(20)`. The migrator drops the random UUID default that older versions gave string ids. An `IdentifierSchema` prop has the same type as the id column it points at. Reads the live schema from `pg_catalog`. Supports in-place `ALTER COLUMN TYPE` for compatible numeric and string type changes rather than drop-and-add.
 
 - **Indexes** use `CREATE INDEX CONCURRENTLY`, so writes do not stop while an index builds. This can not run in a transaction, so the migrator runs each statement on its own. If a build fails, PostgreSQL keeps an invalid index. The next run drops it and builds it again.
 - **Vectors.** A `VectorSchema` prop is a pgvector `vector(size)` column. The migrator runs `CREATE EXTENSION IF NOT EXISTS vector` first, so the database user needs permission to make the extension (or install it yourself). An index on a vector prop is an HNSW index with `vector_ip_ops`. It matches the nearest sort (`key~`) of `PostgresProvider`, which sorts by the highest dot product first.
@@ -82,13 +102,14 @@ await migrator.migrate(POSTS, COMMENTS);
 ### Add indexes
 
 ```ts
-import { COLLECTION, ID, INDEX, PostgresMigrator } from "shelving/db";
+import { COLLECTION, FOREIGN, INDEX, PostgresMigrator, STRING_ID } from "shelving/db";
 import { NUMBER, STRING, VECTOR } from "shelving/schema";
 
+const USERS = COLLECTION("users", STRING_ID, { name: STRING });
 const POSTS = COLLECTION(
 	"posts",
-	ID,
-	{ owner: STRING, when: NUMBER, slug: STRING, embedding: VECTOR(768) },
+	STRING_ID,
+	{ owner: FOREIGN(USERS), when: NUMBER, slug: STRING, embedding: VECTOR(768) },
 	{
 		indexes: [
 			["owner", "!when"],
@@ -101,7 +122,7 @@ const POSTS = COLLECTION(
 // An index outside the collection, e.g. one that only PostgreSQL needs.
 const INDEXES = [INDEX("posts", ["!when"], "The newest posts.")];
 
-await new PostgresMigrator(provider).migrate(POSTS, COMMENTS, ...INDEXES);
+await new PostgresMigrator(provider).migrate(USERS, POSTS, ...INDEXES);
 ```
 
 ### Inspect migrations without running them

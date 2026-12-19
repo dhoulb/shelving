@@ -2,8 +2,11 @@ import { type Collection, type DBDeclaration, getDBTables } from "../db/collecti
 import type { DBIndex } from "../db/collection/DBIndex.js";
 import { RequiredError } from "../error/RequiredError.js";
 import { UnsupportedError } from "../error/UnsupportedError.js";
+import { ArraySchema } from "../schema/ArraySchema.js";
 import { DataSchema } from "../schema/DataSchema.js";
+import { DictionarySchema } from "../schema/DictionarySchema.js";
 import type { Schema } from "../schema/Schema.js";
+import { StringSchema } from "../schema/StringSchema.js";
 import { VectorSchema } from "../schema/VectorSchema.js";
 import type { ImmutableArray } from "../util/array.js";
 import type { Data } from "../util/data.js";
@@ -13,6 +16,7 @@ import type { Segments } from "../util/string.js";
 
 // Constants.
 const _VECTOR_MAX = 2048; // Firestore's largest vector index dimension.
+const _TEXT_MAX = 500; // A string with a bigger `max` is long text.
 
 /**
  * One field of a Firestore composite index, as `getFirestoreIndexes()` returns it.
@@ -52,7 +56,7 @@ export interface FirestoreExemption {
 	readonly collection: string;
 	/** The path of the field, with dots for a nested field. */
 	readonly field: string;
-	/** Why no query reads the field, from `CollectionOptions.unindexed`. */
+	/** Why no query reads the field, from `CollectionOptions.unindexed` or the rule that exempts it. */
 	readonly why: string;
 }
 
@@ -74,7 +78,11 @@ export interface FirestoreIndexConfig {
  * - `"key"` is an `ASCENDING` field, `"!key"` is `DESCENDING`, `"key[]"` is an `array-contains` field, and a `VectorSchema` prop is a vector field. The `id` key is `__name__`.
  * - Firestore makes a single-field index for each field on its own, so an index with one key is left out. An index on one vector is kept, because Firestore never makes a vector index on its own.
  * - Firestore adds `__name__` before a vector field, so the config lists it too, and a plan does not want to replace the index.
- * - The keys in `CollectionOptions.unindexed` become the `fields` list: fields with no single-field indexes.
+ * - The `fields` list has the fields with no single-field indexes. Every query has a declared index (see `ConstraintsDBProvider`), so a prop that no declared index reads does not need them. These props are in the list:
+ *   - The keys in `CollectionOptions.unindexed`.
+ *   - Each prop that is in no declared index on its table and is costly to index: an array, a dictionary, a data object, a vector, or a string with no `max` or a `max` over 500.
+ *   - Every prop of a table with no declared index, because only `id` reads it.
+ * - Firestore has no foreign keys, so `FOREIGN()` and `CASCADE()` props are links only here. The config only lists indexes, so a schema made for PostgreSQL still makes a Firestore config.
  *
  * @param declarations The collections, and indexes from `INDEX()`.
  * @returns The composite indexes and the field exemptions.
@@ -91,9 +99,28 @@ export function getFirestoreIndexes(...declarations: ImmutableArray<DBDeclaratio
 			const firestore = _getFirestoreIndex(collection, index);
 			if (firestore) indexes.push(firestore);
 		}
-		for (const [field, why] of Object.entries(collection.unindexed)) fields.push({ collection: collection.name, field, why });
+		const used = new Set(list.flatMap(({ keys }) => keys.map(({ key }) => key[0])));
+		const unindexed: Record<string, string> = { ...collection.unindexed };
+		for (const [prop, schema] of Object.entries(collection.props)) {
+			if (used.has(prop) || prop in unindexed) continue;
+			const why = list.length ? _getExemptionReason(schema) : "No index is on its table: only its id reads it.";
+			if (why) unindexed[prop] = why;
+		}
+		for (const [field, why] of Object.entries(unindexed)) fields.push({ collection: collection.name, field, why });
 	}
 	return { indexes, fields };
+}
+
+/** Get why a prop that no index reads gets no single-field indexes, or `undefined` if it is cheap to index. */
+function _getExemptionReason(schema: Schema<unknown>): string | undefined {
+	if (getSource(VectorSchema, schema)) return "No index reads it, and it is a vector.";
+	if (getSource(ArraySchema, schema)) return "No index reads it, and it is a list, with one index entry per item.";
+	if (getSource(DictionarySchema, schema)) return "No index reads it, and it is a map, with one index entry per key.";
+	if (getSource(DataSchema, schema)) return "No index reads it, and it is an object, with one index entry per prop.";
+	const max = getSource(StringSchema, schema)?.max;
+	if (max === Number.POSITIVE_INFINITY) return "No index reads it, and it is text with no max length.";
+	if (max !== undefined && max > _TEXT_MAX) return "No index reads it, and it is long text.";
+	return undefined;
 }
 
 /** Get the Firestore index for an index, or `undefined` if Firestore makes it on its own. */

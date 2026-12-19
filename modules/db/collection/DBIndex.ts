@@ -2,12 +2,15 @@ import { RequiredError } from "../../error/RequiredError.js";
 import type { ImmutableArray } from "../../util/array.js";
 import { splitDataPath } from "../../util/data.js";
 import type { AnyCaller } from "../../util/function.js";
+import { getQueryFilters, getQueryNearest, getQueryOrders, type Query, type QueryFilter } from "../../util/query.js";
 import type { Segments } from "../../util/string.js";
 
 // Constants.
 const _INDEX_PREFIX = "shelving_";
 const _INDEX_MAX_BYTES = 63; // PostgreSQL cuts identifiers to 63 bytes.
 const _ENCODER = new TextEncoder();
+const _EQUAL: ReadonlySet<QueryFilter["operator"]> = new Set(["is", "in", "contains", "any"]);
+const _ARRAY: ReadonlySet<QueryFilter["operator"]> = new Set(["contains", "any"]);
 
 /**
  * One key of a `DBIndex`, with its mode.
@@ -97,6 +100,92 @@ export function formatDBIndexKeys(keys: ImmutableArray<DBIndexKey>): ImmutableAr
 }
 
 /**
+ * The index that a query needs: its equality keys, in any order, then its sequence keys, in order.
+ *
+ * @see https://shelving.cc/db/DBQueryIndex
+ */
+export interface DBQueryIndex {
+	/** The keys of the equality filters (`key`, `key[]`, or a list of values). An index can have them in any order. */
+	readonly equal: ImmutableArray<DBIndexKey>;
+	/** The `$order` keys with their directions, then each range key that is not in `$order` (ascending, by name), or the key of a nearest sort. */
+	readonly sequence: ImmutableArray<DBIndexKey>;
+}
+
+/**
+ * Get the index that a query needs, or `undefined` if it needs none.
+ *
+ * - A query needs no index when it reads the whole table (no filters and no `$order`), or the table by `id`: an `id` equality filter, or only `$order: "id"`.
+ * - A sort by `id` (ascending) after the other keys adds no key, e.g. `{ owner, "id>": after, $order: "id" }` needs `["owner"]`. Firestore ends every index with the id.
+ * - Any other query needs an index, also a query on one key. PostgreSQL makes no index for a key on its own, so every index is declared.
+ * - With a nearest sort (`key~`), every filter key is an equality key, and the sequence is the vector key.
+ * - `$limit` does not change the index.
+ *
+ * @param query The query to read.
+ * @param caller The function to name in an error.
+ * @throws `RequiredError` if the query is not valid, e.g. a filter is `undefined`.
+ * @example getDBQueryIndex({ owner: "dave", $order: "!when" }) // { equal: [owner], sequence: [!when] }
+ * @see https://shelving.cc/db/getDBQueryIndex
+ */
+export function getDBQueryIndex(query: Query, caller: AnyCaller = getDBQueryIndex): DBQueryIndex | undefined {
+	const filters = getQueryFilters(query, caller);
+	const orders = getQueryOrders(query);
+	const nearest = getQueryNearest(query, caller);
+	const equal = new Map<string, DBIndexKey>();
+	for (const { key, operator } of filters)
+		if (_EQUAL.has(operator)) equal.set(key.join("."), { key, mode: _ARRAY.has(operator) ? "contains" : "asc" });
+	if (equal.has("id")) return undefined; // The primary key finds the rows.
+	const sequence: DBIndexKey[] = [];
+	if (nearest) {
+		for (const { key, operator } of filters) if (!_EQUAL.has(operator)) equal.set(key.join("."), { key, mode: "asc" });
+		sequence.push({ key: nearest.key, mode: "asc" });
+	} else {
+		for (const { key, direction } of orders) if (!equal.has(key.join("."))) sequence.push({ key, mode: direction });
+		const ranges = new Map<string, Segments>();
+		for (const { key, operator } of filters) {
+			const path = key.join(".");
+			if (!_EQUAL.has(operator) && !sequence.some(s => s.key.join(".") === path)) ranges.set(path, key);
+		}
+		for (const [, key] of Array.from(ranges).sort(([a], [b]) => (a < b ? -1 : 1))) sequence.push({ key, mode: "asc" });
+		// Firestore ends every index with the id, so a sort by `id` after the other keys needs no key of its own.
+		const last = sequence.at(-1);
+		if (last?.mode === "asc" && last.key.join(".") === "id") sequence.pop();
+		if (!equal.size && !sequence.length) return undefined; // The whole table, or the table by id.
+	}
+	return { equal: Array.from(equal.values()), sequence };
+}
+
+/**
+ * Does one of a list of indexes serve the index that a query needs?
+ *
+ * - An index with exactly the needed keys serves it: the equality keys first, in any order, then the sequence keys, in order, with the same modes.
+ * - A longer index also serves a query with only equality keys, or with only one sequence key, when its first keys are the needed keys. A query on one key can read the index in either direction.
+ * - Both rules work in PostgreSQL and in Firestore. Firestore serves the longer-index cases with its single-field indexes, so the keys must not be in `CollectionOptions.unindexed`: give `exact` to allow only the first rule.
+ *
+ * @param indexes The indexes on the table.
+ * @param need The index that the query needs, from `getDBQueryIndex()`.
+ * @param exact Whether only an index with exactly the needed keys serves it.
+ * @example isDBQueryIndexed(POSTS.indexes, getDBQueryIndex({ owner: "dave" })) // true with an index on ["owner", "!when"]
+ * @see https://shelving.cc/db/isDBQueryIndexed
+ */
+export function isDBQueryIndexed(indexes: ImmutableArray<DBIndex>, need: DBQueryIndex, exact = false): boolean {
+	const { equal, sequence } = need;
+	const prefix = !exact && (!sequence.length || (!equal.length && sequence.length === 1));
+	return indexes.some(({ keys }) => {
+		if (keys.length < equal.length + sequence.length || (!prefix && keys.length !== equal.length + sequence.length)) return false;
+		const head = keys.slice(0, equal.length);
+		for (const want of equal) {
+			const path = want.key.join(".");
+			if (!head.some(k => k.key.join(".") === path && (k.mode === "contains") === (want.mode === "contains"))) return false;
+		}
+		const single = prefix && sequence.length === 1 && !equal.length;
+		return sequence.every((want, i) => {
+			const k = keys[equal.length + i];
+			return !!k && k.key.join(".") === want.key.join(".") && (k.mode === want.mode || (single && k.mode !== "contains"));
+		});
+	});
+}
+
+/**
  * Is an unknown value a `DBIndex`?
  *
  * @param value The value to check.
@@ -107,11 +196,11 @@ export function isDBIndex(value: unknown): value is DBIndex {
 }
 
 /**
- * Is an index name one that shelving makes, so a migrator owns it?
+ * Is an index or constraint name one that shelving makes, so a migrator owns it?
  *
  * - A custom `SQLMigrator` uses it in `getIndexes()`, to find the indexes it can drop.
  *
- * @param name The index name to check.
+ * @param name The index or constraint name to check.
  * @see https://shelving.cc/db/isDBIndexName
  */
 export function isDBIndexName(name: string): boolean {
@@ -123,7 +212,7 @@ function _createIndex(table: string, keys: ImmutableArray<string>, unique: boole
 	if (!keys.length) throw new RequiredError(`Index on "${table}" must have keys`, { received: keys, caller });
 	const parsed = keys.map(k => _getIndexKey(table, k, caller));
 	const parts = parsed.map(({ key, mode }) => (mode === "asc" ? key.join("_") : `${key.join("_")}_${mode}`));
-	const name = _getIndexName(`${_INDEX_PREFIX}${[table, ...parts].join("_")}${unique ? "_unique" : ""}`);
+	const name = getDBName(`${[table, ...parts].join("_")}${unique ? "_unique" : ""}`);
 	return why === undefined ? { name, table, keys: parsed, unique } : { name, table, keys: parsed, unique, why };
 }
 
@@ -136,8 +225,18 @@ function _getIndexKey(table: string, raw: string, caller: AnyCaller): DBIndexKey
 	return { key: splitDataPath(path), mode: desc ? "desc" : contains ? "contains" : "asc" };
 }
 
-/** Keep an index name within 63 bytes: cut a long name and add a hash of the full name, so two long names stay different. */
-function _getIndexName(name: string): string {
+/**
+ * Get the name of an index or constraint that shelving makes, with the `shelving_` prefix, so a migrator knows that it owns it.
+ *
+ * - A name longer than 63 bytes (the PostgreSQL limit) is cut, and gets a hash of the full name, so two long names stay different.
+ *
+ * @param unprefixed The name with no prefix, e.g. `posts_owner_fkey`.
+ * @returns The full name, e.g. `shelving_posts_owner_fkey`.
+ * @example getDBName("posts_owner_fkey") // "shelving_posts_owner_fkey"
+ * @see https://shelving.cc/db/getDBName
+ */
+export function getDBName(unprefixed: string): string {
+	const name = `${_INDEX_PREFIX}${unprefixed}`;
 	if (_ENCODER.encode(name).length <= _INDEX_MAX_BYTES) return name;
 	const hash = `_${_hash(name)}`;
 	let cut = name;

@@ -1,18 +1,22 @@
 import { RequiredError } from "../../error/RequiredError.js";
+import { ArraySchema } from "../../schema/ArraySchema.js";
 import { DataSchema } from "../../schema/DataSchema.js";
-import { NumberSchema } from "../../schema/NumberSchema.js";
+import { DictionarySchema } from "../../schema/DictionarySchema.js";
 import type { Schema, Schemas } from "../../schema/Schema.js";
+import { ThroughSchema } from "../../schema/ThroughSchema.js";
 import { UpdatesSchema } from "../../schema/UpdatesSchema.js";
 import { type ImmutableArray, isArray } from "../../util/array.js";
 import type { Data, LeafData, LeafDataPath } from "../../util/data.js";
 import type { ImmutableDictionary } from "../../util/dictionary.js";
 import type { AnyCaller } from "../../util/function.js";
 import type { Identifier, Item, Items, OptionalItem } from "../../util/item.js";
+import type { Query } from "../../util/query.js";
 import { CollectionItemSchema } from "./CollectionItemSchema.js";
 import { CollectionItemsSchema } from "./CollectionItemsSchema.js";
 import { CollectionQueryItemsSchema } from "./CollectionQueryItemsSchema.js";
 import { CollectionQuerySchema } from "./CollectionQuerySchema.js";
 import { type DBIndex, INDEX, UNIQUE } from "./DBIndex.js";
+import { IdentifierSchema } from "./IdentifierSchema.js";
 
 /**
  * Keys of an index on a collection, in order, in the same syntax as `$order` in a `Query`.
@@ -64,37 +68,24 @@ export interface CollectionOptions<T extends Data = Data> {
 	/**
 	 * Keys that no query reads, so the database does not index them, with why for each, e.g. `{ events: "No query reads it." }`.
 	 * - `getFirestoreIndexes()` lists them as fields with no single-field indexes, which makes writes cheaper.
-	 * - `ConstraintsDBProvider` rejects a query that filters or sorts on one of them.
+	 * - `ConstraintsDBProvider` rejects a query that filters or sorts on one of them, unless a declared index covers it.
 	 * @default {}
 	 */
 	readonly unindexed?: { readonly [K in LeafDataPath<T>]?: string } | undefined;
 }
 
 /**
- * Default identifier schema (integer) used when a collection doesn't supply its own.
- *
- * @see https://shelving.cc/db/ID
- */
-export const ID = new NumberSchema({
-	step: 1,
-	min: Number.MIN_SAFE_INTEGER,
-	max: Number.MAX_SAFE_INTEGER,
-	value: 0,
-	one: "ID",
-	title: "ID",
-});
-
-/**
  * Declarative definition of a database collection/table.
  *
- * - Pairs a collection name with an identifier schema and a data schema, so providers can validate and address items.
+ * - Pairs a collection name with a value schema for its ids and a data schema, so providers can validate and address items.
+ * - `.id` is an `IdentifierSchema` that wraps the value schema and points at the collection. Use `ID()`, `FOREIGN()` or `CASCADE()` for a prop that holds the id of a row in a collection.
  * - Extends `DataSchema<T>`, so the collection itself validates an item's data, while `.item` validates the complete `id + data` item.
  * - `.updates` validates an `Updates` object for the item data, and `.query` validates a `Query` on the items.
  * - `.indexes` lists the indexes that a `DBMigrator` makes on the collection's table, and `.unindexed` the keys that no query reads (see `CollectionOptions`).
  * - `.item`, `.items`, `.query` and `.queryItems` point back at the collection with `source`, so an endpoint result that uses them can hydrate a database (see `HydratingAPIProvider`).
  *
  * @example
- *  const users = new Collection("users", ID, { name: STRING, age: NUMBER });
+ *  const users = new Collection("users", STRING_ID, { name: STRING, age: NUMBER });
  *  users.validate({ name: "Dave", age: 40 }); // Validates item data.
  *
  * @see https://shelving.cc/db/Collection
@@ -108,11 +99,11 @@ export class Collection<N extends string = string, I extends Identifier = Identi
 	readonly name: N;
 
 	/**
-	 * Schema for the identifier type.
+	 * Schema for the ids of the collection's items: an `IdentifierSchema` with the value schema as its source, and this collection as its `collection`.
 	 *
 	 * @see https://shelving.cc/db/Collection/id
 	 */
-	readonly id: Schema<I>;
+	readonly id: IdentifierSchema<I>;
 
 	/**
 	 * Schema for a complete item (id + data).
@@ -167,7 +158,8 @@ export class Collection<N extends string = string, I extends Identifier = Identi
 		const dataSchema = data instanceof DataSchema ? data : new DataSchema({ props: data });
 		super({ ...dataSchema, props: dataSchema.props });
 		this.name = name;
-		this.id = id;
+		this.id = new IdentifierSchema<I>({ source: id, collection: this });
+		for (const prop of Object.values<Schema<unknown>>(this.props)) _bindSelf(prop, this as Collection<string, Identifier, Data>); // Bind `STRING_SELF` and `INTEGER_SELF` identifiers once `this.id` exists.
 		this.item = new CollectionItemSchema<I, T>(this);
 		this.items = new CollectionItemsSchema<I, T>(this);
 		this.updates = new UpdatesSchema<T>({ data: this });
@@ -184,15 +176,15 @@ export class Collection<N extends string = string, I extends Identifier = Identi
 }
 
 /**
- * Create a `Collection` from a name, an identifier schema, and a data schema.
+ * Create a `Collection` from a name, a value schema for its ids, and a data schema.
  *
- * *Factory for `Collection`.*
+ * Sugar factory for `Collection`.
  *
  * @param name Collection name used as the table/collection key.
- * @param id Schema for the identifier type.
+ * @param id Value schema for the ids, e.g. `STRING_ID` for string ids or `INTEGER_ID` for number ids.
  * @param data Data schema, or the `Schemas` props used to construct one.
- * @example COLLECTION("users", ID, { name: STRING, age: NUMBER }) // Collection<"users", number, { name: string; age: number }>
- * @example COLLECTION("posts", ID, { owner: STRING, when: NUMBER }, { indexes: [["owner", "!when"]] })
+ * @example COLLECTION("users", STRING_ID, { name: STRING, age: NUMBER }) // Collection<"users", string, { name: string; age: number }>
+ * @example COLLECTION("posts", STRING_ID, { owner: FOREIGN(USERS), when: NUMBER }, { indexes: [["owner", "!when"]] })
  * @see https://shelving.cc/db/COLLECTION
  */
 export function COLLECTION<K extends string, I extends Identifier, T extends Data>(
@@ -245,6 +237,15 @@ export type OptionalCollectionItem<C extends Collection> = OptionalItem<Collecti
  * @see https://shelving.cc/db/CollectionItems
  */
 export type CollectionItems<C extends Collection> = Items<CollectionIdentifier<C>, CollectionData<C>>;
+
+/**
+ * The `Query` type for the items of a `Collection` instance.
+ *
+ * - Give a function that builds a query this return type, e.g. `function getPostsQuery(user: string): CollectionQuery<typeof POSTS>`. The type names the collection, so `getDBLintPlugin()` can check the query against its indexes.
+ *
+ * @see https://shelving.cc/db/CollectionQuery
+ */
+export type CollectionQuery<C extends Collection> = Query<CollectionItem<C>>;
 
 /**
  * A readonly array of `Collection` instances, optionally narrowed to a standardised `Identifier` and `Data` type.
@@ -320,4 +321,14 @@ export function getDBTables(declarations: ImmutableArray<DBDeclaration>, caller:
 function _getIndex(collection: string, index: CollectionIndex): DBIndex {
 	const { keys, unique = false, why } = isArray(index) ? { keys: index, why: undefined } : index;
 	return (unique ? UNIQUE : INDEX)(collection, keys, why);
+}
+
+/**
+ * Bind each `STRING_SELF` or `INTEGER_SELF` identifier in a schema, its sources, its array and dictionary items, and its data props, to a collection.
+ */
+function _bindSelf(schema: Schema<unknown>, collection: Collection<string, Identifier, Data>): void {
+	if (schema instanceof IdentifierSchema) schema.bind(collection);
+	else if (schema instanceof ThroughSchema) _bindSelf(schema.source, collection);
+	else if (schema instanceof ArraySchema || schema instanceof DictionarySchema) _bindSelf(schema.items, collection);
+	else if (schema instanceof DataSchema) for (const prop of Object.values<Schema<unknown>>(schema.props)) _bindSelf(prop, collection);
 }

@@ -36,20 +36,22 @@ import { getDotProduct, getVectorArray, isVectorArray, type VectorArray } from "
  */
 export type Query<T extends Data = Data> = {
 	readonly [K in LeafDataPath<T> as `${K}` | `!${K}`]?:
-		LeafData<T>[K] | ImmutableArray<LeafData<T>[K]> | undefined; // is/not/in/out
+		_Defined<LeafData<T>[K]> | ImmutableArray<_Defined<LeafData<T>[K]>>; // is/not/in/out
 } & {
-	readonly [K in LeafDataPath<T> as `${K}<` | `${K}<=` | `${K}>` | `${K}>=`]?:
-		LeafData<T>[K] | undefined; // gt/gte/lt/lte
+	readonly [K in LeafDataPath<T> as `${K}<` | `${K}<=` | `${K}>` | `${K}>=`]?: _Defined<LeafData<T>[K]>; // gt/gte/lt/lte
 } & {
-	readonly [K in LeafDataPath<T> as `${K}[]`]?: LeafData<T>[K] extends ImmutableArray<infer X> ? X | ImmutableArray<X> | undefined : never; // contains/any
+	readonly [K in LeafDataPath<T> as `${K}[]`]?: _Defined<LeafData<T>[K]> extends ImmutableArray<infer X>
+		? _Defined<X> | ImmutableArray<_Defined<X>>
+		: never; // contains/any
 } & {
-	readonly [K in LeafDataPath<T> as LeafData<T>[K] extends VectorArray ? `${K}~` : never]?:
-		VectorArray | undefined; // nearest
+	readonly [K in LeafDataPath<T> as _Defined<LeafData<T>[K]> extends VectorArray ? `${K}~` : never]?: VectorArray; // nearest
 } & {
-	readonly $order?:
-		`${LeafDataPath<T>}` | `!${LeafDataPath<T>}` | undefined | ImmutableArray<`${LeafDataPath<T>}` | `!${LeafDataPath<T>}` | undefined>;
+	readonly $order?: `${LeafDataPath<T>}` | `!${LeafDataPath<T>}` | ImmutableArray<`${LeafDataPath<T>}` | `!${LeafDataPath<T>}`>;
 	readonly $limit?: number | undefined;
 };
+
+/** A value with `undefined` taken out: a query key with an `undefined` value would drop out and change the query's shape. */
+type _Defined<T> = Exclude<T, undefined>;
 
 /**
  * A single filter that can be applied to a list of data objects.
@@ -111,15 +113,18 @@ const MATCHERS: {
  * Get the `QueryFilter` objects decoded from a query.
  *
  * @param query The query to extract filters from.
- * @returns Array of decoded `QueryFilter` objects (excludes `$order` and `$limit` and any `undefined` values).
+ * @param caller The function to name in the error.
+ * @returns Array of decoded `QueryFilter` objects (excludes `$order` and `$limit`).
+ * @throws {RequiredError} If a filter's value is `undefined`: the key would drop out, so the query would not have the shape its code shows.
  * @see https://shelving.cc/util/query/getQueryFilters
  */
-export function getQueryFilters<T extends Data>(query: Query<T>): ImmutableArray<QueryFilter> {
-	return Array.from(yieldQueryFilters(query));
+export function getQueryFilters<T extends Data>(query: Query<T>, caller: AnyCaller = getQueryFilters): ImmutableArray<QueryFilter> {
+	return Array.from(yieldQueryFilters(query, caller));
 }
-function* yieldQueryFilters<T extends Data>(query: Query<T>): Iterable<QueryFilter> {
+function* yieldQueryFilters<T extends Data>(query: Query<T>, caller: AnyCaller): Iterable<QueryFilter> {
 	for (const [key, value] of getProps<Data>(query)) {
-		if (key === "$order" || key === "$limit" || key.endsWith("~") || value === undefined) continue;
+		if (key === "$order" || key === "$limit" || key.endsWith("~")) continue;
+		if (value === undefined) throw new RequiredError(`Query "${key}" must not be undefined`, { query, caller });
 		if (key.startsWith("!"))
 			yield isArray(value)
 				? { key: splitDataPath(key.slice(1)), operator: "out", value }
@@ -146,9 +151,9 @@ function* yieldQueryFilters<T extends Data>(query: Query<T>): Iterable<QueryFilt
 export function getQueryOrders<T extends Data>({ $order }: Query<T>): ImmutableArray<QueryOrder> {
 	return Array.from(yieldQueryOrders($order));
 }
-function* yieldQueryOrders(order: string | ImmutableArray<string | undefined> | undefined): Iterable<QueryOrder> {
+function* yieldQueryOrders(order: string | ImmutableArray<string> | undefined): Iterable<QueryOrder> {
+	if (order === undefined) return;
 	for (const key of isArray(order) ? order : [order]) {
-		if (key === undefined) continue;
 		if (key.startsWith("!")) yield { key: splitDataPath(key.slice(1)), direction: "desc" };
 		else yield { key: splitDataPath(key), direction: "asc" };
 	}

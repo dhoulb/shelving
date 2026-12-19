@@ -3,7 +3,6 @@ import { BooleanSchema } from "../../schema/BooleanSchema.js";
 import { DataSchema } from "../../schema/DataSchema.js";
 import { DictionarySchema } from "../../schema/DictionarySchema.js";
 import type { Schema } from "../../schema/Schema.js";
-import { StringSchema } from "../../schema/StringSchema.js";
 import type { ImmutableArray } from "../../util/array.js";
 import type { Data } from "../../util/data.js";
 import type { Identifier, Item, Items, OptionalItem } from "../../util/item.js";
@@ -27,19 +26,6 @@ import { type SQLFragment, SQLProvider } from "./SQLProvider.js";
  * @see https://shelving.cc/db/SQLiteProvider
  */
 export abstract class SQLiteProvider<I extends Identifier = Identifier, T extends Data = Data> extends SQLProvider<I, T> {
-	/** Generate a UUID client-side for `StringSchema` IDs (SQLite has no native UUID), else defer to the base `INSERT`. */
-	// SQLite has no native UUID generation, so when the collection uses a `StringSchema` ID
-	// we generate the UUID client-side and delegate to `setItem`.
-	// Note: `as II` is required here because TypeScript cannot narrow the generic `II` from `instanceof StringSchema`.
-	override async addItem<II extends I, TT extends T>(collection: Collection<string, II, TT>, data: TT): Promise<II> {
-		if (collection.id instanceof StringSchema) {
-			const id = crypto.randomUUID() as II; // `as II` needed: TypeScript can't narrow II from instanceof check.
-			await this.setItem(collection, id, data);
-			return id;
-		}
-		return super.addItem(collection, data);
-	}
-
 	/** Decode the row with the collection's schema. */
 	override async getItem<II extends I, TT extends T>(collection: Collection<string, II, TT>, id: II): Promise<OptionalItem<II, TT>> {
 		const item = await super.getItem(collection, id);

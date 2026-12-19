@@ -1,5 +1,6 @@
 import { RequiredError } from "../../error/RequiredError.js";
 import { UnsupportedError } from "../../error/UnsupportedError.js";
+import { NumberSchema } from "../../schema/NumberSchema.js";
 import type { ImmutableArray } from "../../util/array.js";
 import type { Data } from "../../util/data.js";
 import type { Segments } from "../../util/index.js";
@@ -14,6 +15,8 @@ import {
 	type QueryNearest,
 	type QueryOrder,
 } from "../../util/query.js";
+import { getRandomKey } from "../../util/random.js";
+import { getSource } from "../../util/source.js";
 import { getUpdates, type Update, updateData, type Updates } from "../../util/update.js";
 import { isVectorArray } from "../../util/vector.js";
 import type { Collection } from "../collection/Collection.js";
@@ -105,8 +108,17 @@ export abstract class SQLProvider<I extends Identifier = Identifier, T extends D
 		throw new UnsupportedError(`SQLProvider does not support realtime subscriptions`);
 	}
 
-	/** Insert via `INSERT ... RETURNING`; throws `RequiredError` if no id comes back. */
+	/**
+	 * Insert a new row.
+	 * - A collection with string ids gets a random 20-character key from `getRandomKey()`. The insert fails if a row has the key.
+	 * - A collection with number ids (a `NumberSchema` source) gets the id from the database, with `INSERT ... RETURNING`. It throws `RequiredError` if no id comes back.
+	 */
 	override async addItem<II extends I, TT extends T>(collection: Collection<string, II, TT>, data: TT): Promise<II> {
+		if (!getSource(NumberSchema, collection.id)) {
+			const id = getRandomKey(20) as II; // `as II` needed: TypeScript can't narrow II from the schema check.
+			await this.exec`INSERT INTO ${this.sqlIdentifier(collection.name)} ${this.sqlValues({ id, ...data })}`;
+			return id;
+		}
 		const rows = await this.exec<{ id: II }>`
 			INSERT INTO ${this.sqlIdentifier(collection.name)} ${this.sqlValues(data)}
 			RETURNING ${this.sqlIdentifier("id")}
