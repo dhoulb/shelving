@@ -23,8 +23,8 @@ type _Deletes = Map<string, { readonly collection: Collection<string, Identifier
  * - A query that no declared index covers throws a `RequiredError` that names the collection, the query and the index it needs, so you can copy the index into the code.
  * - A query that reads a key in `CollectionOptions.unindexed` needs an index with exactly its keys, because Firestore has no single-field index for that key.
  * - A write that gives two items the same values for the keys of a `UNIQUE()` index throws a `ValueError`. An item with a `null` or missing value in a key is not checked, as in PostgreSQL.
- * - A write that sets a `FOREIGN()` or `CASCADE()` prop to the id of an item that does not exist throws a `RequiredError`.
- * - A delete of an item that a `FOREIGN()` prop in a declared collection points at throws a `ValueError`. A delete of an item that a `CASCADE()` prop points at deletes the items that point at it too, and their own cascades.
+ * - A write that sets a `FOREIGN()` prop to the id of an item that does not exist throws a `RequiredError`.
+ * - A delete of an item that a `FOREIGN()` prop (with no cascade) in a declared collection points at throws a `ValueError`. A delete of an item that a `FOREIGN(x, true)` prop points at deletes the items that point at it too, and their own cascades.
  * - A delete reads every item it deletes before it deletes any, so a `ValueError` leaves the data as it was. The deletes are not atomic: call it in `transact()` when that matters.
  * - Use it in tests and development, to find a missing index or a broken link before you deploy. `getDBLintPlugin()` checks the queries in your code before they run. Production does not need it: PostgreSQL makes real foreign keys, and a query with no index is only slower. It adds a little time to each operation.
  *
@@ -56,7 +56,7 @@ export class ConstraintsDBProvider<I extends Identifier, T extends Data> extends
 	}
 
 	/**
-	 * Check that each `FOREIGN()` or `CASCADE()` prop in some data points at an item that exists.
+	 * Check that each `FOREIGN()` prop in some data points at an item that exists.
 	 *
 	 * - A prop that is `null` or not in the data points at nothing, so it passes.
 	 *
@@ -323,7 +323,7 @@ export class ConstraintsDBProvider<I extends Identifier, T extends Data> extends
 		await super.updateItem(collection, id, updates);
 	}
 
-	/** Delete the item with its foreign key rules: throw if a `FOREIGN()` prop points at it, and delete the items that a `CASCADE()` prop points at it with. */
+	/** Delete the item with its foreign key rules: throw if a `FOREIGN()` prop points at it, and delete the items that a `FOREIGN(x, true)` prop points at it with. */
 	override async deleteItem<II extends I, TT extends T>(collection: Collection<string, II, TT>, id: II): Promise<void> {
 		const deletes: _Deletes = new Map();
 		await this._getDeletes(collection, id, deletes, this.deleteItem);

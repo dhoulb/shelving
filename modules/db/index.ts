@@ -7,6 +7,7 @@ export * from "./collection/CollectionQueryItemsSchema.js";
 export * from "./collection/CollectionQuerySchema.js";
 export * from "./collection/DBIndex.js";
 export * from "./collection/IdentifierSchema.js";
+export * from "./collection/join.js";
 export * from "./lint/getDBLintPlugin.js";
 export * from "./migrate/DBMigrator.js";
 export * from "./migrate/PostgresMigrator.js";

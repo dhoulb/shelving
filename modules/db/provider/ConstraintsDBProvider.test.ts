@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { CASCADE, COLLECTION, ConstraintsDBProvider, FOREIGN, INDEX, MemoryDBProvider, STRING_ID, STRING_SELF } from "shelving/db";
+import { COLLECTION, ConstraintsDBProvider, FOREIGN, INDEX, MemoryDBProvider, SELF, STRING_ID } from "shelving/db";
 import { RequiredError, ValueError } from "shelving/error";
 import { ARRAY, BOOLEAN, NULLABLE, NUMBER, STRING, VECTOR } from "shelving/schema";
 import type { Data } from "shelving/util/data";
@@ -151,8 +151,13 @@ describe("ConstraintsDBProvider", () => {
 describe("ConstraintsDBProvider: foreign keys", () => {
 	const USERS = COLLECTION("users", STRING_ID, { name: STRING });
 	const ARTICLES = COLLECTION("articles", STRING_ID, { owner: FOREIGN(USERS), title: STRING }, { indexes: [["owner"]] });
-	const COMMENTS = COLLECTION("comments", STRING_ID, { article: CASCADE(ARTICLES), text: STRING }, { indexes: [["article"]] });
-	const REPLIES = COLLECTION("replies", STRING_ID, { comment: NULLABLE(CASCADE(COMMENTS)), text: STRING }, { indexes: [["comment"]] });
+	const COMMENTS = COLLECTION("comments", STRING_ID, { article: FOREIGN(ARTICLES, true), text: STRING }, { indexes: [["article"]] });
+	const REPLIES = COLLECTION(
+		"replies",
+		STRING_ID,
+		{ comment: NULLABLE(FOREIGN(COMMENTS, true)), text: STRING },
+		{ indexes: [["comment"]] },
+	);
 	const LIKES = COLLECTION("likes", STRING_ID, { reply: FOREIGN(REPLIES) }, { indexes: [["reply"]] });
 
 	/** Get a provider with a user `dave`, an article `a1` by dave, comments `c1` and `c2` on it, and a reply `r1` to `c1`. */
@@ -193,7 +198,7 @@ describe("ConstraintsDBProvider: foreign keys", () => {
 		await expect(provider.deleteQuery(USERS, {})).rejects.toThrow(ValueError);
 		expect(await provider.getItem(USERS, "dave")).toMatchObject({ name: "Dave" });
 	});
-	test("deletes the items that CASCADE() props point at the deleted item with, and their own cascades", async () => {
+	test("deletes the items that FOREIGN(x, true) props point at the deleted item with, and their own cascades", async () => {
 		const provider = await _setup();
 		await provider.deleteItem(COMMENTS, "c1");
 		expect(await provider.getItem(REPLIES, "r1")).toBe(undefined);
@@ -219,11 +224,11 @@ describe("ConstraintsDBProvider: foreign keys", () => {
 		expect(await provider.countQuery(COMMENTS, {})).toBe(0);
 		expect(await provider.countQuery(REPLIES, {})).toBe(0);
 	});
-	test("checks and cascades STRING_SELF props in the same collection", async () => {
+	test("checks and cascades SELF props in the same collection", async () => {
 		const FOLDERS = COLLECTION(
 			"folders",
 			STRING_ID,
-			{ parent: NULLABLE(CASCADE(STRING_SELF)), link: NULLABLE(FOREIGN(STRING_SELF)) },
+			{ parent: NULLABLE(FOREIGN(SELF, true)), link: NULLABLE(FOREIGN(SELF)) },
 			{ indexes: [["parent"], ["link"]] },
 		);
 		const provider = new ConstraintsDBProvider(new MemoryDBProvider<string>(), FOLDERS);

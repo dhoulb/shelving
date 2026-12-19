@@ -1,13 +1,15 @@
 import { RequiredError } from "../../error/RequiredError.js";
 import { UnsupportedError } from "../../error/UnsupportedError.js";
-import { countArray, getFirst } from "../../util/array.js";
+import type { Schemas } from "../../schema/Schema.js";
+import { countArray, getFirst, type ImmutableArray, isArray } from "../../util/array.js";
 import { awaitValues } from "../../util/async.js";
 import type { Data } from "../../util/data.js";
 import { awaitDispose } from "../../util/dispose.js";
 import type { Identifier, Item, Items, ItemsSequence, OptionalItem, OptionalItemSequence } from "../../util/item.js";
 import type { Query } from "../../util/query.js";
 import { updateData, type Updates } from "../../util/update.js";
-import type { Collection } from "../collection/Collection.js";
+import type { Collection, CollectionIdentifier, CollectionItem } from "../collection/Collection.js";
+import { type DBJoin, getDBJoins, type JoinedItem, type JoinedItems, type JoinKey } from "../collection/join.js";
 
 /**
  * Provider with a fully asynchronous interface for database access.
@@ -272,6 +274,80 @@ export abstract class DBProvider<I extends Identifier = Identifier, T extends Da
 	}
 
 	/**
+	 * Get the items that match a query, and the items that their identifiers point at, in one call.
+	 *
+	 * - Each join key is an identifier prop (`ID()` or `FOREIGN()`, or an `ARRAY()` of one), or a dotted path that follows one from an earlier key, e.g. `"challenge.badge"`.
+	 * - The result is flat: the matching items, then one list of items for each key, in the order of the keys. Each list has no repeats.
+	 * - A target that does not exist is left out of its list.
+	 * - The base version runs `getQuery()`, then reads the targets of each key by id, 30 ids at a time. A provider can override it with a faster way, e.g. a SQL join.
+	 *
+	 * @param collection Collection to query.
+	 * @param query Query to filter and sort the items.
+	 * @param keys The join keys, in order.
+	 * @returns The matching items, then the items of each join key's target collection.
+	 * @throws `RequiredError` if a key is not an identifier prop, or a dotted key's parent does not come earlier.
+	 * @example const [attempts, users, challenges] = await provider.getJoinedQuery(ATTEMPTS, { $limit: 20 }, ["user", "challenge"]);
+	 * @see https://shelving.cc/db/DBProvider/getJoinedQuery
+	 */
+	async getJoinedQuery<C extends Collection<string, I, T, Schemas>, const K extends ImmutableArray<JoinKey<C>>>(
+		collection: C,
+		query: Query<CollectionItem<C>> | undefined,
+		keys: K,
+	): Promise<JoinedItems<C, K>> {
+		const joins = getDBJoins(collection, keys, this.getJoinedQuery);
+		const items = await this.getQuery(collection as Collection<string, I, T>, query as Query<Item<I, T>> | undefined);
+		return (await this._getJoined(items, joins)) as unknown as JoinedItems<C, K>; // `as` needed: the result type follows the keys.
+	}
+
+	/**
+	 * Get an item by its id, and the items that its identifiers point at, in one call.
+	 *
+	 * - Works like `getJoinedQuery()`, with the item (or `undefined` if it does not exist) first.
+	 *
+	 * @param collection Collection the item belongs to.
+	 * @param id Identifier of the item to get.
+	 * @param keys The join keys, in order.
+	 * @returns The item or `undefined`, then the items of each join key's target collection.
+	 * @throws `RequiredError` if a key is not an identifier prop, or a dotted key's parent does not come earlier.
+	 * @example const [attempt, users] = await provider.getJoinedItem(ATTEMPTS, "a1", ["user"]);
+	 * @see https://shelving.cc/db/DBProvider/getJoinedItem
+	 */
+	async getJoinedItem<C extends Collection<string, I, T, Schemas>, const K extends ImmutableArray<JoinKey<C>>>(
+		collection: C,
+		id: CollectionIdentifier<C>,
+		keys: K,
+	): Promise<JoinedItem<C, K>> {
+		const joins = getDBJoins(collection, keys, this.getJoinedItem);
+		const item = await this.getItem(collection as Collection<string, I, T>, id as I);
+		const [, ...joined] = await this._getJoined(item ? [item] : [], joins);
+		return [item, ...joined] as unknown as JoinedItem<C, K>; // `as` needed: the result type follows the keys.
+	}
+
+	/** Read the items of each join, starting each one as soon as the items that hold its ids are loaded. */
+	private async _getJoined(
+		items: Items<Identifier, Data>,
+		joins: ImmutableArray<DBJoin>,
+	): Promise<ImmutableArray<Items<Identifier, Data>>> {
+		const lists: Promise<Items<Identifier, Data>>[] = [Promise.resolve(items)];
+		for (const { parent, prop, collection } of joins) {
+			const rows = lists[parent] as Promise<Items<Identifier, Data>>; // `as` needed: `getDBJoins()` makes sure the parent comes earlier.
+			lists.push(rows.then(r => this._getTargets(collection, _getJoinIds(r, prop))));
+		}
+		return Promise.all(lists);
+	}
+
+	/** Read the items with some ids from a collection, 30 ids at a time (the most that Firestore allows in one `in` filter). */
+	private async _getTargets(
+		collection: Collection<string, Identifier, Data>,
+		ids: ImmutableArray<Identifier>,
+	): Promise<Items<Identifier, Data>> {
+		const chunks: Promise<Items<Identifier, Data>>[] = [];
+		for (let i = 0; i < ids.length; i += 30)
+			chunks.push(this.getQuery(collection as Collection<string, I, T>, { id: ids.slice(i, i + 30) } as Query<Item<I, T>>));
+		return (await Promise.all(chunks)).flat();
+	}
+
+	/**
 	 * Run a callback as a single atomic transaction — every write made through the callback's provider is committed together, or not at all.
 	 *
 	 * - The callback receives a transaction-scoped `DBProvider`; reads and writes made through it belong to the transaction.
@@ -301,4 +377,15 @@ export abstract class DBProvider<I extends Identifier = Identifier, T extends Da
 			// Empty by default.
 		);
 	}
+}
+
+/** Get the unique ids that a prop holds in some rows: one id, or an array of ids, per row. */
+function _getJoinIds(rows: Items<Identifier, Data>, prop: string): ImmutableArray<Identifier> {
+	const ids = new Set<Identifier>();
+	for (const row of rows) {
+		const value = row[prop];
+		if (isArray(value)) for (const v of value) ids.add(v as Identifier);
+		else if (value !== null && value !== undefined) ids.add(value as Identifier);
+	}
+	return Array.from(ids);
 }

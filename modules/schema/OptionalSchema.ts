@@ -1,3 +1,4 @@
+import type { ValidatorType } from "../util/validate.js";
 import type { Schema } from "./Schema.js";
 import { ThroughSchema, type ThroughSchemaOptions } from "./ThroughSchema.js";
 
@@ -46,6 +47,8 @@ export class OptionalSchema<T> extends ThroughSchema<T | undefined> {
  * @example OPTIONAL(STRING).validate(undefined); // Returns undefined
  * @see https://shelving.cc/schema/OPTIONAL
  */
-export function OPTIONAL<T>(source: Schema<T>): OptionalSchema<T> {
-	return new OptionalSchema({ source });
+export function OPTIONAL<S extends Schema<unknown>>(source: S): OptionalSchema<ValidatorType<S>> & { readonly source: S } {
+	return new OptionalSchema<ValidatorType<S>>({ source: source as Schema<ValidatorType<S>> }) as OptionalSchema<ValidatorType<S>> & {
+		readonly source: S;
+	}; // `as` needed: the type keeps the exact source schema, so types can read through it (e.g. to an `IdentifierSchema`).
 }

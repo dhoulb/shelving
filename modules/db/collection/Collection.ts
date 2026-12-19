@@ -11,12 +11,13 @@ import type { ImmutableDictionary } from "../../util/dictionary.js";
 import type { AnyCaller } from "../../util/function.js";
 import type { Identifier, Item, Items, OptionalItem } from "../../util/item.js";
 import type { Query } from "../../util/query.js";
+import type { ValidatorsType } from "../../util/validate.js";
 import { CollectionItemSchema } from "./CollectionItemSchema.js";
 import { CollectionItemsSchema } from "./CollectionItemsSchema.js";
 import { CollectionQueryItemsSchema } from "./CollectionQueryItemsSchema.js";
 import { CollectionQuerySchema } from "./CollectionQuerySchema.js";
 import { type DBIndex, INDEX, UNIQUE } from "./DBIndex.js";
-import { IdentifierSchema } from "./IdentifierSchema.js";
+import { IdentifierSchema, type SelfIdentifier } from "./IdentifierSchema.js";
 
 /**
  * Keys of an index on a collection, in order, in the same syntax as `$order` in a `Query`.
@@ -78,7 +79,8 @@ export interface CollectionOptions<T extends Data = Data> {
  * Declarative definition of a database collection/table.
  *
  * - Pairs a collection name with a value schema for its ids and a data schema, so providers can validate and address items.
- * - `.id` is an `IdentifierSchema` that wraps the value schema and points at the collection. Use `ID()`, `FOREIGN()` or `CASCADE()` for a prop that holds the id of a row in a collection.
+ * - `.id` is an `IdentifierSchema` that wraps the value schema and points at the collection. Use `ID()` or `FOREIGN()` for a prop that holds the id of a row in a collection.
+ * - The type parameter `P` keeps the props schemas that `COLLECTION()` was given, so types can follow an id prop to its target (see `getJoinedQuery()`).
  * - Extends `DataSchema<T>`, so the collection itself validates an item's data, while `.item` validates the complete `id + data` item.
  * - `.updates` validates an `Updates` object for the item data, and `.query` validates a `Query` on the items.
  * - `.indexes` lists the indexes that a `DBMigrator` makes on the collection's table, and `.unindexed` the keys that no query reads (see `CollectionOptions`).
@@ -90,7 +92,14 @@ export interface CollectionOptions<T extends Data = Data> {
  *
  * @see https://shelving.cc/db/Collection
  */
-export class Collection<N extends string = string, I extends Identifier = Identifier, T extends Data = Data> extends DataSchema<T> {
+export class Collection<
+	N extends string = string,
+	I extends Identifier = Identifier,
+	T extends Data = Data,
+	P extends Schemas = Schemas<T>,
+> extends DataSchema<T> {
+	declare readonly props: Schemas<T> & P;
+
 	/**
 	 * Collection name (used as the table/collection key).
 	 *
@@ -159,7 +168,7 @@ export class Collection<N extends string = string, I extends Identifier = Identi
 		super({ ...dataSchema, props: dataSchema.props });
 		this.name = name;
 		this.id = new IdentifierSchema<I>({ source: id, collection: this });
-		for (const prop of Object.values<Schema<unknown>>(this.props)) _bindSelf(prop, this as Collection<string, Identifier, Data>); // Bind `STRING_SELF` and `INTEGER_SELF` identifiers once `this.id` exists.
+		for (const prop of Object.values<Schema<unknown>>(this.props)) _bindSelf(prop, this as Collection<string, Identifier, Data>); // Bind `SELF` and `SELF` identifiers once `this.id` exists.
 		this.item = new CollectionItemSchema<I, T>(this);
 		this.items = new CollectionItemsSchema<I, T>(this);
 		this.updates = new UpdatesSchema<T>({ data: this });
@@ -176,6 +185,22 @@ export class Collection<N extends string = string, I extends Identifier = Identi
 }
 
 /**
+ * Replace the placeholder id type of each `SELF` prop with the collection's own id type `I`.
+ *
+ * - It reads top-level props, and arrays of ids in top-level props. A `SELF` id deeper in nested data keeps the placeholder type.
+ *
+ * @see https://shelving.cc/db/ResolveSelf
+ */
+export type ResolveSelf<T extends Data, I extends Identifier> = { readonly [K in keyof T]: _ResolveSelfValue<T[K], I> };
+type _ResolveSelfValue<X, I> = X extends SelfIdentifier
+	? I
+	: X extends ImmutableArray<infer V>
+		? V extends SelfIdentifier
+			? ImmutableArray<I>
+			: X
+		: X;
+
+/**
  * Create a `Collection` from a name, a value schema for its ids, and a data schema.
  *
  * Sugar factory for `Collection`.
@@ -187,6 +212,18 @@ export class Collection<N extends string = string, I extends Identifier = Identi
  * @example COLLECTION("posts", STRING_ID, { owner: FOREIGN(USERS), when: NUMBER }, { indexes: [["owner", "!when"]] })
  * @see https://shelving.cc/db/COLLECTION
  */
+export function COLLECTION<K extends string, I extends Identifier, P extends Schemas>(
+	name: K,
+	id: Schema<I>,
+	data: P,
+	options?: CollectionOptions<NoInfer<ResolveSelf<ValidatorsType<P>, I>>>,
+): Collection<K, I, ResolveSelf<ValidatorsType<P>, I>, P>;
+export function COLLECTION<K extends string, I extends Identifier, T extends Data>(
+	name: K,
+	id: Schema<I>,
+	data: DataSchema<T>,
+	options?: CollectionOptions<NoInfer<T>>,
+): Collection<K, I, T>;
 export function COLLECTION<K extends string, I extends Identifier, T extends Data>(
 	name: K,
 	id: Schema<I>,
@@ -324,7 +361,7 @@ function _getIndex(collection: string, index: CollectionIndex): DBIndex {
 }
 
 /**
- * Bind each `STRING_SELF` or `INTEGER_SELF` identifier in a schema, its sources, its array and dictionary items, and its data props, to a collection.
+ * Bind each `SELF` or `SELF` identifier in a schema, its sources, its array and dictionary items, and its data props, to a collection.
  */
 function _bindSelf(schema: Schema<unknown>, collection: Collection<string, Identifier, Data>): void {
 	if (schema instanceof IdentifierSchema) schema.bind(collection);

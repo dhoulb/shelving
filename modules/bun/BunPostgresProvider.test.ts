@@ -1,17 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { SQL } from "bun";
 import { BunPostgresProvider } from "shelving/bun";
-import {
-	CASCADE,
-	COLLECTION,
-	Collection,
-	FOREIGN,
-	INTEGER_ID,
-	MemoryDBProvider,
-	PostgresMigrator,
-	STRING_ID,
-	STRING_SELF,
-} from "shelving/db";
+import { COLLECTION, Collection, FOREIGN, INTEGER_ID, MemoryDBProvider, PostgresMigrator, SELF, STRING_ID } from "shelving/db";
 import { UnsupportedError } from "shelving/error";
 import { ARRAY, NULLABLE, NUMBER, STRING, VECTOR } from "shelving/schema";
 import type { Data } from "shelving/util/data";
@@ -280,7 +270,7 @@ if (POSTGRES_URL) {
 	describe("PostgresMigrator on BunPostgresProvider: foreign keys", () => {
 		const USERS = COLLECTION("fk_users", STRING_ID, { name: STRING });
 		const POSTS = COLLECTION("fk_posts", STRING_ID, { owner: FOREIGN(USERS), title: STRING }, { indexes: [["owner"]] });
-		const COMMENTS = COLLECTION("fk_comments", INTEGER_ID, { post: CASCADE(POSTS), text: STRING }, { indexes: [["post"]] });
+		const COMMENTS = COLLECTION("fk_comments", INTEGER_ID, { post: FOREIGN(POSTS, true), text: STRING }, { indexes: [["post"]] });
 		const db = new BunPostgresProvider<Identifier, Data>(sql);
 
 		test("makes foreign keys that block a missing target, block a delete, and cascade a delete", async () => {
@@ -297,7 +287,7 @@ if (POSTGRES_URL) {
 			const comment = await db.addItem(COMMENTS, { post: "p1", text: "Hi" });
 			expect(comment).toBeNumber();
 
-			// `FOREIGN()` blocks the delete of a user with posts, and `CASCADE()` deletes the comments of a post.
+			// `FOREIGN()` blocks the delete of a user with posts, and `FOREIGN(x, true)` deletes the comments of a post.
 			await expect(db.deleteItem(USERS, dave)).rejects.toThrow();
 			await db.deleteItem(POSTS, "p1");
 			expect(await db.getItem(COMMENTS, comment)).toBe(undefined);
@@ -305,11 +295,11 @@ if (POSTGRES_URL) {
 			expect(await db.getItem(USERS, dave)).toBe(undefined);
 		});
 
-		test("makes a foreign key on the table itself for a STRING_SELF prop, and cascades through the chain", async () => {
+		test("makes a foreign key on the table itself for a SELF prop, and cascades through the chain", async () => {
 			const FOLDERS = COLLECTION(
 				"fk_folders",
 				STRING_ID,
-				{ parent: NULLABLE(CASCADE(STRING_SELF)), name: STRING },
+				{ parent: NULLABLE(FOREIGN(SELF, true)), name: STRING },
 				{ indexes: [["parent"]] },
 			);
 			await db.exec`DROP TABLE IF EXISTS ${db.sqlIdentifier("fk_folders")}`;
