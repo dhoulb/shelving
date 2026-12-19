@@ -34,7 +34,7 @@ describe("Navigation", () => {
 			</Navigation>,
 		);
 		expect(html).toContain('href="http://x.com/home"');
-		expect(html).toContain('class="back"');
+		expect(html).toMatch(/class="[^"]*\bback"/);
 	});
 
 	test("renders no back button without an href when the stack has no page before this one", () => {
@@ -53,8 +53,8 @@ describe("Navigation", () => {
 				<StackButton stack="/profile">Profile</StackButton>
 			</Navigation>,
 		);
-		expect(html).toContain('<a href="http://x.com/home">Home</a>');
-		expect(html).toContain('<a href="http://x.com/profile" aria-current="true">Profile</a>');
+		expect(html).toMatch(/<a href="http:\/\/x\.com\/home" class="[^"]*">Home<\/a>/);
+		expect(html).toMatch(/<a href="http:\/\/x\.com\/profile" class="[^"]*" aria-current="true">Profile<\/a>/);
 	});
 
 	test("selects no stack button on a floating page", () => {
