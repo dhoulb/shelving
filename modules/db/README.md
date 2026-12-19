@@ -21,7 +21,7 @@ const POSTS = COLLECTION(
 );
 ```
 
-`ID()`, `FOREIGN()` and `CASCADE()` make a prop that holds the id of a row in another collection. `FOREIGN()` and `CASCADE()` are foreign keys: `PostgresMigrator` makes them, and `ConstraintsDBProvider` checks them in tests. Ids point up to the owner (`post.owner → user`), never down. See `IdentifierSchema` for the rules.
+`ID()`, `FOREIGN()` make a prop that holds the id of a row in another collection. `FOREIGN()` are foreign keys: `PostgresMigrator` makes them, and `ConstraintsDBProvider` checks them in tests. Ids point up to the owner (`post.owner → user`), never down. See `IdentifierSchema` for the rules.
 
 `Collection` is the single source of truth for both runtime validation and TypeScript types. All provider methods are generic over the collection so the compiler tracks `id` and `data` types automatically.
 

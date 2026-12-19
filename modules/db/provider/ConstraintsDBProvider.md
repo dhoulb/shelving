@@ -13,13 +13,13 @@ Checks each query against the declared indexes, and checks foreign keys, before 
 
 ## Foreign keys
 
-It checks each `FOREIGN()` and `CASCADE()` prop (see `IdentifierSchema`), the same as PostgreSQL does with the foreign keys that `PostgresMigrator` makes. This lets a Memory or Firestore test catch a broken link.
+It checks each `FOREIGN()` prop (see `IdentifierSchema`), the same as PostgreSQL does with the foreign keys that `PostgresMigrator` makes. This lets a Memory or Firestore test catch a broken link.
 
 - A write (`addItem()`, `setItem()`, `updateItem()`, `upsertItem()`, `setQuery()`, `updateQuery()`) that sets a foreign key prop to the id of an item that does not exist throws `RequiredError`. A `null` points at nothing, so it passes.
 - A delete of an item that a `FOREIGN()` prop points at throws `ValueError`. It finds the rows with a query on the prop, in each collection in its list.
-- A delete of an item that a `CASCADE()` prop points at deletes the rows that point at it, then their own cascades.
+- A delete of an item that a `FOREIGN(x, true)` prop points at deletes the rows that point at it, then their own cascades.
 - It reads every item that a delete reaches before it deletes any, so a `ValueError` leaves the data as it was. The deletes are not atomic: call it in `DBProvider.transact()` when that matters.
-- Firestore has no foreign keys, so a `FOREIGN()` or `CASCADE()` prop is a link only there. Delete the child items in code: this provider makes a test fail when you forget.
+- Firestore has no foreign keys, so a `FOREIGN()` prop is a link only there. Delete the child items in code: this provider makes a test fail when you forget.
 
 ## Rules
 
@@ -55,12 +55,12 @@ await provider.getQuery(POSTS, { owner: "dave", $order: "when" });
 Check one query without running it with `ConstraintsDBProvider.checkQuery()`.
 
 ```ts
-import { CASCADE, COLLECTION, ConstraintsDBProvider, FOREIGN, MemoryDBProvider, STRING_ID } from "shelving/db";
+import { COLLECTION, ConstraintsDBProvider, FOREIGN, MemoryDBProvider, STRING_ID } from "shelving/db";
 import { STRING } from "shelving/schema";
 
 const USERS = COLLECTION("users", STRING_ID, { name: STRING });
 const POSTS = COLLECTION("posts", STRING_ID, { owner: FOREIGN(USERS), title: STRING }, { indexes: [["owner"]] });
-const COMMENTS = COLLECTION("comments", STRING_ID, { post: CASCADE(POSTS), text: STRING }, { indexes: [["post"]] });
+const COMMENTS = COLLECTION("comments", STRING_ID, { post: FOREIGN(POSTS, true), text: STRING }, { indexes: [["post"]] });
 
 const provider = new ConstraintsDBProvider(new MemoryDBProvider(), USERS, POSTS, COMMENTS);
 

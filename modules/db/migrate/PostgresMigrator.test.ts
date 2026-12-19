@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 import {
-	CASCADE,
 	COLLECTION,
 	type CollectionIndex,
 	type DBIndex,
@@ -67,7 +66,7 @@ describe("PostgresMigrator: foreign keys", () => {
 	const POSTS = COLLECTION(
 		"posts",
 		STRING_ID,
-		{ owner: FOREIGN(USERS), order: NULLABLE(CASCADE(ORDERS)), editor: ID(USERS) },
+		{ owner: FOREIGN(USERS), order: NULLABLE(FOREIGN(ORDERS, true)), editor: ID(USERS) },
 		{ indexes: [["owner"], ["order"]] },
 	);
 	const [OWNER, ORDER] = getDBForeignKeys(POSTS);
@@ -75,7 +74,7 @@ describe("PostgresMigrator: foreign keys", () => {
 	test("gives an IdentifierSchema prop the type of the id column it points at", () => {
 		const migrator = new TestPostgresMigrator(new TestSQLProvider());
 		expect(migrator.exposeDefinition(FOREIGN(USERS))).toBe("text");
-		expect(migrator.exposeDefinition(NULLABLE(CASCADE(ORDERS)))).toBe("integer");
+		expect(migrator.exposeDefinition(NULLABLE(FOREIGN(ORDERS, true)))).toBe("integer");
 		expect(migrator.exposeDefinition(ID(ORDERS))).toBe("integer");
 		expect(migrator.getCreateTableQuery(USERS)).toContain(`"id" text PRIMARY KEY,`);
 		expect(migrator.getCreateTableQuery(ORDERS)).toContain(`"id" integer GENERATED ALWAYS AS IDENTITY PRIMARY KEY,`);

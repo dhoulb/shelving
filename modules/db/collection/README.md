@@ -39,7 +39,7 @@ Use a sugar factory for a prop that holds the id of a row in another collection.
 | ---------------- | ----------------------------------------------------------------------------------------------------------------------------- |
 | `ID(USERS)`      | A link only. The database does not check it.                                                                                  |
 | `FOREIGN(USERS)` | A foreign key. A write needs the user to exist. A delete of the user fails while rows point at it (`ON DELETE NO ACTION`).    |
-| `CASCADE(USERS)` | A foreign key. A write needs the user to exist. A delete of the user deletes the rows that point at it (`ON DELETE CASCADE`). |
+| `FOREIGN(USERS, true)` | A foreign key. A write needs the user to exist. A delete of the user deletes the rows that point at it (`ON DELETE CASCADE`). |
 
 - A foreign key prop needs a declared index that starts with the prop, so a delete of a target can find the rows that point at it. `DBMigrator` throws a `RequiredError` if there is none.
 - A foreign key prop can be `NULLABLE()` or `OPTIONAL()`. A `null` points at nothing.
@@ -48,24 +48,24 @@ Use a sugar factory for a prop that holds the id of a row in another collection.
 - `addItem()` makes string ids with `getRandomKey(20)` on every provider, so ids look the same everywhere and fit `STRING_ID`. For number ids (a `NumberSchema` source), the database makes the id.
 
 ```ts
-import { CASCADE, COLLECTION, FOREIGN, STRING_ID } from "shelving/db";
+import { COLLECTION, FOREIGN, STRING_ID } from "shelving/db";
 import { STRING } from "shelving/schema";
 
 const USERS = COLLECTION("users", STRING_ID, { name: STRING });
 const POSTS = COLLECTION("posts", STRING_ID, { owner: FOREIGN(USERS), title: STRING }, { indexes: [["owner"]] });
-const COMMENTS = COLLECTION("comments", STRING_ID, { post: CASCADE(POSTS), text: STRING }, { indexes: [["post"]] });
+const COMMENTS = COLLECTION("comments", STRING_ID, { post: FOREIGN(POSTS, true), text: STRING }, { indexes: [["post"]] });
 ```
 
-A collection does not exist yet when its own props are made, so use `STRING_SELF` (in a `STRING_ID` collection) or `INTEGER_SELF` (in an `INTEGER_ID` collection) for a prop that points at a row in the same collection. The `Collection` constructor binds it to the collection, and throws if it does not match the collection's ids.
+A collection does not exist yet when its own props are made, so use `SELF` for a prop that points at a row in the same collection. The `Collection` constructor binds it to the collection, so it validates like the collection's own ids, and `COLLECTION()` gives it the type of those ids (string or number).
 
 ```ts
-import { CASCADE, COLLECTION, ID, STRING_ID, STRING_SELF } from "shelving/db";
+import { COLLECTION, FOREIGN, ID, SELF, STRING_ID } from "shelving/db";
 import { ARRAY, NULLABLE, STRING } from "shelving/schema";
 
 const FOLDERS = COLLECTION(
 	"folders",
 	STRING_ID,
-	{ parent: NULLABLE(CASCADE(STRING_SELF)), links: ARRAY(ID(STRING_SELF)), name: STRING },
+	{ parent: NULLABLE(FOREIGN(SELF, true)), links: ARRAY(ID(SELF)), name: STRING },
 	{ indexes: [["parent"]] },
 );
 ```
@@ -75,8 +75,28 @@ const FOLDERS = COLLECTION(
 Put an id on the child, and point it up to its owner: `post.owner → user`. Never point an id down from the owner to a child, e.g. `user.pinnedPost → post`. Put a "down" fact on the child: `post.pinned = true`.
 
 - The collections have no import cycles. `POSTS` imports `USERS`, and `USERS` does not import `POSTS`.
-- A row can point at a row in its own table with `STRING_SELF` or `INTEGER_SELF`, e.g. a parent. The rows stay in one table, so this still shards by owner.
+- A row can point at a row in its own table with `SELF` or `SELF`, e.g. a parent. The rows stay in one table, so this still shards by owner.
 - Rows shard cleanly by owner.
+
+### Joins
+
+`DBProvider.getJoinedQuery()` and `DBProvider.getJoinedItem()` read some items and the items that their ids point at, in one call. Name the id props to follow. A dotted key follows an id on the items of an earlier key.
+
+```ts
+const [attempts, users, challenges, badges] = await db.getJoinedQuery(ATTEMPTS, { status: "active", $limit: 20 }, [
+	"user",
+	"challenge",
+	"challenge.badge",
+]);
+const [attempt, owners] = await db.getJoinedItem(ATTEMPTS, "a1", ["user"]);
+```
+
+- The result is flat: the base items (or the item, or `undefined`), then one list of items for each key, in the order of the keys. Each list has no repeats, so each one can go into its own table in a cache.
+- A key is an `ID()` or `FOREIGN()` prop, or an `ARRAY()` of one. It can be `NULLABLE()` or `OPTIONAL()`. A typo, or a prop that is not an id, is a type error.
+- The types follow each id to its target, because `COLLECTION()` keeps the props schemas in its type (`Collection`'s 4th type parameter). A `SELF` prop follows to the collection it is in, at each step.
+- A target that does not exist is left out of its list.
+- The base version runs `getQuery()`, then reads the targets of each key by id, 30 ids at a time. A provider can override it with a faster way.
+- An endpoint returns the lists as a named object (`DATA({ attempts: ATTEMPTS.queryItems, users: USERS.items })`), so `HydratingAPIProvider` saves each one.
 
 ### Utility types
 
@@ -96,7 +116,7 @@ The module exports helper types to extract typed parts from a `Collection` varia
 ### Define a collection
 
 ```ts
-import { CASCADE, COLLECTION, INTEGER_ID, STRING_ID } from "shelving/db";
+import { COLLECTION, FOREIGN, INTEGER_ID, STRING_ID } from "shelving/db";
 import { BOOLEAN, STRING } from "shelving/schema";
 
 // String identifiers.
@@ -107,7 +127,7 @@ const POSTS = COLLECTION("posts", STRING_ID, {
 });
 
 // Auto-increment integer identifiers, and a foreign key to a post.
-const COMMENTS = COLLECTION("comments", INTEGER_ID, { post: CASCADE(POSTS), message: STRING }, { indexes: [["post"]] });
+const COMMENTS = COLLECTION("comments", INTEGER_ID, { post: FOREIGN(POSTS, true), message: STRING }, { indexes: [["post"]] });
 ```
 
 ### Declare indexes

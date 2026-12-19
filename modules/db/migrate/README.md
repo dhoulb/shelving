@@ -36,11 +36,11 @@ A collection declares its indexes in `CollectionOptions.indexes`. Write the keys
 
 ### Foreign keys
 
-A `FOREIGN()` or `CASCADE()` prop is a foreign key (see `IdentifierSchema`).
+A `FOREIGN()` prop is a foreign key (see `IdentifierSchema`).
 
 - Each foreign key prop needs a declared index that starts with the prop, e.g. `["owner"]` or `["owner", "!when"]`. A delete of the target uses it to find the rows that point at the target. Else `migrate()` throws a `RequiredError` that names the index.
-- `PostgresMigrator` makes the tables first, then the indexes, then the foreign keys. It adds each one with `NOT VALID`, then runs `VALIDATE CONSTRAINT`, so writes to the table do not stop while PostgreSQL checks the rows. `FOREIGN()` is `ON DELETE NO ACTION`, and `CASCADE()` is `ON DELETE CASCADE`.
-- A foreign key is named `shelving_<table>_<prop>_fkey`. The migrator drops an owned foreign key that is no longer declared (held back without `drop`). A foreign key that changed, e.g. from `FOREIGN()` to `CASCADE()`, is replaced at once.
+- `PostgresMigrator` makes the tables first, then the indexes, then the foreign keys. It adds each one with `NOT VALID`, then runs `VALIDATE CONSTRAINT`, so writes to the table do not stop while PostgreSQL checks the rows. `FOREIGN(x)` is `ON DELETE NO ACTION`, and `FOREIGN(x, true)` is `ON DELETE CASCADE`.
+- A foreign key is named `shelving_<table>_<prop>_fkey`. The migrator drops an owned foreign key that is no longer declared (held back without `drop`). A foreign key that changed, e.g. from `FOREIGN(x)` to `FOREIGN(x, true)`, is replaced at once.
 - An id in an array or in nested data is a link only, with no foreign key.
 - `SQLiteMigrator` does not make foreign keys. SQLite can only add one when it makes the table again, and it only checks them with `PRAGMA foreign_keys = ON` on each connection. Use `ConstraintsDBProvider` in tests to check them.
 

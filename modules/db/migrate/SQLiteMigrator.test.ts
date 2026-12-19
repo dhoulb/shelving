@@ -1,6 +1,6 @@
 import { Database, type SQLQueryBindings } from "bun:sqlite";
 import { expect, test } from "bun:test";
-import { CASCADE, COLLECTION, type SQLFragment, SQLiteMigrator, SQLiteProvider, STRING_ID } from "shelving/db";
+import { COLLECTION, FOREIGN, type SQLFragment, SQLiteMigrator, SQLiteProvider, STRING_ID } from "shelving/db";
 import { STRING } from "shelving/schema";
 import type { Data } from "shelving/util/data";
 import { BASICS_COLLECTION, PEOPLE_COLLECTION, testDBDifferential, testDBProvider, testSQLMigrator } from "../../test/index.js";
@@ -26,7 +26,7 @@ testSQLMigrator("SQLiteMigrator (bun:sqlite)", options => new SQLiteMigrator(pro
 
 test("SQLiteMigrator: makes a foreign key prop a plain column with no foreign key", async () => {
 	const USERS = COLLECTION("sqlite_users", STRING_ID, { name: STRING });
-	const POSTS = COLLECTION("sqlite_posts", STRING_ID, { owner: CASCADE(USERS) }, { indexes: [["owner"]] });
+	const POSTS = COLLECTION("sqlite_posts", STRING_ID, { owner: FOREIGN(USERS, true) }, { indexes: [["owner"]] });
 	const sql = (await migrator.getMigrations(USERS, POSTS)).map(m => m.sql);
 	expect(sql).toContain(`CREATE TABLE "sqlite_posts" (\n  "id" TEXT PRIMARY KEY,\n  "owner" TEXT\n) STRICT;`);
 	expect(sql.some(s => s.includes("FOREIGN KEY"))).toBe(false);

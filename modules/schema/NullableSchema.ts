@@ -1,3 +1,4 @@
+import type { ValidatorType } from "../util/validate.js";
 import type { Schema } from "./Schema.js";
 import { ThroughSchema, type ThroughSchemaOptions } from "./ThroughSchema.js";
 
@@ -47,6 +48,8 @@ export class NullableSchema<T> extends ThroughSchema<T | null> {
  * @example NULLABLE(STRING).validate(""); // Returns null
  * @see https://shelving.cc/schema/NULLABLE
  */
-export function NULLABLE<T>(source: Schema<T>): NullableSchema<T> {
-	return new NullableSchema({ source });
+export function NULLABLE<S extends Schema<unknown>>(source: S): NullableSchema<ValidatorType<S>> & { readonly source: S } {
+	return new NullableSchema<ValidatorType<S>>({ source: source as Schema<ValidatorType<S>> }) as NullableSchema<ValidatorType<S>> & {
+		readonly source: S;
+	}; // `as` needed: the type keeps the exact source schema, so types can read through it (e.g. to an `IdentifierSchema`).
 }
