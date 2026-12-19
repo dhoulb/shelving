@@ -19,7 +19,17 @@ import {
 
 /** Render `children` inside the meta context that link-rendering components need. */
 function render(children: ReactNode): string {
-	return renderToStaticMarkup(<MetaContext value={createMeta({ root: "http://x.com/", url: "./" })}>{children}</MetaContext>);
+	return withoutModuleClasses(
+		renderToStaticMarkup(<MetaContext value={createMeta({ root: "http://x.com/", url: "./" })}>{children}</MetaContext>),
+	);
+}
+
+/** Remove CSS module classes (`name_hash`) from rendered markup, so tests check only the classes they pass in. Bun 1.5 loads CSS modules in tests. */
+function withoutModuleClasses(html: string): string {
+	return html.replaceAll(/ class="([^"]*)"/g, (_, value: string) => {
+		const classes = value.split(" ").filter(c => c && !/^[A-Za-z][\w-]*_[\w-]{6}$/.test(c));
+		return classes.length ? ` class="${classes.join(" ")}"` : "";
+	});
 }
 
 describe("ClassProps", () => {
