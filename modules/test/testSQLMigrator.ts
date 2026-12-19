@@ -1,6 +1,5 @@
 import { describe, expect, test } from "bun:test";
 import { COLLECTION } from "../db/collection/Collection.js";
-import { INDEX } from "../db/migrate/DBIndex.js";
 import type { SQLMigrator, SQLMigratorOptions } from "../db/migrate/SQLMigrator.js";
 import type { SQLProvider } from "../db/provider/SQLProvider.js";
 import { ARRAY } from "../schema/ArraySchema.js";
@@ -14,6 +13,9 @@ import { PEOPLE_COLLECTION } from "./people.js";
 // Three versions of one collection, to test how a migrator changes a table that already has data.
 const _V1 = COLLECTION("migrated", STRING, { a: STRING, b: NUMBER, c: BOOLEAN });
 const _V2 = COLLECTION("migrated", STRING, { a: STRING, c: BOOLEAN, d: ARRAY(STRING), e: DATA({ f: NUMBER }) }); // Drops `b`, adds `d` and `e`.
+const _V1_PROPS = { a: STRING, b: NUMBER, c: BOOLEAN };
+const _V1_INDEXED = COLLECTION("migrated", STRING, _V1_PROPS, { indexes: [["a", "!b"], { keys: ["c"], unique: true }] }); // Adds two indexes.
+const _V1_DROPPED = COLLECTION("migrated", STRING, _V1_PROPS, { indexes: [["a", "!b"]] }); // Drops the unique index.
 const _V3 = COLLECTION("migrated", STRING, { a: INTEGER, c: BOOLEAN, d: ARRAY(STRING), e: DATA({ f: NUMBER }) }); // Changes the type of `a`.
 
 /**
@@ -101,26 +103,23 @@ export function testSQLMigrator(
 		test("makes indexes, and drops an index that is not listed only with the drop option", async () => {
 			const migrator = await init();
 			const { provider } = migrator;
-			const ab = INDEX(_V1, ["a", "!b"]);
-			const c = INDEX(_V1, ["c"], { unique: true });
-			expect(ab.name).toBe("shelving_migrated_a_b_desc");
-			expect(c.name).toBe("shelving_migrated_c_unique");
-			await migrator.migrate(_V1, ab, c);
-			expect(await migrator.getMigrations(_V1, ab, c)).toEqual([]);
+			expect(_V1_INDEXED.indexes.map(i => i.name)).toEqual(["shelving_migrated_a_b_desc", "shelving_migrated_c_unique"]);
+			await migrator.migrate(_V1_INDEXED);
+			expect(await migrator.getMigrations(_V1_INDEXED)).toEqual([]);
 			await provider.setItem(_V1, "x", { a: "A", b: 1, c: true });
 			await expect(provider.setItem(_V1, "y", { a: "B", b: 2, c: true })).rejects.toThrow(); // The unique index rejects a second `c: true`.
 
 			// Without the drop option, the index that is not listed stays.
-			await migrator.migrate(_V1, ab);
-			const held = await migrator.getMigrations(_V1, ab);
+			await migrator.migrate(_V1_DROPPED);
+			const held = await migrator.getMigrations(_V1_DROPPED);
 			expect(held).toHaveLength(1);
 			expect(held[0]).toMatchObject({ held: true });
-			expect(held[0]?.sql).toContain(c.name);
+			expect(held[0]?.sql).toContain("shelving_migrated_c_unique");
 
 			// With the drop option, it is dropped.
 			const dropper = await createMigrator({ drop: true });
-			await dropper.migrate(_V1, ab);
-			expect(await dropper.getMigrations(_V1, ab)).toEqual([]);
+			await dropper.migrate(_V1_DROPPED);
+			expect(await dropper.getMigrations(_V1_DROPPED)).toEqual([]);
 			await provider.setItem(_V1, "y", { a: "B", b: 2, c: true });
 		});
 

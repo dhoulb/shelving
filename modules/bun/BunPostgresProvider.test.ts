@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { SQL } from "bun";
 import { BunPostgresProvider } from "shelving/bun";
-import { COLLECTION, Collection, INDEX, MemoryDBProvider, PostgresMigrator } from "shelving/db";
+import { COLLECTION, Collection, MemoryDBProvider, PostgresMigrator } from "shelving/db";
 import { UnsupportedError } from "shelving/error";
 import { NUMBER, STRING, VECTOR } from "shelving/schema";
 import type { Data } from "shelving/util/data";
@@ -203,19 +203,17 @@ if (POSTGRES_URL) {
 	}, 30000); // Contended serializable transactions back off between retries, so allow extra time.
 
 	describe("PostgresMigrator on BunPostgresProvider: vectors and locks", () => {
-		const DOCS = COLLECTION("docs", STRING, { title: STRING, vector: VECTOR(3) });
-		const DOCS_INDEX = INDEX(DOCS, ["vector"]);
-		const LOCKED = COLLECTION("locked", STRING, { a: STRING, b: NUMBER });
-		const LOCKED_ITEMS = [LOCKED, INDEX(LOCKED, ["a"]), INDEX(LOCKED, ["!b"], { unique: true })];
+		const DOCS = COLLECTION("docs", STRING, { title: STRING, vector: VECTOR(3) }, { indexes: [["vector"]] });
+		const LOCKED = COLLECTION("locked", STRING, { a: STRING, b: NUMBER }, { indexes: [["a"], { keys: ["!b"], unique: true }] });
 
 		test("makes a vector column and an HNSW index, and sorts a nearest query the same as MemoryDBProvider", async () => {
 			await provider.exec`DROP TABLE IF EXISTS ${provider.sqlIdentifier("docs")}`;
 			const migrator = new PostgresMigrator(provider);
-			await migrator.migrate(DOCS, DOCS_INDEX);
-			expect(await migrator.getMigrations(DOCS, DOCS_INDEX)).toEqual([]);
+			await migrator.migrate(DOCS);
+			expect(await migrator.getMigrations(DOCS)).toEqual([]);
 			const rows = await provider.exec<{
 				def: string;
-			}>`SELECT indexdef AS ${provider.sqlIdentifier("def")} FROM pg_indexes WHERE indexname = ${DOCS_INDEX.name}`;
+			}>`SELECT indexdef AS ${provider.sqlIdentifier("def")} FROM pg_indexes WHERE indexname = ${DOCS.indexes[0]?.name}`;
 			expect(rows[0]?.def).toContain("USING hnsw (vector vector_ip_ops)");
 
 			// Write the same items to Postgres and to memory.
@@ -240,8 +238,8 @@ if (POSTGRES_URL) {
 
 		test("migrate() calls at the same time take turns and all succeed", async () => {
 			await provider.exec`DROP TABLE IF EXISTS ${provider.sqlIdentifier("locked")}`;
-			await Promise.all(Array.from({ length: 3 }, () => new PostgresMigrator(provider).migrate(...LOCKED_ITEMS)));
-			expect(await new PostgresMigrator(provider).getMigrations(...LOCKED_ITEMS)).toEqual([]);
+			await Promise.all(Array.from({ length: 3 }, () => new PostgresMigrator(provider).migrate(LOCKED)));
+			expect(await new PostgresMigrator(provider).getMigrations(LOCKED)).toEqual([]);
 		}, 30000);
 
 		test("migrateSQL() calls at the same time run the step one time", async () => {

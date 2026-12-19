@@ -13,11 +13,11 @@ Vectors use the [pgvector](https://github.com/pgvector/pgvector) `vector` type. 
 - A write binds a `VectorArray` as pgvector text, e.g. `'[1,2,3]'::vector`.
 - A read turns each `VectorSchema` prop back into a `VectorArray`.
 - A nearest query (`key~`) sorts with `ORDER BY "key" <#> $1::vector`: the highest dot product comes first, the same as `MemoryDBProvider`. Rows with no vector are left out. Give the query a `$limit`.
-- Make an HNSW index with `INDEX(COLLECTION, ["key"])`, so a nearest query does not read every row.
+- Declare an index on the vector prop, so `PostgresMigrator` makes an HNSW index and a nearest query does not read every row.
 
 ```ts
-const DOCS = COLLECTION("docs", STRING, { title: STRING, embedding: VECTOR(768) });
-await new PostgresMigrator(provider).migrate(DOCS, INDEX(DOCS, ["embedding"]));
+const DOCS = COLLECTION("docs", STRING, { title: STRING, embedding: VECTOR(768) }, { indexes: [["embedding"]] });
+await new PostgresMigrator(provider).migrate(DOCS);
 const nearest = await provider.getQuery(DOCS, { "embedding~": embedding, $limit: 10 });
 ```
 

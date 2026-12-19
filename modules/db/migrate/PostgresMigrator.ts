@@ -14,9 +14,8 @@ import { getDelay } from "../../util/async.js";
 import type { Data } from "../../util/data.js";
 import type { Identifier } from "../../util/item.js";
 import { getSource } from "../../util/source.js";
-import type { Collection } from "../collection/Collection.js";
+import { type Collection, type DBIndex, isDBIndexName } from "../collection/Collection.js";
 import type { SQLProvider } from "../provider/SQLProvider.js";
-import { type DBIndex, isDBIndexName } from "./DBIndex.js";
 import { type SQLMigration, SQLMigrator, type SQLTable, type SQLTableColumn, type SQLTableIndex } from "./SQLMigrator.js";
 
 // Constants.
@@ -111,15 +110,15 @@ export class PostgresMigrator<T extends SQLProvider<never, never> = SQLProvider>
 	}
 
 	/** Make the index with `CONCURRENTLY`, and make an index on a vector with HNSW. */
-	override getCreateIndexQuery(index: DBIndex): string {
-		const { name, collection, orders, unique } = index;
+	override getCreateIndexQuery<T extends Data>(collection: Collection<string, Identifier, T>, index: DBIndex): string {
+		const { name, orders, unique } = index;
 		const [first] = orders;
-		if (first && this.isVectorSchema(this.getIndexSchema(index, first.key))) {
+		if (first && this.isVectorSchema(this.getIndexSchema(collection, index, first.key))) {
 			if (orders.length > 1 || unique || first.direction === "desc")
 				throw new UnsupportedError(`Vector index "${name}" must have one ascending key and not be unique`, { received: index });
 			return `CREATE INDEX CONCURRENTLY IF NOT EXISTS ${this.quoteIdentifier(name)} ON ${this.quoteIdentifier(collection.name)} USING hnsw (${this.quoteIdentifier(first.key.join("."))} vector_ip_ops);`;
 		}
-		return super.getCreateIndexQuery(index).replace(/^CREATE (UNIQUE )?INDEX /, "CREATE $1INDEX CONCURRENTLY ");
+		return super.getCreateIndexQuery(collection, index).replace(/^CREATE (UNIQUE )?INDEX /, "CREATE $1INDEX CONCURRENTLY ");
 	}
 
 	protected override getDropIndexQuery(name: string): string {

@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { COLLECTION, INDEX, PostgresMigrator, SQLProvider } from "shelving/db";
+import { COLLECTION, type CollectionIndex, type DBIndex, PostgresMigrator, SQLProvider } from "shelving/db";
 import { UnsupportedError } from "shelving/error";
 import { ARRAY, BOOLEAN, DATA, DATE, INTEGER, NUMBER, type Schema, STRING, VECTOR } from "shelving/schema";
 
@@ -19,7 +19,13 @@ class TestPostgresMigrator extends PostgresMigrator<TestSQLProvider> {
 	}
 }
 
-const DOCS = COLLECTION("docs", STRING, { owner: STRING, when: NUMBER, vector: VECTOR(3) });
+const DOCS_PROPS = { owner: STRING, when: NUMBER, vector: VECTOR(3) };
+const DOCS = COLLECTION("docs", STRING, DOCS_PROPS);
+
+/** Get the named index that `DOCS` makes from an index declaration. */
+function _index(index: CollectionIndex<{ owner: string; when: number; vector: Float32Array }>): DBIndex {
+	return COLLECTION("docs", STRING, DOCS_PROPS, { indexes: [index] }).indexes[0]!;
+}
 
 test("PostgresMigrator: maps schemas to types that Bun reads back as the same values", () => {
 	const migrator = new TestPostgresMigrator(new TestSQLProvider());
@@ -36,32 +42,32 @@ test("PostgresMigrator: maps schemas to types that Bun reads back as the same va
 describe("PostgresMigrator: getCreateIndexQuery()", () => {
 	const migrator = new PostgresMigrator(new TestSQLProvider());
 	test("makes an index concurrently", () => {
-		expect(migrator.getCreateIndexQuery(INDEX(DOCS, ["owner", "!when"]))).toBe(
+		expect(migrator.getCreateIndexQuery(DOCS, _index(["owner", "!when"]))).toBe(
 			`CREATE INDEX CONCURRENTLY IF NOT EXISTS "shelving_docs_owner_when_desc" ON "docs" ("owner", "when" DESC);`,
 		);
-		expect(migrator.getCreateIndexQuery(INDEX(DOCS, ["owner"], { unique: true }))).toBe(
+		expect(migrator.getCreateIndexQuery(DOCS, _index({ keys: ["owner"], unique: true }))).toBe(
 			`CREATE UNIQUE INDEX CONCURRENTLY IF NOT EXISTS "shelving_docs_owner_unique" ON "docs" ("owner");`,
 		);
 	});
 	test("makes an HNSW index on a vector", () => {
-		expect(migrator.getCreateIndexQuery(INDEX(DOCS, ["vector"]))).toBe(
+		expect(migrator.getCreateIndexQuery(DOCS, _index(["vector"]))).toBe(
 			`CREATE INDEX CONCURRENTLY IF NOT EXISTS "shelving_docs_vector" ON "docs" USING hnsw ("vector" vector_ip_ops);`,
 		);
 	});
 	test("throws for a vector index with more keys, a direction, or unique", () => {
-		expect(() => migrator.getCreateIndexQuery(INDEX(DOCS, ["vector", "owner"]))).toThrow(UnsupportedError);
-		expect(() => migrator.getCreateIndexQuery(INDEX(DOCS, ["!vector"]))).toThrow(UnsupportedError);
-		expect(() => migrator.getCreateIndexQuery(INDEX(DOCS, ["vector"], { unique: true }))).toThrow(UnsupportedError);
+		expect(() => migrator.getCreateIndexQuery(DOCS, _index(["vector", "owner"]))).toThrow(UnsupportedError);
+		expect(() => migrator.getCreateIndexQuery(DOCS, _index(["!vector"]))).toThrow(UnsupportedError);
+		expect(() => migrator.getCreateIndexQuery(DOCS, _index({ keys: ["vector"], unique: true }))).toThrow(UnsupportedError);
 	});
 	test("throws for a key that is not a prop", () => {
-		expect(() => migrator.getCreateIndexQuery({ ...INDEX(DOCS, ["owner"]), orders: [{ key: ["nope"], direction: "asc" }] })).toThrow();
+		expect(() => migrator.getCreateIndexQuery(DOCS, { ..._index(["owner"]), orders: [{ key: ["nope"], direction: "asc" }] })).toThrow();
 	});
 });
 
 describe("PostgresMigrator: getMigrations()", () => {
 	test("installs pgvector, then makes the table, then the index", async () => {
 		const migrator = new PostgresMigrator(new TestSQLProvider());
-		const migrations = await migrator.getMigrations(DOCS, INDEX(DOCS, ["vector"]));
+		const migrations = await migrator.getMigrations(COLLECTION("docs", STRING, DOCS_PROPS, { indexes: [["vector"]] }));
 		expect(migrations.map(m => m.held)).toEqual([false, false, false]);
 		expect(migrations[0]?.sql).toBe("CREATE EXTENSION IF NOT EXISTS vector;");
 		expect(migrations[1]?.sql).toContain(`"vector" vector(3) NULL DEFAULT NULL`);
@@ -72,7 +78,7 @@ describe("PostgresMigrator: getMigrations()", () => {
 describe("PostgresMigrator: migrate()", () => {
 	test("holds an advisory lock while it runs, and runs the statements outside a transaction", async () => {
 		const provider = new TestSQLProvider();
-		await new PostgresMigrator(provider).migrate(DOCS, INDEX(DOCS, ["owner"]));
+		await new PostgresMigrator(provider).migrate(COLLECTION("docs", STRING, DOCS_PROPS, { indexes: [["owner"]] }));
 		const { queries } = provider;
 		expect(queries[0]).toStartWith("SELECT pg_try_advisory_lock(");
 		expect(queries.at(-1)).toStartWith("SELECT pg_advisory_unlock(");
@@ -82,9 +88,9 @@ describe("PostgresMigrator: migrate()", () => {
 	test("releases the lock when a statement fails", async () => {
 		const provider = new TestSQLProvider();
 		const migrator = new PostgresMigrator(provider);
-		const BAD = COLLECTION("bad", STRING, { data: VECTOR(2) });
+		const BAD = COLLECTION("bad", STRING, { data: VECTOR(2) }, { indexes: [["!data"]] });
 		try {
-			await migrator.migrate(BAD, INDEX(BAD, ["!data"]));
+			await migrator.migrate(BAD);
 			expect.unreachable();
 		} catch (thrown) {
 			expect(thrown).toBeInstanceOf(UnsupportedError);

@@ -6,9 +6,8 @@ import type { Schema } from "../../schema/Schema.js";
 import type { ImmutableArray } from "../../util/array.js";
 import type { Data } from "../../util/data.js";
 import type { Identifier } from "../../util/item.js";
-import type { Collection } from "../collection/Collection.js";
+import { type Collection, isDBIndexName } from "../collection/Collection.js";
 import type { SQLProvider } from "../provider/SQLProvider.js";
-import { isDBIndexName } from "./DBIndex.js";
 import { type SQLMigration, SQLMigrator, type SQLTable, type SQLTableColumn, type SQLTableIndex } from "./SQLMigrator.js";
 
 /**

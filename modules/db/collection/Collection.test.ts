@@ -6,8 +6,12 @@ import {
 	CollectionItemsSchema,
 	CollectionQueryItemsSchema,
 	CollectionQuerySchema,
+	type DBIndex,
+	isDBIndexName,
 } from "shelving/db";
-import { NULLABLE, OPTIONAL, STRING, UpdatesSchema } from "shelving/schema";
+import { RequiredError } from "shelving/error";
+import { NULLABLE, NUMBER, OPTIONAL, STRING, UpdatesSchema } from "shelving/schema";
+import type { ImmutableArray } from "shelving/util/array";
 import type { Item, Items } from "shelving/util/item";
 import type { Query, QueryItems } from "shelving/util/query";
 import { getSource } from "shelving/util/source";
@@ -68,5 +72,58 @@ describe("Collection", () => {
 		expect(getSource(CollectionItemSchema, NULLABLE(USERS.item))).toBe(USERS.item);
 		expect(getSource(CollectionItemsSchema, OPTIONAL(USERS.items))).toBe(USERS.items);
 		expect(getSource(CollectionItemSchema, USERS.items)).toBe(undefined);
+	});
+});
+
+describe("Collection.indexes", () => {
+	const PROPS = { owner: STRING, when: NUMBER, username: STRING };
+	test("TypeScript", () => {
+		const i1: ImmutableArray<DBIndex> = COLLECTION("posts", STRING, PROPS, { indexes: [["owner", "!when"]] }).indexes;
+		// @ts-expect-error A key must be a prop of the collection.
+		COLLECTION("posts", STRING, PROPS, { indexes: [["nope"]] });
+	});
+	test("is empty when the collection declares no indexes", () => {
+		expect(USERS.indexes).toEqual([]);
+	});
+	test("names each index from the table, the keys and the directions", () => {
+		const POSTS = COLLECTION("posts", STRING, PROPS, { indexes: [["owner", "!when"], { keys: ["username"], unique: true }] });
+		expect(POSTS.indexes).toEqual([
+			{
+				name: "shelving_posts_owner_when_desc",
+				orders: [
+					{ key: ["owner"], direction: "asc" },
+					{ key: ["when"], direction: "desc" },
+				],
+				unique: false,
+			},
+			{ name: "shelving_posts_username_unique", orders: [{ key: ["username"], direction: "asc" }], unique: true },
+		]);
+	});
+	test("keeps a long name within 63 bytes, and different from other long names", () => {
+		const LONG = COLLECTION(
+			"a_very_long_collection_name_that_goes_on_and_on",
+			STRING,
+			{ first_long_key: STRING, second_long_key: STRING },
+			{
+				indexes: [
+					["first_long_key", "second_long_key"],
+					["second_long_key", "first_long_key"],
+				],
+			},
+		);
+		const [a, b] = LONG.indexes.map(i => i.name);
+		expect(new TextEncoder().encode(a!).length).toBeLessThanOrEqual(63);
+		expect(a).toStartWith("shelving_a_very_long");
+		expect(a).not.toBe(b);
+	});
+	test("throws when an index has no keys", () => {
+		expect(() => COLLECTION("posts", STRING, PROPS, { indexes: [[]] })).toThrow(RequiredError);
+	});
+});
+
+describe("isDBIndexName()", () => {
+	test("checks for the name prefix", () => {
+		expect(isDBIndexName("shelving_posts_owner")).toBe(true);
+		expect(isDBIndexName("posts_pkey")).toBe(false);
 	});
 });

@@ -6,7 +6,7 @@ Schema migration for SQL-backed database providers. `DBMigrator` and its subclas
 
 ### DBMigrator
 
-`DBMigrator` is the abstract base class. It holds a reference to the provider and declares one method: `DBMigrator.migrate()`. Concrete subclasses implement `migrate` to inspect the live schema and run the required SQL. `migrate()` takes collections and indexes (see `INDEX()`) in one list.
+`DBMigrator` is the abstract base class. It holds a reference to the provider and declares one method: `DBMigrator.migrate()`. Concrete subclasses implement `migrate` to inspect the live schema and run the required SQL. `migrate()` takes the collections. It reads the indexes from `Collection.indexes`.
 
 ### SQLMigrator
 
@@ -16,17 +16,17 @@ Schema migration for SQL-backed database providers. `DBMigrator` and its subclas
 - For each collection, calls `getTable(name)` to read the current column definitions.
 - Compares the live columns against the desired columns derived from the collection schema.
 - Runs `CREATE TABLE` for new tables, `ALTER TABLE … ADD COLUMN` for new columns, and `ALTER TABLE … DROP COLUMN` for removed columns.
-- Makes the missing indexes, and drops the indexes that it made before but that are not in the list.
+- Makes the missing indexes, and drops the indexes that it made before but that the collection no longer lists.
 
 `SQLMigrator` only supports integer (`number` with `step: 1`) and string identifiers. A table has an `id` column, then one column for each top-level prop: the same layout that `SQLProvider` reads and writes. Prop columns allow `NULL`, so a new column needs no default.
 
 ### Indexes
 
-`INDEX()` defines an index. Write the keys in the same syntax as `$order` in a query: a `!` prefix makes a key descending.
+A collection declares its indexes in `CollectionOptions.indexes`. Write the keys in the same syntax as `$order` in a query: a `!` prefix makes a key descending.
 
 - The migrator names each index from the table, the keys, the directions and `unique`, e.g. `shelving_posts_owner_when_desc`. A name longer than 63 bytes is cut and gets a hash, so it stays unique.
 - The `shelving_` prefix marks the indexes that the migrator owns. It never drops a primary key, a constraint, or an index that you made with another name.
-- The migrator only checks the indexes on the tables in the list. An index on a table that is not in the list stays.
+- The migrator only checks the indexes on the tables of the collections that you give it. An index on another table stays.
 - A changed index has a new name, so the migrator makes the new index and drops the old one.
 
 ### Safe drops
@@ -34,7 +34,7 @@ Schema migration for SQL-backed database providers. `DBMigrator` and its subclas
 `SQLMigratorOptions.drop` is `false` by default. Then `migrate()` holds back every statement that drops data:
 
 - `DROP COLUMN` for a prop that you removed.
-- `DROP INDEX` for an index that is not in the list.
+- `DROP INDEX` for an index that the collection no longer lists.
 - A column that changes to a type the database can not convert. The migrator must drop the column and add it again, so it holds back both statements. The column keeps its old type and its data.
 
 `SQLMigrator.getMigrations()` still lists these statements, with `held: true`. Read them, then run the migrator again with `drop: true` when you are sure.
@@ -77,15 +77,23 @@ await migrator.migrate(POSTS, COMMENTS);
 ### Add indexes
 
 ```ts
-import { INDEX, PostgresMigrator } from "shelving/db";
+import { COLLECTION, ID, PostgresMigrator } from "shelving/db";
+import { NUMBER, STRING, VECTOR } from "shelving/schema";
 
-await new PostgresMigrator(provider).migrate(
-	POSTS,
-	COMMENTS,
-	INDEX(POSTS, ["owner", "!when"]),
-	INDEX(POSTS, ["slug"], { unique: true }),
-	INDEX(POSTS, ["embedding"]), // `embedding` is a `VECTOR(768)` prop, so this is an HNSW index.
+const POSTS = COLLECTION(
+	"posts",
+	ID,
+	{ owner: STRING, when: NUMBER, slug: STRING, embedding: VECTOR(768) },
+	{
+		indexes: [
+			["owner", "!when"],
+			{ keys: ["slug"], unique: true },
+			["embedding"], // `embedding` is a `VECTOR(768)` prop, so this is an HNSW index.
+		],
+	},
 );
+
+await new PostgresMigrator(provider).migrate(POSTS, COMMENTS);
 ```
 
 ### Inspect migrations without running them

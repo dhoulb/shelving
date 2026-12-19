@@ -8,11 +8,12 @@ By convention, instantiated collections are constants and use `UPPERCASE`.
 
 ### Collection structure
 
-A `Collection<N, I, T>` carries three things:
+A `Collection<N, I, T>` carries three things, and an optional list of indexes:
 
 - `name` — the string key used as the table or collection name in the database.
 - `id` — a `Schema<I>` that validates the identifier type. Use `INTEGER` for auto-increment integer IDs, `STRING` for UUIDs, or any other schema.
 - The data schema — the shape of each record, defined as a plain object of named schemas. `Collection` extends `DataSchema`, so it validates data directly via `Schema.validate()`.
+- `indexes` — the indexes on the table, from `CollectionOptions.indexes`. A `DBMigrator` makes them (see below).
 
 It also exposes schemas for API results. Each one points back at the collection with `source`, so `HydratingAPIProvider` knows which collection a result belongs to:
 
@@ -65,6 +66,24 @@ const COMMENTS = COLLECTION("comments", INTEGER, {
 	message: STRING,
 });
 ```
+
+### Declare indexes
+
+Give the indexes in the options, the fourth argument. Write each index as a list of keys, in the same syntax as `$order` in a query: a `!` prefix makes a key descending. For a unique index, give an object with `keys` and `unique: true`. TypeScript checks that each key is a prop of the collection.
+
+```ts
+const POSTS = COLLECTION(
+	"posts",
+	ID,
+	{ owner: STRING, when: NUMBER, username: STRING },
+	{
+		indexes: [["owner", "!when"], { keys: ["username"], unique: true }],
+	},
+);
+POSTS.indexes[0]?.name; // "shelving_posts_owner_when_desc"
+```
+
+`SQLiteMigrator` and `PostgresMigrator` make each index, and drop an index that the collection no longer lists (see `DBMigrator`).
 
 ### Validate data directly
 
