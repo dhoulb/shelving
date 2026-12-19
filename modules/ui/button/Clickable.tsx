@@ -158,7 +158,7 @@ export function ButtonClickable({
 					: e => {
 							if (!store.busy.value && onClick) {
 								const el = e.currentTarget;
-								store.run(callNotifiedElement, el, onClick, e);
+								void store.run(callNotifiedElement, el, onClick, e);
 							}
 						}
 			}

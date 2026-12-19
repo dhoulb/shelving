@@ -2,13 +2,13 @@ import { describe, expect, test } from "bun:test";
 import { MemoryDBProvider, MockDBProvider, ValidationDBProvider } from "shelving/db";
 import { ValueError } from "shelving/error";
 import {
-	BASICS_COLLECTION,
 	basic1,
 	basic2,
 	basic999,
-	TransactionTestDBProvider,
+	BASICS_COLLECTION,
 	testDBDifferential,
 	testDBProvider,
+	TransactionTestDBProvider,
 } from "../../test/index.js";
 
 // Every query and update in the contract suite must pass the full validators.

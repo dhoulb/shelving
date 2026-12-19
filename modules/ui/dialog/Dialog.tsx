@@ -2,11 +2,11 @@
 import {
 	Activity,
 	addTransitionType,
-	type MouseEvent,
 	memo,
+	type MouseEvent,
 	type ReactElement,
-	Suspense,
 	startTransition,
+	Suspense,
 	useCallback,
 	useLayoutEffect,
 	useMemo,

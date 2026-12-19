@@ -5,10 +5,10 @@ import { runMicrotasks } from "shelving/util/async";
 import { runSequence } from "shelving/util/sequence";
 import type { BasicItem } from "../../test/index.js";
 import {
-	BASICS_COLLECTION,
 	basic1,
 	basic2,
 	basic3,
+	BASICS_COLLECTION,
 	expectOrderedItems,
 	PEOPLE_COLLECTION,
 	person1,

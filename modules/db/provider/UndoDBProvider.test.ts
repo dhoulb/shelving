@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { MemoryDBProvider, UndoDBProvider } from "shelving/db";
-import { BASICS_COLLECTION, basic1, basic2, basic3, basic999 } from "../../test/index.js";
+import { basic1, basic2, basic3, basic999, BASICS_COLLECTION } from "../../test/index.js";
 
 describe("UndoDBProvider", () => {
 	test("undo() restores the provider to the state before the recording", async () => {

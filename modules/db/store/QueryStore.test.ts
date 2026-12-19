@@ -3,7 +3,7 @@ import { DBProvider, MemoryDBProvider, QueryStore, ThroughDBProvider } from "she
 import { UnsupportedError } from "shelving/error";
 import { runMicrotasks } from "shelving/util/async";
 import { runSequence } from "shelving/util/sequence";
-import { BASICS_COLLECTION, type BasicData, type BasicItem, basic1 } from "../../test/index.js";
+import { basic1, type BasicData, type BasicItem, BASICS_COLLECTION } from "../../test/index.js";
 
 const _basic = (id: string, num: number): BasicItem => ({ ...basic1, id, num });
 const ITEMS = [_basic("c", 5), _basic("b", 5), _basic("a", 1)];

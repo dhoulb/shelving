@@ -36,13 +36,7 @@ export interface ModalVariants {
  * @see https://shelving.cc/ui/ModalProps
  */
 export interface ModalProps
-	extends ModalVariants,
-		PaddingVariants,
-		IndentVariants,
-		RadiusVariants,
-		ShadowVariants,
-		OptionalChildProps,
-		ClassProps {}
+	extends ModalVariants, PaddingVariants, IndentVariants, RadiusVariants, ShadowVariants, OptionalChildProps, ClassProps {}
 
 /**
  * Styled `<section>` panel for content inside a `<Dialog>`, with dark text on a light surface.

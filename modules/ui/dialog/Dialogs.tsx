@@ -73,6 +73,7 @@ _DialogsContext.displayName = "DialogsContext";
  * @see https://shelving.cc/ui/requireDialogs
  */
 export function requireDialogs(): DialogsStore {
+	// eslint-disable-next-line react-hooks/rules-of-hooks -- `require*()` functions are hooks too, by naming convention.
 	return use(_DialogsContext);
 }
 

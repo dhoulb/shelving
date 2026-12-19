@@ -35,19 +35,19 @@ import { getDotProduct, getVectorArray, isVectorArray, type VectorArray } from "
  * @see https://shelving.cc/util/query/Query
  */
 export type Query<T extends Data = Data> = {
-	readonly [K in LeafDataPath<T> as `${K}` | `!${K}`]?: LeafData<T>[K] | ImmutableArray<LeafData<T>[K]> | undefined; // is/not/in/out
+	readonly [K in LeafDataPath<T> as `${K}` | `!${K}`]?:
+		LeafData<T>[K] | ImmutableArray<LeafData<T>[K]> | undefined; // is/not/in/out
 } & {
-	readonly [K in LeafDataPath<T> as `${K}<` | `${K}<=` | `${K}>` | `${K}>=`]?: LeafData<T>[K] | undefined; // gt/gte/lt/lte
+	readonly [K in LeafDataPath<T> as `${K}<` | `${K}<=` | `${K}>` | `${K}>=`]?:
+		LeafData<T>[K] | undefined; // gt/gte/lt/lte
 } & {
 	readonly [K in LeafDataPath<T> as `${K}[]`]?: LeafData<T>[K] extends ImmutableArray<infer X> ? X | ImmutableArray<X> | undefined : never; // contains/any
 } & {
-	readonly [K in LeafDataPath<T> as LeafData<T>[K] extends VectorArray ? `${K}~` : never]?: VectorArray | undefined; // nearest
+	readonly [K in LeafDataPath<T> as LeafData<T>[K] extends VectorArray ? `${K}~` : never]?:
+		VectorArray | undefined; // nearest
 } & {
 	readonly $order?:
-		| `${LeafDataPath<T>}`
-		| `!${LeafDataPath<T>}`
-		| undefined
-		| ImmutableArray<`${LeafDataPath<T>}` | `!${LeafDataPath<T>}` | undefined>;
+		`${LeafDataPath<T>}` | `!${LeafDataPath<T>}` | undefined | ImmutableArray<`${LeafDataPath<T>}` | `!${LeafDataPath<T>}` | undefined>;
 	readonly $limit?: number | undefined;
 };
 

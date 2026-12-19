@@ -4,7 +4,7 @@ import type { AnyCaller } from "../../util/function.js";
 import type { AbsolutePath } from "../../util/path.js";
 import { getURIParams, type URIParams } from "../../util/uri.js";
 import { type ImmutableURL, matchURLPrefix } from "../../util/url.js";
-import { type Meta, mergeMeta, type PossibleMeta } from "../util/meta.js";
+import { mergeMeta, type Meta, type PossibleMeta } from "../util/meta.js";
 
 /**
  * React context holding the current `Meta` object (page URL, site root, title, etc.).
@@ -26,6 +26,7 @@ MetaContext.displayName = "MetaContext";
  * @see https://shelving.cc/ui/requireMeta
  */
 export function requireMeta(meta?: PossibleMeta): Meta {
+	// eslint-disable-next-line react-hooks/rules-of-hooks -- `require*()` functions are hooks too, by naming convention.
 	const current = use(MetaContext);
 	return meta ? mergeMeta(current, meta) : current;
 }

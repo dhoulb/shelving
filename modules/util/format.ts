@@ -38,7 +38,8 @@ export function formatBoolean(value: boolean): string {
  * @see https://shelving.cc/util/format/NumberFormatOptions
  */
 export interface NumberFormatOptions
-	extends FormatOptions,
+	extends
+		FormatOptions,
 		Omit<Intl.NumberFormatOptions, "style" | "unit" | "unitDisplay" | "currency" | "currencyDisplay" | "currencySign"> {}
 
 /**
@@ -72,8 +73,7 @@ export function formatRange(from: number, to: number, options?: NumberFormatOpti
  * @see https://shelving.cc/util/format/UnitFormatOptions
  */
 export interface UnitFormatOptions
-	extends FormatOptions,
-		Omit<Intl.NumberFormatOptions, "style" | "unit" | "currency" | "currencyDisplay" | "currencySign"> {
+	extends FormatOptions, Omit<Intl.NumberFormatOptions, "style" | "unit" | "currency" | "currencyDisplay" | "currencySign"> {
 	/**
 	 * String for one of this thing, e.g. `product` or `item` or `sheep`
 	 * - Used for `unitDisplay: "long"` formatting.
@@ -171,8 +171,7 @@ function _isIntlUnit(unit: string): boolean {
  * @see https://shelving.cc/util/format/CurrencyFormatOptions
  */
 export interface CurrencyFormatOptions
-	extends FormatOptions,
-		Omit<Intl.NumberFormatOptions, "style" | "unit" | "unitDisplay" | "currency"> {}
+	extends FormatOptions, Omit<Intl.NumberFormatOptions, "style" | "unit" | "unitDisplay" | "currency"> {}
 
 /**
  * Format a currency amount (based on the user's browser language settings).
@@ -204,7 +203,8 @@ export function formatCurrency(
  * @see https://shelving.cc/util/format/PercentFormatOptions
  */
 export interface PercentFormatOptions
-	extends FormatOptions,
+	extends
+		FormatOptions,
 		Omit<Intl.NumberFormatOptions, "style" | "unit" | "unitDisplay" | "currency" | "currencyDisplay" | "currencySign"> {}
 
 /**

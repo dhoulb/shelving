@@ -27,7 +27,6 @@ export function debug(value: unknown, depth = 1): string {
 		if (value instanceof Request) return debugRequest(value);
 		if (value instanceof Response) return debugResponse(value);
 		if (value instanceof Headers) return debugHeaders(value);
-		// biome-ignore lint/suspicious/useIsArray: Intential in this context.
 		if (value instanceof Array) return debugArray(value, depth);
 		if (value instanceof Map) return debugMap(value, depth);
 		if (value instanceof Set) return debugSet(value, depth);
@@ -47,7 +46,7 @@ export function debug(value: unknown, depth = 1): string {
 export function debugString(value: string): string {
 	return `"${value.replace(ESCAPE_REGEXP, _escapeChar)}"`;
 }
-// biome-ignore lint/suspicious/noControlCharactersInRegex: Intentional.
+// eslint-disable-next-line no-control-regex -- Intentional.
 const ESCAPE_REGEXP = /[\x00-\x08\x0B-\x1F\x7F-\x9F"\\]/g; // Match control characters, `"` double quote, `\` backslash.
 const ESCAPE_LIST: { [key: string]: string } = {
 	'"': '\\"',

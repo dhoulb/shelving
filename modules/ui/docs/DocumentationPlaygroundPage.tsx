@@ -2,8 +2,8 @@ import {
 	type KeyboardEvent,
 	type PointerEvent,
 	type ReactNode,
-	type SyntheticEvent,
 	startTransition,
+	type SyntheticEvent,
 	useEffect,
 	useRef,
 	useState,
@@ -259,7 +259,7 @@ export function DocumentationPlaygroundPage(): ReactNode {
 	return (
 		<Page title={TITLE}>
 			<div ref={ref} className={getClass(PLAYGROUND_CLASS, active === "preview" && PREVIEWING_CLASS)}>
-				{/* biome-ignore lint/a11y/noStaticElementInteractions: The key handler catches Tab from the textarea inside. */}
+				{/* eslint-disable-next-line jsx-a11y/no-static-element-interactions -- The key handler catches Tab from the textarea inside. */}
 				<div className={EDITOR_CLASS} onSelect={onCursor} onKeyDown={_onEditorKeyDown}>
 					<Row between>
 						<Button small href="/" title="Home">
@@ -328,6 +328,7 @@ export function DocumentationPlaygroundPage(): ReactNode {
 						/>
 					)}
 				</div>
+				{/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-interactions -- A focusable separator is a widget (a resize handle). */}
 				<hr
 					className={getClass(HANDLE_CLASS, dragging && DRAGGING_CLASS)}
 					aria-orientation="vertical"
@@ -335,6 +336,7 @@ export function DocumentationPlaygroundPage(): ReactNode {
 					aria-valuenow={Math.round(split)}
 					aria-valuemin={MIN_SPLIT}
 					aria-valuemax={MAX_SPLIT}
+					// eslint-disable-next-line jsx-a11y/no-noninteractive-tabindex -- See above.
 					tabIndex={0}
 					onPointerDown={e => {
 						e.currentTarget.setPointerCapture(e.pointerId);

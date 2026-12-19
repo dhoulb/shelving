@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { MemoryDBProvider, MockDBProvider, RecordingDBProvider } from "shelving/db";
 import type { Data } from "shelving/util/data";
-import { BASICS_COLLECTION, basic1, basic2, basic4, basic999, TransactionTestDBProvider, testDBDifferential } from "../../test/index.js";
+import { basic1, basic2, basic4, basic999, BASICS_COLLECTION, testDBDifferential, TransactionTestDBProvider } from "../../test/index.js";
 
 // Replaying the recorded writes onto an empty provider must give the same items.
 testDBDifferential("RecordingDBProvider", () => new RecordingDBProvider(new MemoryDBProvider<string>()), {

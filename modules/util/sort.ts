@@ -105,21 +105,21 @@ function _quicksort<T, A extends Arguments>(
 
 	// Calculate the middle value.
 	const pivot = Math.floor((leftPointer + rightPointer) / 2);
-	// biome-ignore lint/style/noNonNullAssertion: Pointers keep track of this.
+	// eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- Pointers keep track of this.
 	const middle = items[pivot]!;
 
 	// Partitioning.
 	let l = leftPointer;
 	let r = rightPointer;
 	while (l <= r) {
-		// biome-ignore lint/style/noNonNullAssertion: Pointers keep track of this.
+		// eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- Pointers keep track of this.
 		while (compare(items[l]!, middle, ...args) < 0) l++;
-		// biome-ignore lint/style/noNonNullAssertion: Pointers keep track of this.
+		// eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- Pointers keep track of this.
 		while (compare(items[r]!, middle, ...args) > 0) r--;
 		if (l <= r) {
 			if (l < r) {
 				changed = true;
-				// biome-ignore lint/style/noNonNullAssertion: Pointers keep track of this.
+				// eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- Pointers keep track of this.
 				[items[l], items[r]] = [items[r]!, items[l]!];
 			}
 			l++;

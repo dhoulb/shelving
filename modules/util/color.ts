@@ -45,8 +45,7 @@ export class Color {
 		if (isColor(possible)) return possible;
 		if (typeof possible === "string") {
 			const matches = (possible.match(HEX3_REGEXP) || possible.match(HEX6_REGEXP)) as
-				| [never, string, string, string, string | undefined]
-				| undefined;
+				[never, string, string, string, string | undefined] | undefined;
 			if (matches) {
 				const [, r, g, b, a] = matches;
 				return new Color(_parse(r), _parse(g), _parse(b), typeof a === "string" ? _parse(a) : undefined);

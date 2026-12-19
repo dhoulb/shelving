@@ -114,7 +114,7 @@ function _updatePropDeep<T extends Data>(obj: T, update: Update, keys: Immutable
 	const k = keys[i];
 	if (!k) return obj; // Shouldn't happen.
 	const oldValue = obj[k];
-	let newValue: unknown = oldValue;
+	let newValue: unknown;
 	if (i === keys.length - 1) {
 		// Final key.
 		if (action === "sum") newValue = typeof oldValue === "number" ? oldValue + value : value;

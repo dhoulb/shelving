@@ -12,7 +12,7 @@ import { getStarter, type PossibleStarter, type Starter, type StopCallback } fro
  *
  * @see https://shelving.cc/store/AnyStore
  */
-// biome-ignore lint/suspicious/noExplicitAny: `unknown` causes edge case matching issues.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- `unknown` causes edge case matching issues.
 export type AnyStore = Store<any, any>;
 
 /**

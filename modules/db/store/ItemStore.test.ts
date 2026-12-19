@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test";
 import { ItemStore, MemoryDBProvider } from "shelving/db";
 import { runMicrotasks } from "shelving/util/async";
 import { runSequence } from "shelving/util/sequence";
-import { BASICS_COLLECTION, basic1 } from "../../test/index.js";
+import { basic1, BASICS_COLLECTION } from "../../test/index.js";
 
 describe("ItemStore with a MemoryDBProvider", () => {
 	test("is loading while the memory has no item and no time for it", () => {

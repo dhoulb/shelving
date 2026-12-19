@@ -29,7 +29,6 @@ export interface FieldProps extends BlockVariants, ChildProps, ClassProps {
  */
 export function Field({ title, description, message, children, className, ...props }: FieldProps): ReactElement {
 	return (
-		// biome-ignore lint/a11y/noLabelWithoutControl: Generally `children` will contain a field.
 		<label
 			className={getClass(
 				FIELD_CLASS, //

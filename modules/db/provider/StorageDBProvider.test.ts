@@ -5,14 +5,14 @@ import { runMicrotasks } from "shelving/util/async";
 import type { Item, OptionalItem } from "shelving/util/item";
 import { runSequence } from "shelving/util/sequence";
 import {
-	BASICS_COLLECTION,
-	type BasicData,
 	basic1,
 	basic2,
 	basic3,
 	basic4,
 	basic9,
+	type BasicData,
 	basics,
+	BASICS_COLLECTION,
 	expectUnorderedItems,
 	testDBDifferential,
 } from "../../test/index.js";
