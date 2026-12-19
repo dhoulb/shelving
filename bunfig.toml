@@ -16,24 +16,18 @@ groups = ["builtin", "external", ["internal", "parent", "sibling", "index", "sty
 ignorePatterns = [".agents/skills", ".claude/skills"]
 
 [lint.rules]
-# TypeScript already reports undeclared names, and knows type-only globals.
-"no-undef" = "off"
+# Only rules that differ from Bun's defaults. Bun turns some rules on as warnings, and `--max-warnings 0` makes those fail too.
 # `interface X extends A, B {}` is a normal pattern here.
 "typescript/no-empty-object-type" = "off"
 "no-console" = ["error", { allow = ["debug", "warn", "error"] }]
-"no-empty" = "error"
 "no-lonely-if" = "error"
 "operator-assignment" = "error"
 "unicorn/new-for-builtins" = "error"
 "unicorn/prefer-math-min-max" = "error"
 "import/no-namespace" = "error"
-"react/rules-of-hooks" = "error"
-"typescript/no-explicit-any" = "error"
-"typescript/no-namespace" = "error"
 "typescript/no-non-null-assertion" = "error"
 "typescript/prefer-for-of" = "error"
 "typescript/no-floating-promises" = "error"
-"bun:test/no-disabled-tests" = "error"
 "jsx-a11y/alt-text" = "error"
 "jsx-a11y/anchor-has-content" = "error"
 "jsx-a11y/anchor-is-valid" = "error"
