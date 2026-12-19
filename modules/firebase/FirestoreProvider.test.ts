@@ -173,7 +173,7 @@ describe("FirestoreProvider (protocol)", () => {
 		const VECTORS = new Collection("vectors", STRING, { vector: VECTOR(2) });
 		const provider = new FirestoreProvider({ project: "test", fetch: _createStub().fetch });
 		const query = { "vector~": new Float32Array([1, 0]), $limit: 1001 };
-		expect(provider.getQuery(VECTORS, query)).rejects.toThrow("Nearest query $limit must be 1000 or less");
+		await expect(provider.getQuery(VECTORS, query)).rejects.toThrow("Nearest query $limit must be 1000 or less");
 	});
 
 	test("countQuery() leaves out a key~ prop", async () => {
@@ -190,7 +190,7 @@ describe("FirestoreProvider (protocol)", () => {
 	test("getQuery() throws for a key~ prop with no $limit", async () => {
 		const VECTORS = new Collection("vectors", STRING, { vector: VECTOR(2) });
 		const provider = new FirestoreProvider({ project: "test", fetch: _createStub().fetch });
-		expect(provider.getQuery(VECTORS, { "vector~": new Float32Array([1, 0]) })).rejects.toThrow("Nearest query must have $limit");
+		await expect(provider.getQuery(VECTORS, { "vector~": new Float32Array([1, 0]) })).rejects.toThrow("Nearest query must have $limit");
 	});
 
 	test("id filters map to __name__ references", async () => {

@@ -107,7 +107,7 @@ describe("PackageExtractor", () => {
 		const { root, tree, cleanup } = await _setup(_basicLayout);
 		try {
 			const pkg = await _writePackageJson(root, { "./does-not-exist": "./does-not-exist.js" });
-			expect(new PackageExtractor({ tree }).extract(pkg)).rejects.toThrow(/does-not-exist/);
+			await expect(new PackageExtractor({ tree }).extract(pkg)).rejects.toThrow(/does-not-exist/);
 		} finally {
 			await cleanup();
 		}
