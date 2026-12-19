@@ -16,12 +16,17 @@ function _lint(code: string): string[] {
 		join(dir, "code.ts"),
 		`import { db, getPagedQuery, other, POSTS } from "./collections.ts";\nimport type { CollectionItem, CollectionQuery, Query } from "${DB}";\n\n${code}\n`,
 	);
-	const { stdout, stderr } = Bun.spawnSync([process.execPath, "lint", "code.ts"], { cwd: dir });
-	const output = `${stdout.toString()}${stderr.toString()}`;
-	return Array.from(
-		output.matchAll(/<error file="code\.ts" line="(\d+)"[^>]*>\n([^\n]+)/g),
-		([, line, message]) => `${Number(line) - 3}: ${message}`,
-	);
+	const { stdout, stderr } = Bun.spawnSync([process.execPath, "lint", "--format=json", "code.ts"], { cwd: dir });
+	const output = stdout.toString();
+	const start = output.indexOf("[");
+	if (start < 0) throw new Error(`bun lint gave no results:\n${output}${stderr.toString()}`);
+	const files = JSON.parse(output.slice(start, output.lastIndexOf("]") + 1)) as {
+		readonly messages: { readonly line: number; readonly message: string; readonly fatal?: boolean }[];
+	}[];
+	const messages = files.flatMap(file => file.messages);
+	const fatal = messages.find(message => message.fatal || !("line" in message));
+	if (fatal) throw new Error(`bun lint failed:\n${fatal.message}\n${stderr.toString()}`);
+	return messages.map(({ line, message }) => `${line - 3}: ${message}`);
 }
 
 beforeAll(() => {
