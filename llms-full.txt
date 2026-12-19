@@ -3735,7 +3735,7 @@ Both providers accept a binding object injected by the Cloudflare Workers runtim
 
 Workers KV is a globally distributed key-value store. It is the right choice when you need fast single-item reads and writes by ID across Cloudflare's edge network, and do not need to query or filter across items.
 
-Items are stored as JSON under keys formatted as `collection:id`. `DBProvider.addItem()` generates a UUID v4 identifier automatically.
+Items are stored as JSON under keys formatted as `collection:id`. `DBProvider.addItem()` makes a random 20-character key with `getRandomKey()`.
 
 **Limitations:**
 
@@ -3873,7 +3873,7 @@ The `KVNamespace` object is provided by the Cloudflare Workers runtime environme
 
 ### Supported
 - Single item operations: `getItem`, `setItem`, `addItem`, `updateItem`, `deleteItem`.
-- ID generation: `addItem()` generates a UUID v4 identifier automatically.
+- ID generation: `addItem()` makes a random 20-character key with `getRandomKey()`.
 
 ### Not supported
 - **Realtime subscriptions:** `getItemSequence()` and `getQuerySequence()` throw `UnsupportedError`.
@@ -4249,18 +4249,22 @@ Typed database provider abstraction. Define your schema once as a `Collection`, 
 
 ### Collection
 
-A `Collection` is a declarative description of a database table or collection. It extends `DataSchema` and carries three things: a string `name`, an `id` schema (the identifier type), and a data schema (the shape of each record).
+A `Collection` is a declarative description of a database table or collection. It extends `DataSchema` and carries three things: a string `name`, an `id` schema (an `IdentifierSchema` around the value schema of the ids), and a data schema (the shape of each record).
 
 ```ts
-import { COLLECTION } from "shelving/db";
-import { STRING, BOOLEAN } from "shelving/schema";
+import { COLLECTION, FOREIGN, STRING_ID } from "shelving/db";
+import { BOOLEAN, STRING } from "shelving/schema";
 
-const POSTS = COLLECTION("posts", STRING, {
-	title: STRING,
-	body: STRING,
-	published: BOOLEAN,
-});
+const USERS = COLLECTION("users", STRING_ID, { name: STRING });
+const POSTS = COLLECTION(
+	"posts",
+	STRING_ID,
+	{ owner: FOREIGN(USERS), title: STRING, body: STRING, published: BOOLEAN },
+	{ indexes: [["owner"]] },
+);
 ```
+
+`ID()`, `FOREIGN()` and `CASCADE()` make a prop that holds the id of a row in another collection. `FOREIGN()` and `CASCADE()` are foreign keys: `PostgresMigrator` makes them, and `ConstraintsDBProvider` checks them in tests. Ids point up to the owner (`post.owner → user`), never down. See `IdentifierSchema` for the rules.
 
 `Collection` is the single source of truth for both runtime validation and TypeScript types. All provider methods are generic over the collection so the compiler tracks `id` and `data` types automatically.
 
@@ -4297,7 +4301,7 @@ Providers are layered wrappers. Each takes a `source` and delegates to it, inter
 
 - **`MemoryDBProvider`** — fully in-memory, ideal for testing and as a lightweight standalone store.
 - **`ValidationDBProvider`** — validates data in and out using the collection's schema. Throws `ValueError` on bad data from the backend.
-- **`ConstraintsDBProvider`** — checks in tests that a declared index covers each query, with Firestore's strict rules. Throws `RequiredError` that names the index a query needs.
+- **`ConstraintsDBProvider`** — checks in tests that a declared index covers each query, with Firestore's strict rules, and checks foreign keys. Throws `RequiredError` that names the index a query needs, or a missing target. Blocks and cascades deletes.
 - **`ThroughDBProvider`** — identity wrapper; extend this to intercept only specific methods (e.g. `DebugDBProvider`).
 - **`SQLiteProvider`** / **`PostgresProvider`** — SQL-backed abstract providers. Concrete subclasses bind them to a specific driver.
 
@@ -4376,13 +4380,18 @@ See the `shelving/react` module for full usage.
 
 ## Functions
 
-- [COLLECTION()](db/COLLECTION.md): Create a Collection from a name, an identifier schema, and a data schema.
+- [COLLECTION()](db/COLLECTION.md): Create a Collection from a name, a value schema for its ids, and a data schema.
 - [getDBTables()](db/getDBTables.md): Get each collection in a list of collections and indexes, with every index on its table.
 - [INDEX()](db/INDEX.md): Declare an index outside a collection, on the table of a collection with this name.
 - [UNIQUE()](db/UNIQUE.md): Declare a unique index outside a collection, on the table of a collection with this name.
 - [formatDBIndexKeys()](db/formatDBIndexKeys.md): Format the keys of an index back into the $order syntax, e.g. ["owner", "!when", "tags[]"].
 - [isDBIndex()](db/isDBIndex.md): Is an unknown value a DBIndex?
-- [isDBIndexName()](db/isDBIndexName.md): Is an index name one that shelving makes, so a migrator owns it?
+- [isDBIndexName()](db/isDBIndexName.md): Is an index or constraint name one that shelving makes, so a migrator owns it?
+- [getDBName()](db/getDBName.md): Get the name of an index or constraint that shelving makes, with the shelving_ prefix, so a migrator knows that it owns it.
+- [ID()](db/ID.md): Create an IdentifierSchema for the id of a row in a collection, with no foreign key.
+- [FOREIGN()](db/FOREIGN.md): Create an IdentifierSchema for a foreign key: the id of a row in a collection that must exist.
+- [CASCADE()](db/CASCADE.md): Create an IdentifierSchema for a foreign key that deletes the row when its target is deleted.
+- [getDBForeignKeys()](db/getDBForeignKeys.md): Get the foreign keys of a collection: each top-level prop that is a FOREIGN() or CASCADE() identifier.
 - [replayOperations()](db/replayOperations.md): Replay a list of database operations onto a provider, re-issuing each one in order.
 
 ## Classes
@@ -4394,11 +4403,12 @@ See the `shelving/react` module for full usage.
 - [CollectionItemsSchema](db/CollectionItemsSchema.md): Schema for a list of complete items (id + data) of a Collection.
 - [CollectionQueryItemsSchema](db/CollectionQueryItemsSchema.md): Schema for QueryItems of a Collection, i.e. a query and the complete list of items that answer it.
 - [CollectionQuerySchema](db/CollectionQuerySchema.md): Schema for a Query on the items of a Collection.
+- [IdentifierSchema](db/IdentifierSchema.md): Schema for the identifier of a row in a collection.
 - [DBMigrator](db/DBMigrator.md): Base class for database schema migrators that bring a provider's storage into line with a set of collection schemas.
 - [PostgresMigrator](db/PostgresMigrator.md): PostgreSQL migrator that inspects the live schema via pg_catalog tables to diff and migrate columns.
 - [SQLiteMigrator](db/SQLiteMigrator.md): SQLite (and Cloudflare D1) migrator that uses sqlite_master as the schema source of truth.
 - [SQLMigrator](db/SQLMigrator.md): Shared SQL migration logic that diffs collection schemas against live tables to produce migration statements.
-- [ConstraintsDBProvider](db/ConstraintsDBProvider.md): Database provider that checks each query against the declared indexes, with Firestore's strict rules, before it passes the query to its source.
+- [ConstraintsDBProvider](db/ConstraintsDBProvider.md): Database provider that checks each query against the declared indexes, with Firestore's strict rules, and checks foreign keys, before it passes the operation to its source.
 - [DBProvider](db/DBProvider.md): Provider with a fully asynchronous interface for database access.
 - [DebugDBProvider](db/DebugDBProvider.md): Database provider that logs every operation it performs to the console for debugging.
 - [MemoryDBProvider](db/MemoryDBProvider.md): Synchronous in-memory database provider, storing each collection in a MemoryTable.
@@ -4422,6 +4432,8 @@ See the `shelving/react` module for full usage.
 - [CollectionOptions](db/CollectionOptions.md): Allowed options for Collection.
 - [DBTable](db/DBTable.md): One collection and every index on its table, as getDBTables() returns it.
 - [DBIndex](db/DBIndex.md): Database index on one or more keys of a table.
+- [IdentifierSchemaOptions](db/IdentifierSchemaOptions.md): Allowed options for IdentifierSchema.
+- [DBForeignKey](db/DBForeignKey.md): Foreign key on a collection's table, as getDBForeignKeys() returns it.
 - [SQLMigratorOptions](db/SQLMigratorOptions.md): Allowed options for SQLMigrator.
 
 ## Types
@@ -4439,9 +4451,12 @@ See the `shelving/react` module for full usage.
 - [CollectionsDatabase](db/CollectionsDatabase.md): Convert a Collections array type to a database-style object mapping in { name: data } format.
 - [DBDeclaration](db/DBDeclaration.md): Something that declares database structure: a collection (with its own indexes), or an index outside a collection (see INDEX()).
 - [DBIndexKey](db/DBIndexKey.md): One key of a DBIndex, with its mode.
+- [Self](db/Self.md): Constant for "this collection": STRING_SELF or INTEGER_SELF.
+- [IdentifierForeign](db/IdentifierForeign.md): What a database does with an identifier that points at another row.
 - [SQLTableColumn](db/SQLTableColumn.md): Column definition in a live SQL table, pairing a column name with its raw definition statement.
 - [SQLTable](db/SQLTable.md): Existing SQL table schema keyed by column name, as read back from the database.
 - [SQLTableIndex](db/SQLTableIndex.md): Index in a live SQL table that a migrator owns, as read back from the database.
+- [SQLTableForeignKey](db/SQLTableForeignKey.md): Foreign key in a live SQL table that a migrator owns, as read back from the database.
 - [SQLMigration](db/SQLMigration.md): One SQL statement that SQLMigrator.getMigrations() returns.
 - [MockDBCall](db/MockDBCall.md): Structured log entry recording one operation performed through a MockDBProvider.
 - [DBOperation](db/DBOperation.md): Structured log entry recording a single database operation performed through a RecordingDBProvider.
@@ -4449,7 +4464,10 @@ See the `shelving/react` module for full usage.
 
 ## Constants
 
-- [ID](db/ID.md): Default identifier schema (integer) used when a collection doesn't supply its own.
+- [STRING_ID](db/STRING_ID.md): Schema for a string id: 1 to 36 characters of a-z, A-Z, 0-9 and -.
+- [INTEGER_ID](db/INTEGER_ID.md): Schema for an integer id: a whole number from 1 to 2,147,483,647.
+- [STRING_SELF](db/STRING_SELF.md): Constant for "this collection" in a STRING_ID collection, for a prop that holds the id of a row in the same collection, e.g. ID(STRING_SELF) for a parent.
+- [INTEGER_SELF](db/INTEGER_SELF.md): Constant for "this collection" in an INTEGER_ID collection, for a prop that holds the id of a row in the same collection, e.g. ID(INTEGER_SELF) for a parent.
 
 
 ---
@@ -4903,16 +4921,6 @@ Allowed options for `Collection`.
 
 ---
 
-# ID
-
-- Kind: constant
-- Import: `import { ID } from "shelving/db";`
-
-Default identifier schema (integer) used when a collection doesn't supply its own.
-
-
----
-
 # Collection
 
 - Kind: class
@@ -4921,7 +4929,8 @@ Default identifier schema (integer) used when a collection doesn't supply its ow
 
 Declarative definition of a database collection/table.
 
-- Pairs a collection name with an identifier schema and a data schema, so providers can validate and address items.
+- Pairs a collection name with a value schema for its ids and a data schema, so providers can validate and address items.
+- `.id` is an `IdentifierSchema` that wraps the value schema and points at the collection. Use `ID()`, `FOREIGN()` or `CASCADE()` for a prop that holds the id of a row in a collection.
 - Extends `DataSchema<T>`, so the collection itself validates an item's data, while `.item` validates the complete `id + data` item.
 - `.updates` validates an `Updates` object for the item data, and `.query` validates a `Query` on the items.
 - `.indexes` lists the indexes that a `DBMigrator` makes on the collection's table, and `.unindexed` the keys that no query reads (see `CollectionOptions`).
@@ -4955,7 +4964,7 @@ new Collection<N, I, T>(name: N, id: Schema<I>, data: Schemas<T> | DataSchema<T>
 | Property | Type | Description |
 | --- | --- | --- |
 | `name` | `N` | Collection name (used as the table/collection key). Read only. |
-| `id` | `Schema<I>` | Schema for the identifier type. Read only. |
+| `id` | `IdentifierSchema<I>` | Schema for the ids of the collection's items: an `IdentifierSchema` with the value schema as its source, and this collection as its `collection`. Read only. |
 | `item` | `CollectionItemSchema<I, T>` | Schema for a complete item (id + data). Read only. |
 | `items` | `CollectionItemsSchema<I, T>` | Schema for a list of complete items (id + data). Read only. |
 | `updates` | `UpdatesSchema<T>` | Schema for a set of updates to the data of an item. Read only. |
@@ -4967,7 +4976,7 @@ new Collection<N, I, T>(name: N, id: Schema<I>, data: Schemas<T> | DataSchema<T>
 ## Examples
 
 ```ts
-const users = new Collection("users", ID, { name: STRING, age: NUMBER });
+const users = new Collection("users", STRING_ID, { name: STRING, age: NUMBER });
  users.validate({ name: "Dave", age: 40 }); // Validates item data.
 ```
 
@@ -4979,9 +4988,9 @@ const users = new Collection("users", ID, { name: STRING, age: NUMBER });
 - Kind: function
 - Import: `import { COLLECTION } from "shelving/db";`
 
-Create a `Collection` from a name, an identifier schema, and a data schema.
+Create a `Collection` from a name, a value schema for its ids, and a data schema.
 
-*Factory for `Collection`.*
+Sugar factory for `Collection`.
 
 ## Signatures
 
@@ -4994,7 +5003,7 @@ COLLECTION(name: K, id: Schema<I>, data: Schemas<T> | DataSchema<T>, options?: C
 | Param | Type | Description |
 | --- | --- | --- |
 | `name` | `K` | Collection name used as the table/collection key. |
-| `id` | `Schema<I>` | Schema for the identifier type. |
+| `id` | `Schema<I>` | Value schema for the ids, e.g. `STRING_ID` for string ids or `INTEGER_ID` for number ids. |
 | `data` | `Schemas<T> \| DataSchema<T>` | Data schema, or the `Schemas` props used to construct one. |
 | `options` | `CollectionOptions<NoInfer<T>>` | Optional. |
 | `.indexes` | `ImmutableArray<CollectionIndex<T>> \| undefined` | Indexes on the collection's table, that a `DBMigrator` makes and keeps. - An index on one `VectorSchema` prop is a vector index. `PostgresMigrator` makes it with HNSW, for nearest queries (`key~`). Read only. Defaults to `[]`. |
@@ -5009,10 +5018,10 @@ COLLECTION(name: K, id: Schema<I>, data: Schemas<T> | DataSchema<T>, options?: C
 ## Examples
 
 ```ts
-COLLECTION("users", ID, { name: STRING, age: NUMBER }) // Collection<"users", number, { name: string; age: number }>
+COLLECTION("users", STRING_ID, { name: STRING, age: NUMBER }) // Collection<"users", string, { name: string; age: number }>
 ```
 ```ts
-COLLECTION("posts", ID, { owner: STRING, when: NUMBER }, { indexes: [["owner", "!when"]] })
+COLLECTION("posts", STRING_ID, { owner: FOREIGN(USERS), when: NUMBER }, { indexes: [["owner", "!when"]] })
 ```
 
 
@@ -5714,7 +5723,7 @@ isDBIndex(value: unknown): value is DBIndex
 - Kind: function
 - Import: `import { isDBIndexName } from "shelving/db";`
 
-Is an index name one that shelving makes, so a migrator owns it?
+Is an index or constraint name one that shelving makes, so a migrator owns it?
 
 - A custom `SQLMigrator` uses it in `getIndexes()`, to find the indexes it can drop.
 
@@ -5728,13 +5737,478 @@ isDBIndexName(name: string): boolean
 
 | Param | Type | Description |
 | --- | --- | --- |
-| `name` | `string` | The index name to check. |
+| `name` | `string` | The index or constraint name to check. |
 
 ## Returns
 
 | Type | Description |
 | --- | --- |
 | `boolean` |  |
+
+
+---
+
+# getDBName()
+
+- Kind: function
+- Import: `import { getDBName } from "shelving/db";`
+
+Get the name of an index or constraint that shelving makes, with the `shelving_` prefix, so a migrator knows that it owns it.
+
+- A name longer than 63 bytes (the PostgreSQL limit) is cut, and gets a hash of the full name, so two long names stay different.
+
+## Signatures
+
+```ts
+getDBName(unprefixed: string): string
+```
+
+## Parameters
+
+| Param | Type | Description |
+| --- | --- | --- |
+| `unprefixed` | `string` | The name with no prefix, e.g. `posts_owner_fkey`. |
+
+## Returns
+
+| Type | Description |
+| --- | --- |
+| `string` | The full name, e.g. `shelving_posts_owner_fkey`. |
+
+## Examples
+
+```ts
+getDBName("posts_owner_fkey") // "shelving_posts_owner_fkey"
+```
+
+
+---
+
+# STRING_ID
+
+- Kind: constant
+- Import: `import { STRING_ID } from "shelving/db";`
+
+Schema for a string id: 1 to 36 characters of a-z, A-Z, 0-9 and `-`.
+
+- It rejects other characters. It does not remove them, because a changed id points at a different row.
+- `addItem()` makes string ids with `getRandomKey(20)` on every provider.
+- A slug fits, and so does a UUID with its hyphens (36 characters).
+
+## Examples
+
+```ts
+const USERS = COLLECTION("users", STRING_ID, { name: STRING });
+```
+
+
+---
+
+# INTEGER_ID
+
+- Kind: constant
+- Import: `import { INTEGER_ID } from "shelving/db";`
+
+Schema for an integer id: a whole number from 1 to 2,147,483,647.
+
+- The maximum is the maximum of a PostgreSQL `integer`, so the id fits the identity column that `PostgresMigrator` makes.
+- `addItem()` gets the id from the database, or makes a random one in memory.
+
+## Examples
+
+```ts
+const ORDERS = COLLECTION("orders", INTEGER_ID, { total: NUMBER });
+```
+
+
+---
+
+# STRING_SELF
+
+- Kind: constant
+- Import: `import { STRING_SELF } from "shelving/db";`
+
+Constant for "this collection" in a `STRING_ID` collection, for a prop that holds the id of a row in the same collection, e.g. `ID(STRING_SELF)` for a parent.
+
+- Use it in `ID()`, `FOREIGN()` or `CASCADE()`. A collection does not exist yet when its own props are made, so it can not name itself.
+- The `Collection` constructor binds it to itself. It throws if the collection's ids are numbers: use `INTEGER_SELF` there.
+
+## Signatures
+
+```ts
+STRING_SELF: unique symbol
+```
+
+## Examples
+
+```ts
+const FOLDERS = COLLECTION("folders", STRING_ID, { parent: NULLABLE(CASCADE(STRING_SELF)) });
+```
+
+
+---
+
+# INTEGER_SELF
+
+- Kind: constant
+- Import: `import { INTEGER_SELF } from "shelving/db";`
+
+Constant for "this collection" in an `INTEGER_ID` collection, for a prop that holds the id of a row in the same collection, e.g. `ID(INTEGER_SELF)` for a parent.
+
+- Use it in `ID()`, `FOREIGN()` or `CASCADE()`. A collection does not exist yet when its own props are made, so it can not name itself.
+- The `Collection` constructor binds it to itself. It throws if the collection's ids are strings: use `STRING_SELF` there.
+
+## Signatures
+
+```ts
+INTEGER_SELF: unique symbol
+```
+
+## Examples
+
+```ts
+const ORDERS = COLLECTION("orders", INTEGER_ID, { replaces: NULLABLE(ID(INTEGER_SELF)) });
+```
+
+
+---
+
+# Self
+
+- Kind: type
+- Import: `import { Self } from "shelving/db";`
+
+Constant for "this collection": `STRING_SELF` or `INTEGER_SELF`.
+
+## Signatures
+
+```ts
+typeof STRING_SELF | typeof INTEGER_SELF
+```
+
+
+---
+
+# IdentifierForeign
+
+- Kind: type
+- Import: `import { IdentifierForeign } from "shelving/db";`
+
+What a database does with an identifier that points at another row.
+
+- `true` is a foreign key. A write needs the target row to exist, and a delete of a target that rows point at fails.
+- `"cascade"` is a foreign key that deletes the rows that point at a target when the target is deleted.
+
+## Signatures
+
+```ts
+true | "cascade"
+```
+
+
+---
+
+# IdentifierSchemaOptions
+
+- Kind: interface
+- Import: `import { IdentifierSchemaOptions } from "shelving/db";`
+- Extends: `Omit<ThroughSchemaOptions<I>, "source">`
+
+Allowed options for `IdentifierSchema`.
+
+## Signatures
+
+```ts
+{
+	readonly source?: Schema<I> | undefined;
+	readonly collection: Collection<string, I, Data> | Self;
+	readonly foreign?: IdentifierForeign | undefined;
+}
+```
+
+## Properties
+
+| Property | Type | Description |
+| --- | --- | --- |
+| `source` | `Schema<I> \| undefined` | The value schema of the collection's ids. Leave it out for `STRING_SELF` and `INTEGER_SELF`: the collection gives it when it binds the identifier. Read only. Optional. |
+| `collection` | `Collection<string, I, Data> \| Self` | The collection that the identifiers belong to, or `STRING_SELF` / `INTEGER_SELF` for the collection that the prop is in. Read only. |
+| `foreign` | `IdentifierForeign \| undefined` | Make the identifier a foreign key (see `IdentifierForeign`). Read only. Defaults to `undefined`. |
+
+
+---
+
+# IdentifierSchema
+
+- Kind: class
+- Import: `import { IdentifierSchema } from "shelving/db";`
+- Extends: `ThroughSchema<I>`
+
+Schema for the identifier of a row in a collection.
+
+- It validates with its source, the value schema of the collection's ids (e.g. `STRING_ID` or `INTEGER_ID`).
+- `collection` is the collection that the ids belong to. `Collection.id` is the identifier schema of the collection itself.
+- `foreign` makes it a foreign key (see `IdentifierForeign`). A `DBMigrator` makes the foreign key, and `ConstraintsDBProvider` checks it.
+- Make one with `ID()`, `FOREIGN()` or `CASCADE()`. Use `STRING_SELF` or `INTEGER_SELF` for the collection that the prop is in.
+
+## Signatures
+
+```ts
+new IdentifierSchema<I>({ collection, foreign, source, ...options }: IdentifierSchemaOptions<I>)
+```
+
+## Parameters
+
+| Param | Type | Description |
+| --- | --- | --- |
+| `options` | `IdentifierSchemaOptions<I>` |  |
+| `.source` | `Schema<I> \| undefined` | The value schema of the collection's ids. Leave it out for `STRING_SELF` and `INTEGER_SELF`: the collection gives it when it binds the identifier. Read only. Optional. |
+| `.collection` | `Collection<string, I, Data> \| Self` | The collection that the identifiers belong to, or `STRING_SELF` / `INTEGER_SELF` for the collection that the prop is in. Read only. |
+| `.foreign` | `IdentifierForeign \| undefined` | Make the identifier a foreign key (see `IdentifierForeign`). Read only. Defaults to `undefined`. |
+
+## Returns
+
+| Type | Description |
+| --- | --- |
+| `IdentifierSchema<I>` |  |
+
+## Properties
+
+| Property | Type | Description |
+| --- | --- | --- |
+| `collection` | `Collection<string, I, Data>` | The collection that the identifiers belong to. Read only. |
+| `foreign` | `IdentifierForeign \| undefined` | Whether the identifier is a foreign key, and what a delete of its target does (see `IdentifierForeign`). Read only. |
+
+## Examples
+
+```ts
+const OWNER = new IdentifierSchema({ source: STRING_ID, collection: USERS, foreign: true });
+```
+
+## Methods
+
+- [IdentifierSchema.bind()](db/IdentifierSchema/bind.md): Bind a STRING_SELF or INTEGER_SELF identifier to the collection that its prop is in. The Collection constructor calls it, so you do not need to.
+
+
+---
+
+# IdentifierSchema.bind()
+
+- Kind: method
+- Member of: `IdentifierSchema`
+
+Bind a `STRING_SELF` or `INTEGER_SELF` identifier to the collection that its prop is in. The `Collection` constructor calls it, so you do not need to.
+
+## Signatures
+
+```ts
+bind(collection: Collection<string, I, Data>): void
+```
+
+
+---
+
+# ID()
+
+- Kind: function
+- Import: `import { ID } from "shelving/db";`
+
+Create an `IdentifierSchema` for the id of a row in a collection, with no foreign key.
+
+Sugar factory for `IdentifierSchema`.
+
+- It validates like the collection's own ids, and has the same type.
+- Use it for a link that the database does not check, e.g. an id in a list, or an id in nested data.
+
+## Signatures
+
+```ts
+ID(collection: typeof STRING_SELF): IdentifierSchema<string>
+ID(collection: typeof INTEGER_SELF): IdentifierSchema<number>
+ID(collection: Collection<string, I, Data>): IdentifierSchema<I>
+```
+
+## Parameters
+
+| Param | Type | Description |
+| --- | --- | --- |
+| `collection` | `typeof STRING_SELF` | The collection that the ids belong to, or `STRING_SELF` / `INTEGER_SELF` for the collection that the prop is in. |
+| `collection` | `typeof INTEGER_SELF` |  |
+| `collection` | `Collection<string, I, Data>` |  |
+
+## Returns
+
+| Type | Description |
+| --- | --- |
+| `IdentifierSchema<string>` |  |
+| `IdentifierSchema<number>` |  |
+| `IdentifierSchema<I>` |  |
+
+## Examples
+
+```ts
+const POSTS = COLLECTION("posts", STRING_ID, { owner: ID(USERS) });
+```
+
+
+---
+
+# FOREIGN()
+
+- Kind: function
+- Import: `import { FOREIGN } from "shelving/db";`
+
+Create an `IdentifierSchema` for a foreign key: the id of a row in a collection that must exist.
+
+Sugar factory for `IdentifierSchema`.
+
+- A write needs the target row to exist.
+- A delete of a target that rows point at fails (`ON DELETE NO ACTION`).
+- It validates like the collection's own ids, and has the same type.
+
+## Signatures
+
+```ts
+FOREIGN(collection: typeof STRING_SELF): IdentifierSchema<string>
+FOREIGN(collection: typeof INTEGER_SELF): IdentifierSchema<number>
+FOREIGN(collection: Collection<string, I, Data>): IdentifierSchema<I>
+```
+
+## Parameters
+
+| Param | Type | Description |
+| --- | --- | --- |
+| `collection` | `typeof STRING_SELF` | The collection that the ids belong to, or `STRING_SELF` / `INTEGER_SELF` for the collection that the prop is in. |
+| `collection` | `typeof INTEGER_SELF` |  |
+| `collection` | `Collection<string, I, Data>` |  |
+
+## Returns
+
+| Type | Description |
+| --- | --- |
+| `IdentifierSchema<string>` |  |
+| `IdentifierSchema<number>` |  |
+| `IdentifierSchema<I>` |  |
+
+## Examples
+
+```ts
+const POSTS = COLLECTION("posts", STRING_ID, { owner: FOREIGN(USERS) }, { indexes: [["owner"]] });
+```
+
+
+---
+
+# CASCADE()
+
+- Kind: function
+- Import: `import { CASCADE } from "shelving/db";`
+
+Create an `IdentifierSchema` for a foreign key that deletes the row when its target is deleted.
+
+Sugar factory for `IdentifierSchema`.
+
+- A write needs the target row to exist.
+- A delete of the target deletes the rows that point at it (`ON DELETE CASCADE`).
+- It validates like the collection's own ids, and has the same type.
+
+## Signatures
+
+```ts
+CASCADE(collection: typeof STRING_SELF): IdentifierSchema<string>
+CASCADE(collection: typeof INTEGER_SELF): IdentifierSchema<number>
+CASCADE(collection: Collection<string, I, Data>): IdentifierSchema<I>
+```
+
+## Parameters
+
+| Param | Type | Description |
+| --- | --- | --- |
+| `collection` | `typeof STRING_SELF` | The collection that the ids belong to, or `STRING_SELF` / `INTEGER_SELF` for the collection that the prop is in. |
+| `collection` | `typeof INTEGER_SELF` |  |
+| `collection` | `Collection<string, I, Data>` |  |
+
+## Returns
+
+| Type | Description |
+| --- | --- |
+| `IdentifierSchema<string>` |  |
+| `IdentifierSchema<number>` |  |
+| `IdentifierSchema<I>` |  |
+
+## Examples
+
+```ts
+const POSTS = COLLECTION("posts", STRING_ID, { owner: CASCADE(USERS) }, { indexes: [["owner"]] });
+```
+
+
+---
+
+# DBForeignKey
+
+- Kind: interface
+- Import: `import { DBForeignKey } from "shelving/db";`
+
+Foreign key on a collection's table, as `getDBForeignKeys()` returns it.
+
+## Signatures
+
+```ts
+{
+	readonly name: string;
+	readonly table: string;
+	readonly key: string;
+	readonly collection: Collection<string, Identifier, Data>;
+	readonly foreign: IdentifierForeign;
+}
+```
+
+## Properties
+
+| Property | Type | Description |
+| --- | --- | --- |
+| `name` | `string` | The name of the foreign key constraint, e.g. `shelving_posts_owner_fkey`. Read only. |
+| `table` | `string` | The name of the table that has the foreign key. Read only. |
+| `key` | `string` | The prop that holds the id. Read only. |
+| `collection` | `Collection<string, Identifier, Data>` | The collection that the id points at. Read only. |
+| `foreign` | `IdentifierForeign` | What a delete of the target does. Read only. |
+
+
+---
+
+# getDBForeignKeys()
+
+- Kind: function
+- Import: `import { getDBForeignKeys } from "shelving/db";`
+
+Get the foreign keys of a collection: each top-level prop that is a `FOREIGN()` or `CASCADE()` identifier.
+
+- A prop can be `NULLABLE()` or `OPTIONAL()`. A `null` value points at nothing.
+- An id in an array or in nested data is not a foreign key. It is a link only.
+
+## Signatures
+
+```ts
+getDBForeignKeys(collection: Collection<string, Identifier, Data>): ImmutableArray<DBForeignKey>
+```
+
+## Parameters
+
+| Param | Type | Description |
+| --- | --- | --- |
+| `collection` | `Collection<string, Identifier, Data>` | The collection to read the props of. |
+
+## Returns
+
+| Type | Description |
+| --- | --- |
+| `ImmutableArray<DBForeignKey>` | One `DBForeignKey` for each foreign key prop, in prop order. |
+
+## Examples
+
+```ts
+getDBForeignKeys(POSTS) // [{ name: "shelving_posts_owner_fkey", table: "posts", key: "owner", collection: USERS, foreign: true }]
+```
 
 
 ---
@@ -5809,6 +6283,8 @@ PostgreSQL migrator that inspects the live schema via `pg_catalog` tables to dif
 - Dates are `text`, because the client reads a `date` column as a `Date` object, not the string that `DateSchema` makes.
 - Vectors are pgvector `vector(size)` columns. The migrator runs `CREATE EXTENSION IF NOT EXISTS vector` before it makes one.
 - Indexes use `CREATE INDEX CONCURRENTLY`, so writes to the table do not stop while the index builds. An index on a vector is an HNSW index with `vector_ip_ops`, which nearest queries (`key~`) use. An index on one array key (`key[]`) is a GIN index, which `key[]` filters use.
+- Integer ids (a `NumberSchema` source with `step: 1`) are identity columns. Other ids are `text`, and `SQLProvider.addItem()` makes them. An `IdentifierSchema` prop has the same type as the id column it points at.
+- A `FOREIGN()` or `CASCADE()` prop gets a foreign key, `ON DELETE NO ACTION` or `ON DELETE CASCADE`. The migrator adds it `NOT VALID`, then checks the rows with `VALIDATE CONSTRAINT`, so writes to the table do not stop while it checks.
 - `migrate()` and `migrateSQL()` hold a PostgreSQL advisory lock on one connection, so only one migrator changes the database at a time. Another migrator waits for the lock.
 
 ## Signatures
@@ -5823,6 +6299,26 @@ new PostgresMigrator<T>()
 | --- | --- |
 | `PostgresMigrator<T>` |  |
 
+## Methods
+
+- [PostgresMigrator.getAddForeignKeyQuery()](db/PostgresMigrator/getAddForeignKeyQuery.md): Build the statement that adds a foreign key, with NOT VALID, so it does not check the rows that are there.
+
+
+---
+
+# PostgresMigrator.getAddForeignKeyQuery()
+
+- Kind: method
+- Member of: `PostgresMigrator`
+
+Build the statement that adds a foreign key, with `NOT VALID`, so it does not check the rows that are there.
+
+## Signatures
+
+```ts
+getAddForeignKeyQuery({ name, table, key, collection, foreign }: DBForeignKey): string
+```
+
 
 ---
 
@@ -5836,6 +6332,7 @@ SQLite (and Cloudflare D1) migrator that uses `sqlite_master` as the schema sour
 
 - Tables use `STRICT` mode. Booleans are `INTEGER`, and JSON props are `TEXT` with a `json_valid()` check.
 - Indexes use `CREATE INDEX IF NOT EXISTS`. Vector and array (`key[]`) indexes are not supported.
+- It does not make foreign keys for `FOREIGN()` and `CASCADE()` props. SQLite can only add a foreign key when it makes the table again, and it only checks foreign keys on a connection with `PRAGMA foreign_keys = ON`. The props are links only. Use `ConstraintsDBProvider` in tests to check them.
 
 ## Signatures
 
@@ -5940,6 +6437,44 @@ Index in a live SQL table that a migrator owns, as read back from the database.
 
 ---
 
+# SQLTableForeignKey
+
+- Kind: type
+- Import: `import { SQLTableForeignKey } from "shelving/db";`
+
+Foreign key in a live SQL table that a migrator owns, as read back from the database.
+
+## Signatures
+
+```ts
+{
+	readonly name: string;
+	readonly table: string;
+	readonly key: string;
+	readonly target: string;
+	readonly foreign: IdentifierForeign;
+	readonly valid: boolean;
+}
+```
+
+## Properties
+
+| Property | Type | Description |
+| --- | --- | --- |
+| `name` | `string` | Read only. |
+| `table` | `string` | Read only. |
+| `key` | `string` | The column that holds the id. Read only. |
+| `target` | `string` | The table that the id points at. Read only. |
+| `foreign` | `IdentifierForeign` | What a delete of the target does. Read only. |
+| `valid` | `boolean` | `false` when the database has not checked the rows that were there before the foreign key, e.g. after a failed `VALIDATE CONSTRAINT`. The migrator checks them again. Read only. |
+
+## Types
+
+- [IdentifierForeign](db/IdentifierForeign.md): What a database does with an identifier that points at another row.
+
+
+---
+
 # SQLMigration
 
 - Kind: type
@@ -5961,7 +6496,7 @@ One SQL statement that `SQLMigrator.getMigrations()` returns.
 | Property | Type | Description |
 | --- | --- | --- |
 | `sql` | `string` | The SQL statement. Read only. |
-| `held` | `boolean` | `true` when `SQLMigrator.migrate()` holds the statement back: it drops a column or an index, and the `drop` option is off. Read only. |
+| `held` | `boolean` | `true` when `SQLMigrator.migrate()` holds the statement back: it drops a column, an index or a foreign key, and the `drop` option is off. Read only. |
 
 
 ---
@@ -5985,7 +6520,7 @@ Allowed options for `SQLMigrator`.
 
 | Property | Type | Description |
 | --- | --- | --- |
-| `drop` | `boolean \| undefined` | Run statements that drop a column or an index. - When this is off, `migrate()` holds back each `DROP COLUMN` and `DROP INDEX`, and `getMigrations()` marks them as `held`. - A column that changes to a type the database can not convert is dropped and added again. When this is off, both statements are held back, so the column keeps its old type and its data. Read only. Defaults to `false`. |
+| `drop` | `boolean \| undefined` | Run statements that drop a column, an index or a foreign key. - When this is off, `migrate()` holds back each `DROP COLUMN`, `DROP INDEX` and `DROP CONSTRAINT`, and `getMigrations()` marks them as `held`. - A column that changes to a type the database can not convert is dropped and added again. When this is off, both statements are held back, so the column keeps its old type and its data. Read only. Defaults to `false`. |
 
 
 ---
@@ -6002,7 +6537,8 @@ Shared SQL migration logic that diffs collection schemas against live tables to 
 - Scalar props get a typed column. Arrays, dictionaries and nested data get a JSON column.
 - Prop columns allow `NULL`, so a column added to an existing table needs no default.
 - Indexes in `Collection.indexes`, and indexes from `INDEX()` in the list, are made when they are missing. An index that the migrator made, on a table it migrates, is dropped when no collection or `INDEX()` in the list declares it.
-- Statements that drop a column or an index only run with the `drop` option (see `SQLMigratorOptions`).
+- A `FOREIGN()` or `CASCADE()` prop needs a declared index that starts with the prop, so a delete of a target can find the rows that point at it. A backend that has foreign keys makes them (see `PostgresMigrator`).
+- Statements that drop a column, an index or a foreign key only run with the `drop` option (see `SQLMigratorOptions`).
 - Subclasses implement backend-specific schema inspection and column definitions (e.g. SQLite, PostgreSQL).
 
 ## Signatures
@@ -6017,7 +6553,7 @@ new SQLMigrator<T>(provider: T, { drop = false }: SQLMigratorOptions = {})
 | --- | --- | --- |
 | `provider` | `T` |  |
 | `options` | `SQLMigratorOptions` | Defaults to `{}`. |
-| `.drop` | `boolean \| undefined` | Run statements that drop a column or an index. - When this is off, `migrate()` holds back each `DROP COLUMN` and `DROP INDEX`, and `getMigrations()` marks them as `held`. - A column that changes to a type the database can not convert is dropped and added again. When this is off, both statements are held back, so the column keeps its old type and its data. Read only. Defaults to `false`. |
+| `.drop` | `boolean \| undefined` | Run statements that drop a column, an index or a foreign key. - When this is off, `migrate()` holds back each `DROP COLUMN`, `DROP INDEX` and `DROP CONSTRAINT`, and `getMigrations()` marks them as `held`. - A column that changes to a type the database can not convert is dropped and added again. When this is off, both statements are held back, so the column keeps its old type and its data. Read only. Defaults to `false`. |
 
 ## Returns
 
@@ -6029,7 +6565,7 @@ new SQLMigrator<T>(provider: T, { drop = false }: SQLMigratorOptions = {})
 
 | Property | Type | Description |
 | --- | --- | --- |
-| `drop` | `boolean` | Whether `migrate()` runs statements that drop a column or an index. Read only. |
+| `drop` | `boolean` | Whether `migrate()` runs statements that drop a column, an index or a foreign key. Read only. |
 
 ## Methods
 
@@ -6151,15 +6687,18 @@ getCreateTableColumns(collection: Collection<string, Identifier, T>): readonly S
 - Import: `import { ConstraintsDBProvider } from "shelving/db";`
 - Extends: `ThroughDBProvider<I, T>`
 
-Database provider that checks each query against the declared indexes, with Firestore's strict rules, before it passes the query to its source.
+Database provider that checks each query against the declared indexes, with Firestore's strict rules, and checks foreign keys, before it passes the operation to its source.
 
 - Give it the collections and the indexes from `INDEX()`, the same list that a `DBMigrator` or `getFirestoreIndexes()` gets.
 - A query that no declared index covers throws a `RequiredError` that names the collection, the query and the index it needs, so you can copy the index into the code.
 - A query that filters or sorts on a key in `CollectionOptions.unindexed` throws a `RequiredError` too.
-- Use it in tests and development, to find a missing index before you deploy. PostgreSQL does not need it: its planner picks the indexes, and a query with no index is only slower. It adds a little time to each query.
+- A write that sets a `FOREIGN()` or `CASCADE()` prop to the id of an item that does not exist throws a `RequiredError`.
+- A delete of an item that a `FOREIGN()` prop in a declared collection points at throws a `ValueError`. A delete of an item that a `CASCADE()` prop points at deletes the items that point at it too, and their own cascades.
+- A delete reads every item it deletes before it deletes any, so a `ValueError` leaves the data as it was. The deletes are not atomic: call it in `transact()` when that matters.
+- Use it in tests and development, to find a missing index or a broken link before you deploy. PostgreSQL does not need it: its planner picks the indexes, a query with no index is only slower, and `PostgresMigrator` makes real foreign keys. It adds a little time to each operation.
 - It does not yet enforce unique indexes.
 
-Checks each query against the declared indexes before it passes the query to its source. Use it in tests and development, so a query with no index fails in `bun test`, and not in production after a deploy.
+Checks each query against the declared indexes, and checks foreign keys, before it passes the operation to its source. Use it in tests and development, so a query with no index or a broken link fails in `bun test`, and not in production after a deploy.
 
 ## Things to know
 
@@ -6169,6 +6708,16 @@ Checks each query against the declared indexes before it passes the query to its
 - A query that filters or sorts on a key in `CollectionOptions.unindexed` throws `RequiredError` too.
 - PostgreSQL does not need it. The planner picks the indexes, and a query with no index is only slower. Do not use it in production: it adds a little time to each query.
 - It does not enforce unique indexes yet.
+
+## Foreign keys
+
+It checks each `FOREIGN()` and `CASCADE()` prop (see `IdentifierSchema`), the same as PostgreSQL does with the foreign keys that `PostgresMigrator` makes. This lets a Memory or Firestore test catch a broken link.
+
+- A write (`addItem()`, `setItem()`, `updateItem()`, `upsertItem()`, `setQuery()`, `updateQuery()`) that sets a foreign key prop to the id of an item that does not exist throws `RequiredError`. A `null` points at nothing, so it passes.
+- A delete of an item that a `FOREIGN()` prop points at throws `ValueError`. It finds the rows with a query on the prop, in each collection in its list.
+- A delete of an item that a `CASCADE()` prop points at deletes the rows that point at it, then their own cascades.
+- It reads every item that a delete reaches before it deletes any, so a `ValueError` leaves the data as it was. The deletes are not atomic: call it in `DBProvider.transact()` when that matters.
+- Firestore has no foreign keys, so `getFirestoreIndexes()` throws for a `CASCADE()` prop. Delete the child items in code, and use `FOREIGN()` so a test fails when you forget.
 
 ## Rules
 
@@ -6196,6 +6745,25 @@ await provider.getQuery(POSTS, { owner: "dave", $order: "when" });
 ```
 
 Check one query without running it with `ConstraintsDBProvider.checkQuery()`.
+
+```ts
+import { CASCADE, COLLECTION, ConstraintsDBProvider, FOREIGN, MemoryDBProvider, STRING_ID } from "shelving/db";
+import { STRING } from "shelving/schema";
+
+const USERS = COLLECTION("users", STRING_ID, { name: STRING });
+const POSTS = COLLECTION("posts", STRING_ID, { owner: FOREIGN(USERS), title: STRING }, { indexes: [["owner"]] });
+const COMMENTS = COLLECTION("comments", STRING_ID, { post: CASCADE(POSTS), text: STRING }, { indexes: [["post"]] });
+
+const provider = new ConstraintsDBProvider(new MemoryDBProvider(), USERS, POSTS, COMMENTS);
+
+await provider.setItem(POSTS, "p1", { owner: "nobody", title: "Hi" });
+// Throws RequiredError: Foreign key "posts.owner" must point at an item in "users"
+
+await provider.deleteItem(USERS, "dave"); // Throws ValueError while posts point at dave.
+await provider.deleteItem(POSTS, "p1"); // Deletes the comments on p1 too.
+```
+
+Check the foreign keys of some data without writing it with `ConstraintsDBProvider.checkForeignKeys()`.
 
 
 ## Signatures
@@ -6231,7 +6799,26 @@ const provider = new ConstraintsDBProvider(new MemoryDBProvider(), POSTS, USERS,
 
 ## Methods
 
+- [ConstraintsDBProvider.checkForeignKeys()](db/ConstraintsDBProvider/checkForeignKeys.md): Check that each FOREIGN() or CASCADE() prop in some data points at an item that exists.
 - [ConstraintsDBProvider.checkQuery()](db/ConstraintsDBProvider/checkQuery.md): Check that a declared index covers a query.
+
+
+---
+
+# ConstraintsDBProvider.checkForeignKeys()
+
+- Kind: method
+- Member of: `ConstraintsDBProvider`
+
+Check that each `FOREIGN()` or `CASCADE()` prop in some data points at an item that exists.
+
+- A prop that is `null` or not in the data points at nothing, so it passes.
+
+## Signatures
+
+```ts
+checkForeignKeys(collection: Collection<string, II, TT>, data: Data, caller: AnyCaller = this.checkForeignKeys): Promise<void>
+```
 
 
 ---
@@ -6974,7 +7561,7 @@ getItemTime(id: I): number | undefined
 - Member of: `MemoryTable`
 
 Generate a unique id for a new item in this table.
-- Uses a random string for `StringSchema` ids, otherwise a random number, regenerating until it doesn't collide.
+- Uses a random integer in the range of the id schema for number ids (a `NumberSchema` source), otherwise a random 20-character key from `getRandomKey()`. It makes a new id until no item uses it.
 
 ## Signatures
 
@@ -10414,6 +11001,7 @@ await Bun.write("infra/firestore-fields.json", JSON.stringify(fields, null, "\t"
 - Firestore adds `__name__` before a vector field, so the config lists it too. Then a plan does not want to replace the index each time.
 - `fields` lists each key in `CollectionOptions.unindexed` as `{ collection, field, why }`: a field with its single-field indexes turned off, which makes writes cheaper.
 - It throws `UnsupportedError` for an index that Firestore can not make: a unique index, two `key[]` keys, two vectors, a vector that is not the last key or has a direction, or a vector bigger than 2048.
+- Firestore has no foreign keys. A `FOREIGN()` prop is a link only (check it in tests with `ConstraintsDBProvider`). It throws `UnsupportedError` for a `CASCADE()` prop, because Firestore would never delete the rows that point at a deleted item.
 - Use `ConstraintsDBProvider` from `shelving/db` in tests, to check that each query has an index before you deploy.
 
 ## Behaviour notes
@@ -10661,6 +11249,7 @@ Get the Firestore index config for a set of collections and indexes, as plain da
 - Firestore makes a single-field index for each field on its own, so an index with one key is left out. An index on one vector is kept, because Firestore never makes a vector index on its own.
 - Firestore adds `__name__` before a vector field, so the config lists it too, and a plan does not want to replace the index.
 - The keys in `CollectionOptions.unindexed` become the `fields` list: fields with no single-field indexes.
+- Firestore has no foreign keys, so `FOREIGN()` and `CASCADE()` props are links only here. The config only lists indexes, so a schema made for PostgreSQL still makes a Firestore config.
 
 ## Signatures
 
@@ -13632,7 +14221,7 @@ QUERY(PERSON).validate({ "address.street": "Main" }); // throws "address.street:
 - [EntitySchema](schema/EntitySchema.md): Schema that validates an Entity string combining a type and ID, e.g. challenge:a1b2c3.
 - [FileSchema](schema/FileSchema.md): Schema that validates a file name matching one or more extensions.
 - [ImageSchema](schema/ImageSchema.md): Schema that validates the file name of an image.
-- [KeySchema](schema/KeySchema.md): Schema that validates a database key string, stripping any non-alphanumeric characters.
+- [KeySchema](schema/KeySchema.md): Schema that validates a key string, stripping any non-alphanumeric characters.
 - [MediaSchema](schema/MediaSchema.md): Schema that validates the file name of an image or a video.
 - [NullableSchema](schema/NullableSchema.md): Schema that wraps a source schema and additionally allows null.
 - [NumberSchema](schema/NumberSchema.md): Schema that defines a valid number.
@@ -13725,8 +14314,6 @@ QUERY(PERSON).validate({ "address.street": "Main" }); // throws "address.street:
 - [NULLABLE_FILE](schema/NULLABLE_FILE.md): Sugar instance allowing a FILE or null. Equivalent to NULLABLE(FILE).
 - [IMAGE](schema/IMAGE.md): Sugar instance of ImageSchema for an image file name, e.g. photo.jpg. Equivalent to new ImageSchema({}).
 - [NULLABLE_IMAGE](schema/NULLABLE_IMAGE.md): Sugar instance allowing an IMAGE or null. Equivalent to NULLABLE(IMAGE).
-- [KEY](schema/KEY.md): Sugar instance of KeySchema for a database key. Equivalent to new KeySchema({ title: "ID" }).
-- [NULLABLE_KEY](schema/NULLABLE_KEY.md): Sugar instance allowing a KEY or null. Equivalent to NULLABLE(KEY).
 - [MEDIA](schema/MEDIA.md): Sugar instance of MediaSchema for an image or video file name, e.g. photo.jpg. Equivalent to new MediaSchema({}).
 - [NULLABLE_MEDIA](schema/NULLABLE_MEDIA.md): Sugar instance allowing a MEDIA or null. Equivalent to NULLABLE(MEDIA).
 - [NUMBER](schema/NUMBER.md): Sugar instance of NumberSchema for an unconstrained number. Equivalent to new NumberSchema({ title: "Number" }).
@@ -16110,12 +16697,13 @@ NULLABLE_IMAGE.validate(null); // Returns null
 - Import: `import { KeySchema } from "shelving/schema";`
 - Extends: `StringSchema`
 
-Schema that validates a database key string, stripping any non-alphanumeric characters.
+Schema that validates a key string, stripping any non-alphanumeric characters.
 
 - Characters that are not a-z, A-Z, 0-9 are removed.
 - Default minimum key length is 1 character.
 - Default maximum key length is 32 characters.
 - 32 characters is enough for UUIDs, as the 4 `-` hyphens are removed.
+- For the id of a row in a collection, use `STRING_ID`: it rejects other characters instead of removing them.
 
 ## Signatures
 
@@ -16148,38 +16736,6 @@ new KeySchema({ one = "key", title = "Key", min = 1, max = 32, ...options }: Str
 ```ts
 const schema = new KeySchema({});
  schema.validate("a1b2-c3d4"); // "a1b2c3d4"
-```
-
-
----
-
-# KEY
-
-- Kind: constant
-- Import: `import { KEY } from "shelving/schema";`
-
-Sugar instance of `KeySchema` for a database key. Equivalent to `new KeySchema({ title: "ID" })`.
-
-## Examples
-
-```ts
-KEY.validate("a1b2c3") // "a1b2c3"
-```
-
-
----
-
-# NULLABLE_KEY
-
-- Kind: constant
-- Import: `import { NULLABLE_KEY } from "shelving/schema";`
-
-Sugar instance allowing a `KEY` or `null`. Equivalent to `NULLABLE(KEY)`.
-
-## Examples
-
-```ts
-NULLABLE_KEY.validate("") // null
 ```
 
 

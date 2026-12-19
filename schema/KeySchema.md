@@ -4,12 +4,13 @@
 - Import: `import { KeySchema } from "shelving/schema";`
 - Extends: `StringSchema`
 
-Schema that validates a database key string, stripping any non-alphanumeric characters.
+Schema that validates a key string, stripping any non-alphanumeric characters.
 
 - Characters that are not a-z, A-Z, 0-9 are removed.
 - Default minimum key length is 1 character.
 - Default maximum key length is 32 characters.
 - 32 characters is enough for UUIDs, as the 4 `-` hyphens are removed.
+- For the id of a row in a collection, use `STRING_ID`: it rejects other characters instead of removing them.
 
 ## Signatures
 

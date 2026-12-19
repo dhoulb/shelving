@@ -3,7 +3,7 @@
 - Kind: function
 - Import: `import { isDBIndexName } from "shelving/db";`
 
-Is an index name one that shelving makes, so a migrator owns it?
+Is an index or constraint name one that shelving makes, so a migrator owns it?
 
 - A custom `SQLMigrator` uses it in `getIndexes()`, to find the indexes it can drop.
 
@@ -17,7 +17,7 @@ isDBIndexName(name: string): boolean
 
 | Param | Type | Description |
 | --- | --- | --- |
-| `name` | `string` | The index name to check. |
+| `name` | `string` | The index or constraint name to check. |
 
 ## Returns
 

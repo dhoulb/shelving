@@ -1,1 +1,1 @@
-import{rs}from"../chunk-7n4rrcfc.js";export{rs as RightIcon};
+import{os}from"../chunk-vwpxazj0.js";export{os as RightIcon};

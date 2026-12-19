@@ -1,1 +1,1 @@
-import{fa}from"../chunk-cyj61jbt.js";export{fa as UpIcon};
+import{Ia}from"../chunk-0sxsn6cq.js";export{Ia as UpIcon};
