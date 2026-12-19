@@ -91,7 +91,7 @@ POSTS.indexes[0]?.name; // "shelving_posts_owner_when_desc"
 
 ### Declare an index outside a collection
 
-`INDEX()` and `UNIQUE_INDEX()` declare an index outside the collection, by its table name. Use them when an index belongs to one backend only, or to keep a long list of indexes in another file. Give them in the same list as the collections. The collection for the table must be in the list too, else `getDBTables()` throws a `RequiredError`, because the index needs the collection's schema.
+`INDEX()` and `UNIQUE()` declare an index outside the collection, by its table name. Use them when an index belongs to one backend only, or to keep a long list of indexes in another file. Give them in the same list as the collections. The collection for the table must be in the list too, else `getDBTables()` throws a `RequiredError`, because the index needs the collection's schema.
 
 ```ts
 const INDEXES = [INDEX("posts", ["owner", "!when"], "The posts of a user, newest first.")];

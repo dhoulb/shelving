@@ -22,7 +22,7 @@ Schema migration for SQL-backed database providers. `DBMigrator` and its subclas
 
 ### Indexes
 
-A collection declares its indexes in `CollectionOptions.indexes`. Write the keys in the same syntax as `$order` in a query: a `!` prefix makes a key descending. `INDEX()` and `UNIQUE_INDEX()` declare an index outside a collection: give it to `migrate()` with the collections.
+A collection declares its indexes in `CollectionOptions.indexes`. Write the keys in the same syntax as `$order` in a query: a `!` prefix makes a key descending. `INDEX()` and `UNIQUE()` declare an index outside a collection: give it to `migrate()` with the collections.
 
 - An index from `INDEX()` must be on the table of a collection in the same list. Else `migrate()` throws a `RequiredError`, because the migrator needs the collection's schema to make the index.
 - An index has the same name when you declare it on a collection or with `INDEX()`. The migrator does not drop an index that either one declares.

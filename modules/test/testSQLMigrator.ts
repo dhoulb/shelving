@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { COLLECTION } from "../db/collection/Collection.js";
-import { UNIQUE_INDEX } from "../db/collection/DBIndex.js";
+import { UNIQUE } from "../db/collection/DBIndex.js";
 import type { SQLMigrator, SQLMigratorOptions } from "../db/migrate/SQLMigrator.js";
 import type { SQLProvider } from "../db/provider/SQLProvider.js";
 import { ARRAY } from "../schema/ArraySchema.js";
@@ -112,7 +112,7 @@ export function testSQLMigrator(
 
 			// The same index declared outside the collection has the same name, so it is not dropped.
 			const dropper = await createMigrator({ drop: true });
-			expect(await dropper.getMigrations(_V1_DROPPED, UNIQUE_INDEX("migrated", ["c"]))).toEqual([]);
+			expect(await dropper.getMigrations(_V1_DROPPED, UNIQUE("migrated", ["c"]))).toEqual([]);
 
 			// Without the drop option, the index that is not listed stays.
 			await migrator.migrate(_V1_DROPPED);

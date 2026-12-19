@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { COLLECTION, INDEX, UNIQUE_INDEX } from "shelving/db";
+import { COLLECTION, INDEX, UNIQUE } from "shelving/db";
 import { RequiredError, UnsupportedError } from "shelving/error";
 import { type FirestoreIndexConfig, getFirestoreIndexes } from "shelving/firebase";
 import { ARRAY, BOOLEAN, DATA, NUMBER, STRING, VECTOR } from "shelving/schema";
@@ -81,7 +81,7 @@ describe("getFirestoreIndexes()", () => {
 		expect(getFirestoreIndexes()).toEqual({ indexes: [], fields: [] });
 	});
 	test("throws for an index Firestore can not make", () => {
-		expect(() => getFirestoreIndexes(USERS, UNIQUE_INDEX("user", ["public", "popularity"]))).toThrow(UnsupportedError);
+		expect(() => getFirestoreIndexes(USERS, UNIQUE("user", ["public", "popularity"]))).toThrow(UnsupportedError);
 		expect(() => getFirestoreIndexes(USERS, INDEX("user", ["tags[]", "public", "tags[]"]))).toThrow(UnsupportedError);
 		expect(() => getFirestoreIndexes(SEARCH, INDEX("search", ["vector", "type"]))).toThrow(UnsupportedError);
 		expect(() => getFirestoreIndexes(SEARCH, INDEX("search", ["type", "!vector"]))).toThrow(UnsupportedError);

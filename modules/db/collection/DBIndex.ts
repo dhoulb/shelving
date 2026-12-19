@@ -25,7 +25,7 @@ export type DBIndexKey = {
 /**
  * Database index on one or more keys of a table.
  *
- * - Declare an index on a collection with `CollectionOptions.indexes`, or outside a collection with `INDEX()` or `UNIQUE_INDEX()`.
+ * - Declare an index on a collection with `CollectionOptions.indexes`, or outside a collection with `INDEX()` or `UNIQUE()`.
  * - The name starts with `shelving_`. A migrator only drops an index with this prefix, so it never drops an index that you made yourself.
  * - An index has the same name when you declare it on a collection or outside it.
  *
@@ -74,11 +74,11 @@ export function INDEX(table: string, keys: ImmutableArray<string>, why?: string)
  * @param why Why the index exists.
  * @returns The index.
  * @throws `RequiredError` if there are no keys, or a key is not valid.
- * @example UNIQUE_INDEX("users", ["username"])
- * @see https://shelving.cc/db/UNIQUE_INDEX
+ * @example UNIQUE("users", ["username"])
+ * @see https://shelving.cc/db/UNIQUE
  */
-export function UNIQUE_INDEX(table: string, keys: ImmutableArray<string>, why?: string): DBIndex {
-	return _createIndex(table, keys, true, why, UNIQUE_INDEX);
+export function UNIQUE(table: string, keys: ImmutableArray<string>, why?: string): DBIndex {
+	return _createIndex(table, keys, true, why, UNIQUE);
 }
 
 /**
@@ -118,7 +118,7 @@ export function isDBIndexName(name: string): boolean {
 	return name.startsWith(_INDEX_PREFIX);
 }
 
-/** Create a named index. `INDEX()`, `UNIQUE_INDEX()` and `Collection` all use it, so an index has the same name in each place. */
+/** Create a named index. `INDEX()`, `UNIQUE()` and `Collection` all use it, so an index has the same name in each place. */
 function _createIndex(table: string, keys: ImmutableArray<string>, unique: boolean, why: string | undefined, caller: AnyCaller): DBIndex {
 	if (!keys.length) throw new RequiredError(`Index on "${table}" must have keys`, { received: keys, caller });
 	const parsed = keys.map(k => _getIndexKey(table, k, caller));

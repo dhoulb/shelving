@@ -12,7 +12,7 @@ import { CollectionItemSchema } from "./CollectionItemSchema.js";
 import { CollectionItemsSchema } from "./CollectionItemsSchema.js";
 import { CollectionQueryItemsSchema } from "./CollectionQueryItemsSchema.js";
 import { CollectionQuerySchema } from "./CollectionQuerySchema.js";
-import { type DBIndex, INDEX, UNIQUE_INDEX } from "./DBIndex.js";
+import { type DBIndex, INDEX, UNIQUE } from "./DBIndex.js";
 
 /**
  * Keys of an index on a collection, in order, in the same syntax as `$order` in a `Query`.
@@ -319,5 +319,5 @@ export function getDBTables(declarations: ImmutableArray<DBDeclaration>, caller:
 /** Get a named index from an index that a collection declares. */
 function _getIndex(collection: string, index: CollectionIndex): DBIndex {
 	const { keys, unique = false, why } = isArray(index) ? { keys: index, why: undefined } : index;
-	return (unique ? UNIQUE_INDEX : INDEX)(collection, keys, why);
+	return (unique ? UNIQUE : INDEX)(collection, keys, why);
 }

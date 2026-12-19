@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { COLLECTION, formatDBIndexKeys, INDEX, isDBIndex, isDBIndexName, UNIQUE_INDEX } from "shelving/db";
+import { COLLECTION, formatDBIndexKeys, INDEX, isDBIndex, isDBIndexName, UNIQUE } from "shelving/db";
 import { RequiredError } from "shelving/error";
 import { STRING } from "shelving/schema";
 
@@ -30,9 +30,9 @@ describe("INDEX()", () => {
 	});
 });
 
-describe("UNIQUE_INDEX()", () => {
+describe("UNIQUE()", () => {
 	test("makes a unique index", () => {
-		expect(UNIQUE_INDEX("users", ["username"])).toEqual({
+		expect(UNIQUE("users", ["username"])).toEqual({
 			name: "shelving_users_username_unique",
 			table: "users",
 			keys: [{ key: ["username"], mode: "asc" }],
@@ -41,7 +41,7 @@ describe("UNIQUE_INDEX()", () => {
 	});
 	test("has the same name as a unique index on a collection", () => {
 		const USERS = COLLECTION("users", STRING, { username: STRING }, { indexes: [{ keys: ["username"], unique: true }] });
-		expect(USERS.indexes[0]?.name).toBe(UNIQUE_INDEX("users", ["username"]).name);
+		expect(USERS.indexes[0]?.name).toBe(UNIQUE("users", ["username"]).name);
 	});
 });
 
