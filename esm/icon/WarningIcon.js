@@ -1,1 +1,1 @@
-import{ns}from"../chunk-m44r04jr.js";export{ns as WarningIcon};
+import{ss}from"../chunk-19asb1b1.js";export{ss as WarningIcon};

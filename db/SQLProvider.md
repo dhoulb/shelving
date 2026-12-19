@@ -50,6 +50,7 @@ new SQLProvider<I, T>()
 ## Methods
 
 - [SQLProvider.exec()](SQLProvider/exec.md): Execute an SQL query built from a template literal and return the resulting rows.
+- [SQLProvider.reserve()](SQLProvider/reserve.md): Run a callback with a provider that sends every query on one database connection, e.g. to hold a session lock.
 - [SQLProvider.sql()](SQLProvider/sql.md): Define an SQL fragment using Javascript template literal format.
 - [SQLProvider.sqlIdentifier()](SQLProvider/sqlIdentifier.md): Define an SQL fragment for an escaped identifier, e.g. "myTable".
 - [SQLProvider.sqlExtract()](SQLProvider/sqlExtract.md): Define an SQL fragment that extracts a value at a key for comparison, e.g. "a" #>> {"b","c"} in Postgres.
@@ -59,9 +60,11 @@ new SQLProvider<I, T>()
 - [SQLProvider.sqlUpdate()](SQLProvider/sqlUpdate.md): Define an SQL fragment for a single update action.
 - [SQLProvider.sqlColumn()](SQLProvider/sqlColumn.md): Define an SQL fragment for a column that an expression reads, qualified with its table when one is given.
 - [SQLProvider.sqlValues()](SQLProvider/sqlValues.md): Define an SQL fragment for VALUES syntax, e.g. ("a", "b") VALUES (1, 2).
+- [SQLProvider.sqlValue()](SQLProvider/sqlValue.md): Define an SQL fragment for a value that a write stores in a column, e.g. $1.
 - [SQLProvider.sqlWriteClauses()](SQLProvider/sqlWriteClauses.md): Define an SQL fragment for the clauses that select the rows an UPDATE or DELETE writes to.
 - [SQLProvider.sqlClauses()](SQLProvider/sqlClauses.md): Define an SQL fragment for the WHERE, ORDER BY and LIMIT clauses of a query, e.g. WHERE x = 1 ORDER BY "name" LIMIT 0, 50.
 - [SQLProvider.sqlWhere()](SQLProvider/sqlWhere.md): Define an SQL fragment for a WHERE clause, e.g. WHERE x = 1 AND y <= 100.
+- [SQLProvider.sqlNearest()](SQLProvider/sqlNearest.md): Define an SQL fragment that sorts by a nearest sort (key~), for the ORDER BY clause.
 - [SQLProvider.sqlFilter()](SQLProvider/sqlFilter.md): Define an SQL fragment for a single filter clause on a column, e.g. x = 1 or x IN (1, 2).
 - [SQLProvider.sqlOrder()](SQLProvider/sqlOrder.md): Define an SQL fragment for an ORDER BY clause, e.g. ORDER BY "a" ASC, "b" DESC.
 - [SQLProvider.sqlSort()](SQLProvider/sqlSort.md): Define an SQL fragment for an individual column in an ORDER BY, e.g. "a" ASC.

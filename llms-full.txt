@@ -3675,6 +3675,10 @@ bun run postgres
 
 Tables must exist before the provider can read or write. `PostgresMigrator.migrate()` inspects the live schema and issues the minimum `CREATE TABLE` or `ALTER TABLE` statements needed to match your collection definitions.
 
+The suite also tests vectors, so the server needs the pgvector extension (on Debian or Ubuntu, `apt-get install postgresql-16-pgvector`).
+
+`BunPostgresProvider.reserve()` reserves one connection from the `Bun.SQL` pool for a callback. `PostgresMigrator` uses it to hold its advisory lock.
+
 
 ## Classes
 
@@ -3694,6 +3698,7 @@ PostgreSQL database provider backed by Bun's built-in `Bun.SQL` driver.
 Implements the `PostgresProvider` SQL abstraction by executing tagged-template queries against a `Bun.SQL` connection.
 - Identifiers are escaped through `Bun.SQL`'s own `sql()` helper rather than naive string quoting, which is more secure.
 - Supports transactions via `transact()` — the callback runs in a `SERIALIZABLE` Postgres transaction, and contention aborts are retried automatically.
+- `reserve()` reserves one connection from the pool for the callback, e.g. so `PostgresMigrator` can hold a session lock.
 - Requires the `bun` peer dependency and a running Bun environment.
 
 ## Signatures
@@ -4292,6 +4297,7 @@ Providers are layered wrappers. Each takes a `source` and delegates to it, inter
 
 - **`MemoryDBProvider`** — fully in-memory, ideal for testing and as a lightweight standalone store.
 - **`ValidationDBProvider`** — validates data in and out using the collection's schema. Throws `ValueError` on bad data from the backend.
+- **`ConstraintsDBProvider`** — checks in tests that a declared index covers each query, with Firestore's strict rules. Throws `RequiredError` that names the index a query needs.
 - **`ThroughDBProvider`** — identity wrapper; extend this to intercept only specific methods (e.g. `DebugDBProvider`).
 - **`SQLiteProvider`** / **`PostgresProvider`** — SQL-backed abstract providers. Concrete subclasses bind them to a specific driver.
 
@@ -4299,7 +4305,7 @@ Cloud providers live in the `shelving/cloudflare` and `shelving/firebase` siblin
 
 ### Migrations
 
-`DBMigrator` is an abstract base for schema migrations. SQL-backed providers ship `SQLiteMigrator` and `PostgresMigrator`, which implement `DBMigrator.migrate()` to create or alter tables to match the current collection schemas.
+`DBMigrator` is an abstract base for schema migrations. SQL-backed providers ship `SQLiteMigrator` and `PostgresMigrator`, which implement `DBMigrator.migrate()` to create or alter tables to match the current collection schemas, and to make the indexes that each collection declares in `CollectionOptions.indexes`, or that `INDEX()` declares outside a collection. They hold back drops unless you set the `drop` option.
 
 ## Usage
 
@@ -4371,6 +4377,12 @@ See the `shelving/react` module for full usage.
 ## Functions
 
 - [COLLECTION()](db/COLLECTION.md): Create a Collection from a name, an identifier schema, and a data schema.
+- [getDBTables()](db/getDBTables.md): Get each collection in a list of collections and indexes, with every index on its table.
+- [INDEX()](db/INDEX.md): Declare an index outside a collection, on the table of a collection with this name.
+- [UNIQUE()](db/UNIQUE.md): Declare a unique index outside a collection, on the table of a collection with this name.
+- [formatDBIndexKeys()](db/formatDBIndexKeys.md): Format the keys of an index back into the $order syntax, e.g. ["owner", "!when", "tags[]"].
+- [isDBIndex()](db/isDBIndex.md): Is an unknown value a DBIndex?
+- [isDBIndexName()](db/isDBIndexName.md): Is an index name one that shelving makes, so a migrator owns it?
 - [replayOperations()](db/replayOperations.md): Replay a list of database operations onto a provider, re-issuing each one in order.
 
 ## Classes
@@ -4386,6 +4398,7 @@ See the `shelving/react` module for full usage.
 - [PostgresMigrator](db/PostgresMigrator.md): PostgreSQL migrator that inspects the live schema via pg_catalog tables to diff and migrate columns.
 - [SQLiteMigrator](db/SQLiteMigrator.md): SQLite (and Cloudflare D1) migrator that uses sqlite_master as the schema source of truth.
 - [SQLMigrator](db/SQLMigrator.md): Shared SQL migration logic that diffs collection schemas against live tables to produce migration statements.
+- [ConstraintsDBProvider](db/ConstraintsDBProvider.md): Database provider that checks each query against the declared indexes, with Firestore's strict rules, before it passes the query to its source.
 - [DBProvider](db/DBProvider.md): Provider with a fully asynchronous interface for database access.
 - [DebugDBProvider](db/DebugDBProvider.md): Database provider that logs every operation it performs to the console for debugging.
 - [MemoryDBProvider](db/MemoryDBProvider.md): Synchronous in-memory database provider, storing each collection in a MemoryTable.
@@ -4404,8 +4417,17 @@ See the `shelving/react` module for full usage.
 - [ItemStore](db/ItemStore.md): Store that fetches and tracks a single item by ID in a collection from a database provider.
 - [QueryStore](db/QueryStore.md): Store that runs a query against a collection from a database provider and tracks its matching items.
 
+## Interfaces
+
+- [CollectionOptions](db/CollectionOptions.md): Allowed options for Collection.
+- [DBTable](db/DBTable.md): One collection and every index on its table, as getDBTables() returns it.
+- [DBIndex](db/DBIndex.md): Database index on one or more keys of a table.
+- [SQLMigratorOptions](db/SQLMigratorOptions.md): Allowed options for SQLMigrator.
+
 ## Types
 
+- [CollectionIndexKeys](db/CollectionIndexKeys.md): Keys of an index on a collection, in order, in the same syntax as $order in a Query.
+- [CollectionIndex](db/CollectionIndex.md): Index that a collection declares in CollectionOptions.indexes: a list of keys, or an object with the keys and options.
 - [CollectionName](db/CollectionName.md): Extract the string name from a Collection instance.
 - [CollectionIdentifier](db/CollectionIdentifier.md): Extract the Identifier type from a Collection instance.
 - [CollectionData](db/CollectionData.md): Extract the Data type from a Collection instance.
@@ -4415,8 +4437,12 @@ See the `shelving/react` module for full usage.
 - [Collections](db/Collections.md): A readonly array of Collection instances, optionally narrowed to a standardised Identifier and Data type.
 - [CollectionNames](db/CollectionNames.md): Extract the union of string collection names from a Collections type.
 - [CollectionsDatabase](db/CollectionsDatabase.md): Convert a Collections array type to a database-style object mapping in { name: data } format.
+- [DBDeclaration](db/DBDeclaration.md): Something that declares database structure: a collection (with its own indexes), or an index outside a collection (see INDEX()).
+- [DBIndexKey](db/DBIndexKey.md): One key of a DBIndex, with its mode.
 - [SQLTableColumn](db/SQLTableColumn.md): Column definition in a live SQL table, pairing a column name with its raw definition statement.
 - [SQLTable](db/SQLTable.md): Existing SQL table schema keyed by column name, as read back from the database.
+- [SQLTableIndex](db/SQLTableIndex.md): Index in a live SQL table that a migrator owns, as read back from the database.
+- [SQLMigration](db/SQLMigration.md): One SQL statement that SQLMigrator.getMigrations() returns.
 - [MockDBCall](db/MockDBCall.md): Structured log entry recording one operation performed through a MockDBProvider.
 - [DBOperation](db/DBOperation.md): Structured log entry recording a single database operation performed through a RecordingDBProvider.
 - [DBOperations](db/DBOperations.md): Readonly array of DBOperation entries, e.g. the log recorded by a RecordingDBProvider.
@@ -4781,6 +4807,102 @@ refreshAll(collection: Collection<string, II, TT>, maxAge?: number): Promise<voi
 
 ---
 
+# CollectionIndexKeys
+
+- Kind: type
+- Import: `import { CollectionIndexKeys } from "shelving/db";`
+
+Keys of an index on a collection, in order, in the same syntax as `$order` in a `Query`.
+
+- A key with a `!` prefix is in descending order, e.g. `"!when"`.
+- A key with a `[]` suffix indexes each item of an array prop, for `key[]` filters, e.g. `"tags[]"`.
+
+## Signatures
+
+```ts
+ImmutableArray<
+	| `${LeafDataPath<T>}`
+	| `!${LeafDataPath<T>}`
+	| { [K in LeafDataPath<T>]: LeafData<T>[K] extends ImmutableArray ? `${K}[]` : never }[LeafDataPath<T>]
+>
+```
+
+## Types
+
+- [ImmutableArray](util/array/ImmutableArray.md): Immutable array: an array that cannot be changed.
+- [LeafDataPath](util/data/LeafDataPath.md): Helper type to get the leaf paths for a flattened data object with deep paths flattened into a.c.b format.
+- [LeafData](util/data/LeafData.md): Helper type to get a flattened data object with only leaf nodes of the data, flattened into a.c.b format. i.e. LeafData<{ a: { a2: number } }> produces { "a.a2": number }
+- `K`
+
+
+---
+
+# CollectionIndex
+
+- Kind: type
+- Import: `import { CollectionIndex } from "shelving/db";`
+
+Index that a collection declares in `CollectionOptions.indexes`: a list of keys, or an object with the keys and options.
+
+## Signatures
+
+```ts
+| CollectionIndexKeys<T>
+	| {
+			/** The keys of the index, in order. */
+			readonly keys: CollectionIndexKeys<T>;
+			/**
+			 * Reject two rows with the same values in the index keys.
+			 * @default false
+			 */
+			readonly unique?: boolean | undefined;
+			/** Why the index exists, e.g. the query that needs it. */
+			readonly why?: string | undefined;
+	  }
+```
+
+## Types
+
+- [CollectionIndexKeys](db/CollectionIndexKeys.md): Keys of an index on a collection, in order, in the same syntax as $order in a Query.
+
+## Examples
+
+```ts
+["owner", "!when"]
+```
+```ts
+{ keys: ["username"], unique: true, why: "Find a user by username." }
+```
+
+
+---
+
+# CollectionOptions
+
+- Kind: interface
+- Import: `import { CollectionOptions } from "shelving/db";`
+
+Allowed options for `Collection`.
+
+## Signatures
+
+```ts
+{
+	readonly indexes?: ImmutableArray<CollectionIndex<T>> | undefined;
+	readonly unindexed?: { readonly [K in LeafDataPath<T>]?: string } | undefined;
+}
+```
+
+## Properties
+
+| Property | Type | Description |
+| --- | --- | --- |
+| `indexes` | `ImmutableArray<CollectionIndex<T>> \| undefined` | Indexes on the collection's table, that a `DBMigrator` makes and keeps. - An index on one `VectorSchema` prop is a vector index. `PostgresMigrator` makes it with HNSW, for nearest queries (`key~`). Read only. Defaults to `[]`. |
+| `unindexed` | `{ readonly [K in LeafDataPath<T>]?: string } \| undefined` | Keys that no query reads, so the database does not index them, with why for each, e.g. `{ events: "No query reads it." }`. - `getFirestoreIndexes()` lists them as fields with no single-field indexes, which makes writes cheaper. - `ConstraintsDBProvider` rejects a query that filters or sorts on one of them. Read only. Defaults to `{}`. |
+
+
+---
+
 # ID
 
 - Kind: constant
@@ -4802,12 +4924,13 @@ Declarative definition of a database collection/table.
 - Pairs a collection name with an identifier schema and a data schema, so providers can validate and address items.
 - Extends `DataSchema<T>`, so the collection itself validates an item's data, while `.item` validates the complete `id + data` item.
 - `.updates` validates an `Updates` object for the item data, and `.query` validates a `Query` on the items.
+- `.indexes` lists the indexes that a `DBMigrator` makes on the collection's table, and `.unindexed` the keys that no query reads (see `CollectionOptions`).
 - `.item`, `.items`, `.query` and `.queryItems` point back at the collection with `source`, so an endpoint result that uses them can hydrate a database (see `HydratingAPIProvider`).
 
 ## Signatures
 
 ```ts
-new Collection<N, I, T>(name: N, id: Schema<I>, data: Schemas<T> | DataSchema<T>)
+new Collection<N, I, T>(name: N, id: Schema<I>, data: Schemas<T> | DataSchema<T>, { indexes = [], unindexed = {} }: CollectionOptions<T> = {})
 ```
 
 ## Parameters
@@ -4817,6 +4940,9 @@ new Collection<N, I, T>(name: N, id: Schema<I>, data: Schemas<T> | DataSchema<T>
 | `name` | `N` |  |
 | `id` | `Schema<I>` |  |
 | `data` | `Schemas<T> \| DataSchema<T>` |  |
+| `options` | `CollectionOptions<T>` | Defaults to `{}`. |
+| `.indexes` | `ImmutableArray<CollectionIndex<T>> \| undefined` | Indexes on the collection's table, that a `DBMigrator` makes and keeps. - An index on one `VectorSchema` prop is a vector index. `PostgresMigrator` makes it with HNSW, for nearest queries (`key~`). Read only. Defaults to `[]`. |
+| `.unindexed` | `{ readonly [K in LeafDataPath<T>]?: string } \| undefined` | Keys that no query reads, so the database does not index them, with why for each, e.g. `{ events: "No query reads it." }`. - `getFirestoreIndexes()` lists them as fields with no single-field indexes, which makes writes cheaper. - `ConstraintsDBProvider` rejects a query that filters or sorts on one of them. Read only. Defaults to `{}`. |
 
 ## Returns
 
@@ -4835,6 +4961,8 @@ new Collection<N, I, T>(name: N, id: Schema<I>, data: Schemas<T> | DataSchema<T>
 | `updates` | `UpdatesSchema<T>` | Schema for a set of updates to the data of an item. Read only. |
 | `query` | `CollectionQuerySchema<I, T>` | Schema for a query on the items. Read only. |
 | `queryItems` | `CollectionQueryItemsSchema<I, T>` | Schema for a query and the complete list of items that answer it. Read only. |
+| `indexes` | `ImmutableArray<DBIndex>` | Indexes on the collection's table, with their names. Read only. |
+| `unindexed` | `ImmutableDictionary<string>` | Keys that no query reads, so the database does not index them, with why for each. Read only. |
 
 ## Examples
 
@@ -4858,7 +4986,7 @@ Create a `Collection` from a name, an identifier schema, and a data schema.
 ## Signatures
 
 ```ts
-COLLECTION(name: K, id: Schema<I>, data: Schemas<T> | DataSchema<T>): Collection<K, I, T>
+COLLECTION(name: K, id: Schema<I>, data: Schemas<T> | DataSchema<T>, options?: CollectionOptions<NoInfer<T>>): Collection<K, I, T>
 ```
 
 ## Parameters
@@ -4868,6 +4996,9 @@ COLLECTION(name: K, id: Schema<I>, data: Schemas<T> | DataSchema<T>): Collection
 | `name` | `K` | Collection name used as the table/collection key. |
 | `id` | `Schema<I>` | Schema for the identifier type. |
 | `data` | `Schemas<T> \| DataSchema<T>` | Data schema, or the `Schemas` props used to construct one. |
+| `options` | `CollectionOptions<NoInfer<T>>` | Optional. |
+| `.indexes` | `ImmutableArray<CollectionIndex<T>> \| undefined` | Indexes on the collection's table, that a `DBMigrator` makes and keeps. - An index on one `VectorSchema` prop is a vector index. `PostgresMigrator` makes it with HNSW, for nearest queries (`key~`). Read only. Defaults to `[]`. |
+| `.unindexed` | `{ readonly [K in LeafDataPath<T>]?: string } \| undefined` | Keys that no query reads, so the database does not index them, with why for each, e.g. `{ events: "No query reads it." }`. - `getFirestoreIndexes()` lists them as fields with no single-field indexes, which makes writes cheaper. - `ConstraintsDBProvider` rejects a query that filters or sorts on one of them. Read only. Defaults to `{}`. |
 
 ## Returns
 
@@ -4879,6 +5010,9 @@ COLLECTION(name: K, id: Schema<I>, data: Schemas<T> | DataSchema<T>): Collection
 
 ```ts
 COLLECTION("users", ID, { name: STRING, age: NUMBER }) // Collection<"users", number, { name: string; age: number }>
+```
+```ts
+COLLECTION("posts", ID, { owner: STRING, when: NUMBER }, { indexes: [["owner", "!when"]] })
 ```
 
 
@@ -5079,6 +5213,99 @@ Convert a `Collections` array type to a database-style object mapping in `{ name
 
 ---
 
+# DBDeclaration
+
+- Kind: type
+- Import: `import { DBDeclaration } from "shelving/db";`
+
+Something that declares database structure: a collection (with its own indexes), or an index outside a collection (see `INDEX()`).
+
+## Signatures
+
+```ts
+Collection<string, Identifier, Data> | DBIndex
+```
+
+## Types
+
+- [Collection](db/Collection.md): Declarative definition of a database collection/table.
+- [Identifier](util/item/Identifier.md): Allowed types for the "id" property (identifier) for an item.
+- [Data](util/data/Data.md): Data object — a plain object with string keys and unknown values.
+- [DBIndex](db/DBIndex.md): Database index on one or more keys of a table.
+
+
+---
+
+# DBTable
+
+- Kind: interface
+- Import: `import { DBTable } from "shelving/db";`
+
+One collection and every index on its table, as `getDBTables()` returns it.
+
+## Signatures
+
+```ts
+{
+	readonly collection: Collection<string, Identifier, Data>;
+	readonly indexes: ImmutableArray<DBIndex>;
+}
+```
+
+## Properties
+
+| Property | Type | Description |
+| --- | --- | --- |
+| `collection` | `Collection<string, Identifier, Data>` | The collection whose table it is. Read only. |
+| `indexes` | `ImmutableArray<DBIndex>` | The indexes on the table: the collection's own indexes, then the indexes declared outside it, with no two of the same name. Read only. |
+
+
+---
+
+# getDBTables()
+
+- Kind: function
+- Import: `import { getDBTables } from "shelving/db";`
+
+Get each collection in a list of collections and indexes, with every index on its table.
+
+- An index declared outside a collection (see `INDEX()`) joins the collection with the same name as its table.
+- The first collection with a name wins, and an index with the same name as another index is only listed one time.
+
+## Signatures
+
+```ts
+getDBTables(declarations: ImmutableArray<DBDeclaration>, caller: AnyCaller = getDBTables): ImmutableArray<DBTable>
+```
+
+## Parameters
+
+| Param | Type | Description |
+| --- | --- | --- |
+| `declarations` | `ImmutableArray<DBDeclaration>` | The collections and the indexes outside them. |
+| `caller` | `AnyCaller` | Defaults to `getDBTables`. |
+
+## Returns
+
+| Type | Description |
+| --- | --- |
+| `ImmutableArray<DBTable>` | One `DBTable` for each collection, in order. |
+
+## Throws
+
+| Type | Description |
+| --- | --- |
+| `unknown` | `RequiredError` if an index is on a table that no collection in the list has, because the index needs the collection's schema. |
+
+## Examples
+
+```ts
+getDBTables([POSTS, USERS, INDEX("posts", ["owner", "!when"])])
+```
+
+
+---
+
 # CollectionItemSchema
 
 - Kind: class
@@ -5260,6 +5487,258 @@ new CollectionQuerySchema<I, T>(collection: Collection<string, I, T>)
 
 ---
 
+# DBIndexKey
+
+- Kind: type
+- Import: `import { DBIndexKey } from "shelving/db";`
+
+One key of a `DBIndex`, with its mode.
+
+- `asc` and `desc` are the sort direction of the key.
+- `contains` indexes each item of an array, for `key[]` filters in a query (Firestore calls this `array-contains`).
+
+## Signatures
+
+```ts
+{
+	readonly key: Segments;
+	readonly mode: "asc" | "desc" | "contains";
+}
+```
+
+## Properties
+
+| Property | Type | Description |
+| --- | --- | --- |
+| `key` | `Segments` | Read only. |
+| `mode` | `"asc" \| "desc" \| "contains"` | Read only. |
+
+## Types
+
+- [Segments](util/string/Segments.md): Series of string segments with at least one segment (this is what you actually get back when you split a string).
+
+
+---
+
+# DBIndex
+
+- Kind: interface
+- Import: `import { DBIndex } from "shelving/db";`
+
+Database index on one or more keys of a table.
+
+- Declare an index on a collection with `CollectionOptions.indexes`, or outside a collection with `INDEX()` or `UNIQUE()`.
+- The name starts with `shelving_`. A migrator only drops an index with this prefix, so it never drops an index that you made yourself.
+- An index has the same name when you declare it on a collection or outside it.
+
+## Signatures
+
+```ts
+{
+	readonly name: string;
+	readonly table: string;
+	readonly keys: ImmutableArray<DBIndexKey>;
+	readonly unique: boolean;
+	readonly why?: string | undefined;
+}
+```
+
+## Properties
+
+| Property | Type | Description |
+| --- | --- | --- |
+| `name` | `string` | Index name, made from the table, the keys, their modes and `unique`, e.g. `shelving_posts_owner_when_desc`. Read only. |
+| `table` | `string` | Name of the table (the collection name) that the index is on. Read only. |
+| `keys` | `ImmutableArray<DBIndexKey>` | The keys of the index, in order, with their modes. Read only. |
+| `unique` | `boolean` | Whether the index rejects two rows with the same values. Read only. |
+| `why` | `string \| undefined` | Why the index exists, e.g. the query that needs it. Read only. Optional. |
+
+
+---
+
+# INDEX()
+
+- Kind: function
+- Import: `import { INDEX } from "shelving/db";`
+
+Declare an index outside a collection, on the table of a collection with this name.
+
+- Write the keys in the same syntax as `$order` in a `Query`: a `!` prefix makes a key descending, e.g. `"!when"`.
+- A `[]` suffix indexes each item of an array prop, for `key[]` filters, e.g. `"tags[]"`.
+- Give the index to `DBMigrator.migrate()`, `getFirestoreIndexes()` or `ConstraintsDBProvider` with the collections. The collection for the table must be in the same list.
+- To declare an index on the collection itself, use `CollectionOptions.indexes`. The name is the same.
+
+## Signatures
+
+```ts
+INDEX(table: string, keys: ImmutableArray<string>, why?: string): DBIndex
+```
+
+## Parameters
+
+| Param | Type | Description |
+| --- | --- | --- |
+| `table` | `string` | The name of the collection whose table the index is on. |
+| `keys` | `ImmutableArray<string>` | The keys of the index, in order. |
+| `why` | `string` | Why the index exists, e.g. the query that needs it. Optional. |
+
+## Returns
+
+| Type | Description |
+| --- | --- |
+| `DBIndex` | The index. |
+
+## Throws
+
+| Type | Description |
+| --- | --- |
+| `unknown` | `RequiredError` if there are no keys, or a key is not valid. |
+
+## Examples
+
+```ts
+INDEX("posts", ["owner", "!when"], "The posts of a user, newest first.")
+```
+
+
+---
+
+# UNIQUE()
+
+- Kind: function
+- Import: `import { UNIQUE } from "shelving/db";`
+
+Declare a unique index outside a collection, on the table of a collection with this name.
+
+- The same as `INDEX()`, but the index rejects two rows with the same values in the keys.
+
+## Signatures
+
+```ts
+UNIQUE(table: string, keys: ImmutableArray<string>, why?: string): DBIndex
+```
+
+## Parameters
+
+| Param | Type | Description |
+| --- | --- | --- |
+| `table` | `string` | The name of the collection whose table the index is on. |
+| `keys` | `ImmutableArray<string>` | The keys of the index, in order. |
+| `why` | `string` | Why the index exists. Optional. |
+
+## Returns
+
+| Type | Description |
+| --- | --- |
+| `DBIndex` | The index. |
+
+## Throws
+
+| Type | Description |
+| --- | --- |
+| `unknown` | `RequiredError` if there are no keys, or a key is not valid. |
+
+## Examples
+
+```ts
+UNIQUE("users", ["username"])
+```
+
+
+---
+
+# formatDBIndexKeys()
+
+- Kind: function
+- Import: `import { formatDBIndexKeys } from "shelving/db";`
+
+Format the keys of an index back into the `$order` syntax, e.g. `["owner", "!when", "tags[]"]`.
+
+## Signatures
+
+```ts
+formatDBIndexKeys(keys: ImmutableArray<DBIndexKey>): ImmutableArray<string>
+```
+
+## Parameters
+
+| Param | Type | Description |
+| --- | --- | --- |
+| `keys` | `ImmutableArray<DBIndexKey>` | The keys of an index. |
+
+## Returns
+
+| Type | Description |
+| --- | --- |
+| `ImmutableArray<string>` | The keys as strings. |
+
+## Examples
+
+```ts
+formatDBIndexKeys(POSTS.indexes[0].keys) // ["owner", "!when"]
+```
+
+
+---
+
+# isDBIndex()
+
+- Kind: function
+- Import: `import { isDBIndex } from "shelving/db";`
+
+Is an unknown value a `DBIndex`?
+
+## Signatures
+
+```ts
+isDBIndex(value: unknown): value is DBIndex
+```
+
+## Parameters
+
+| Param | Type | Description |
+| --- | --- | --- |
+| `value` | `unknown` | The value to check. |
+
+## Returns
+
+| Type | Description |
+| --- | --- |
+| `value is DBIndex` |  |
+
+
+---
+
+# isDBIndexName()
+
+- Kind: function
+- Import: `import { isDBIndexName } from "shelving/db";`
+
+Is an index name one that shelving makes, so a migrator owns it?
+
+- A custom `SQLMigrator` uses it in `getIndexes()`, to find the indexes it can drop.
+
+## Signatures
+
+```ts
+isDBIndexName(name: string): boolean
+```
+
+## Parameters
+
+| Param | Type | Description |
+| --- | --- | --- |
+| `name` | `string` | The index name to check. |
+
+## Returns
+
+| Type | Description |
+| --- | --- |
+| `boolean` |  |
+
+
+---
+
 # DBMigrator
 
 - Kind: class
@@ -5295,7 +5774,7 @@ new DBMigrator<T>(provider: T)
 
 ## Methods
 
-- [DBMigrator.migrate()](db/DBMigrator/migrate.md): Bring the provider's storage into line with the given collection schemas.
+- [DBMigrator.migrate()](db/DBMigrator/migrate.md): Bring the provider's storage into line with the given collection schemas and indexes.
 
 
 ---
@@ -5305,12 +5784,14 @@ new DBMigrator<T>(provider: T)
 - Kind: method
 - Member of: `DBMigrator`
 
-Bring the provider's storage into line with the given collection schemas.
+Bring the provider's storage into line with the given collection schemas and indexes.
+
+- Give the indexes declared outside a collection (see `INDEX()`) in the same list. The collection for each one must be in the list too.
 
 ## Signatures
 
 ```ts
-migrate(...collections: Collections): Promise<void>
+migrate(...declarations: ImmutableArray<DBDeclaration>): Promise<void>
 ```
 
 
@@ -5326,6 +5807,9 @@ PostgreSQL migrator that inspects the live schema via `pg_catalog` tables to dif
 
 - Types match what Bun's PostgreSQL client reads back: `text`, `integer`, `double precision`, `boolean`, and `jsonb` for JSON props.
 - Dates are `text`, because the client reads a `date` column as a `Date` object, not the string that `DateSchema` makes.
+- Vectors are pgvector `vector(size)` columns. The migrator runs `CREATE EXTENSION IF NOT EXISTS vector` before it makes one.
+- Indexes use `CREATE INDEX CONCURRENTLY`, so writes to the table do not stop while the index builds. An index on a vector is an HNSW index with `vector_ip_ops`, which nearest queries (`key~`) use. An index on one array key (`key[]`) is a GIN index, which `key[]` filters use.
+- `migrate()` and `migrateSQL()` hold a PostgreSQL advisory lock on one connection, so only one migrator changes the database at a time. Another migrator waits for the lock.
 
 ## Signatures
 
@@ -5351,6 +5835,7 @@ new PostgresMigrator<T>()
 SQLite (and Cloudflare D1) migrator that uses `sqlite_master` as the schema source of truth.
 
 - Tables use `STRICT` mode. Booleans are `INTEGER`, and JSON props are `TEXT` with a `json_valid()` check.
+- Indexes use `CREATE INDEX IF NOT EXISTS`. Vector and array (`key[]`) indexes are not supported.
 
 ## Signatures
 
@@ -5427,6 +5912,84 @@ Existing SQL table schema keyed by column name, as read back from the database.
 
 ---
 
+# SQLTableIndex
+
+- Kind: type
+- Import: `import { SQLTableIndex } from "shelving/db";`
+
+Index in a live SQL table that a migrator owns, as read back from the database.
+
+## Signatures
+
+```ts
+{
+	readonly name: string;
+	readonly table: string;
+	readonly valid?: boolean | undefined;
+}
+```
+
+## Properties
+
+| Property | Type | Description |
+| --- | --- | --- |
+| `name` | `string` | Read only. |
+| `table` | `string` | Read only. |
+| `valid` | `boolean \| undefined` | `false` when the database could not finish the index, e.g. after a failed `CREATE INDEX CONCURRENTLY`. The migrator drops it and makes it again. Read only. Optional. |
+
+
+---
+
+# SQLMigration
+
+- Kind: type
+- Import: `import { SQLMigration } from "shelving/db";`
+
+One SQL statement that `SQLMigrator.getMigrations()` returns.
+
+## Signatures
+
+```ts
+{
+	readonly sql: string;
+	readonly held: boolean;
+}
+```
+
+## Properties
+
+| Property | Type | Description |
+| --- | --- | --- |
+| `sql` | `string` | The SQL statement. Read only. |
+| `held` | `boolean` | `true` when `SQLMigrator.migrate()` holds the statement back: it drops a column or an index, and the `drop` option is off. Read only. |
+
+
+---
+
+# SQLMigratorOptions
+
+- Kind: interface
+- Import: `import { SQLMigratorOptions } from "shelving/db";`
+
+Allowed options for `SQLMigrator`.
+
+## Signatures
+
+```ts
+{
+	readonly drop?: boolean | undefined;
+}
+```
+
+## Properties
+
+| Property | Type | Description |
+| --- | --- | --- |
+| `drop` | `boolean \| undefined` | Run statements that drop a column or an index. - When this is off, `migrate()` holds back each `DROP COLUMN` and `DROP INDEX`, and `getMigrations()` marks them as `held`. - A column that changes to a type the database can not convert is dropped and added again. When this is off, both statements are held back, so the column keeps its old type and its data. Read only. Defaults to `false`. |
+
+
+---
+
 # SQLMigrator
 
 - Kind: class
@@ -5438,13 +6001,23 @@ Shared SQL migration logic that diffs collection schemas against live tables to 
 - A table has an `id` column, then one column for each top-level prop, the same layout that `SQLProvider` reads and writes.
 - Scalar props get a typed column. Arrays, dictionaries and nested data get a JSON column.
 - Prop columns allow `NULL`, so a column added to an existing table needs no default.
+- Indexes in `Collection.indexes`, and indexes from `INDEX()` in the list, are made when they are missing. An index that the migrator made, on a table it migrates, is dropped when no collection or `INDEX()` in the list declares it.
+- Statements that drop a column or an index only run with the `drop` option (see `SQLMigratorOptions`).
 - Subclasses implement backend-specific schema inspection and column definitions (e.g. SQLite, PostgreSQL).
 
 ## Signatures
 
 ```ts
-new SQLMigrator<T>()
+new SQLMigrator<T>(provider: T, { drop = false }: SQLMigratorOptions = {})
 ```
+
+## Parameters
+
+| Param | Type | Description |
+| --- | --- | --- |
+| `provider` | `T` |  |
+| `options` | `SQLMigratorOptions` | Defaults to `{}`. |
+| `.drop` | `boolean \| undefined` | Run statements that drop a column or an index. - When this is off, `migrate()` holds back each `DROP COLUMN` and `DROP INDEX`, and `getMigrations()` marks them as `held`. - A column that changes to a type the database can not convert is dropped and added again. When this is off, both statements are held back, so the column keeps its old type and its data. Read only. Defaults to `false`. |
 
 ## Returns
 
@@ -5452,10 +6025,18 @@ new SQLMigrator<T>()
 | --- | --- |
 | `SQLMigrator<T>` |  |
 
+## Properties
+
+| Property | Type | Description |
+| --- | --- | --- |
+| `drop` | `boolean` | Whether `migrate()` runs statements that drop a column or an index. Read only. |
+
 ## Methods
 
-- [SQLMigrator.migrate()](db/SQLMigrator/migrate.md): Run each statement from getMigrations() against the provider in order.
-- [SQLMigrator.getMigrations()](db/SQLMigrator/getMigrations.md): Compute the SQL statements needed to bring the tables into line with the given collection schemas, without executing them.
+- [SQLMigrator.migrate()](db/SQLMigrator/migrate.md): Run each statement from getMigrations() against the provider in order, except the statements that are held.
+- [SQLMigrator.migrateSQL()](db/SQLMigrator/migrateSQL.md): Run a named SQL step one time, for a change that migrate() can not make, e.g. to copy data into a new column.
+- [SQLMigrator.getMigrations()](db/SQLMigrator/getMigrations.md): Compute the SQL statements needed to bring the tables into line with the given collection schemas and indexes, without executing them.
+- [SQLMigrator.getCreateIndexQuery()](db/SQLMigrator/getCreateIndexQuery.md): Build the CREATE INDEX statement for an index on a collection.
 - [SQLMigrator.getCreateTableQuery()](db/SQLMigrator/getCreateTableQuery.md): Build the CREATE TABLE statement for a collection, with its id column and one column for each top-level prop.
 - [SQLMigrator.getCreateTableColumns()](db/SQLMigrator/getCreateTableColumns.md): Get the full set of columns for a collection's table: the id column, then one column for each top-level prop.
 
@@ -5467,12 +6048,32 @@ new SQLMigrator<T>()
 - Kind: method
 - Member of: `SQLMigrator`
 
-Run each statement from `getMigrations()` against the provider in order.
+Run each statement from `getMigrations()` against the provider in order, except the statements that are `held`.
 
 ## Signatures
 
 ```ts
-migrate(...collections: Collections): Promise<void>
+migrate(...declarations: ImmutableArray<DBDeclaration>): Promise<void>
+```
+
+
+---
+
+# SQLMigrator.migrateSQL()
+
+- Kind: method
+- Member of: `SQLMigrator`
+
+Run a named SQL step one time, for a change that `migrate()` can not make, e.g. to copy data into a new column.
+
+- Records the name in a `migration` table (made when it is missing). A step with a name that is in the table does not run again.
+- Records the name after the statements run. If a statement fails, the name is not recorded, so the step runs again next time.
+- The statements do not run in a transaction. Write each statement so it is safe to run again.
+
+## Signatures
+
+```ts
+migrateSQL(name: string, sql: string | ImmutableArray<string>): Promise<boolean>
 ```
 
 
@@ -5483,12 +6084,30 @@ migrate(...collections: Collections): Promise<void>
 - Kind: method
 - Member of: `SQLMigrator`
 
-Compute the SQL statements needed to bring the tables into line with the given collection schemas, without executing them.
+Compute the SQL statements needed to bring the tables into line with the given collection schemas and indexes, without executing them.
+
+- Lists every statement, also the statements that `migrate()` holds back (their `held` is `true`).
 
 ## Signatures
 
 ```ts
-getMigrations(...collections: Collections): Promise<readonly string[]>
+getMigrations(...declarations: ImmutableArray<DBDeclaration>): Promise<ImmutableArray<SQLMigration>>
+```
+
+
+---
+
+# SQLMigrator.getCreateIndexQuery()
+
+- Kind: method
+- Member of: `SQLMigrator`
+
+Build the `CREATE INDEX` statement for an index on a collection.
+
+## Signatures
+
+```ts
+getCreateIndexQuery(collection: Collection<string, Identifier, T>, index: DBIndex): string
 ```
 
 
@@ -5521,6 +6140,119 @@ Get the full set of columns for a collection's table: the `id` column, then one 
 
 ```ts
 getCreateTableColumns(collection: Collection<string, Identifier, T>): readonly SQLTableColumn[]
+```
+
+
+---
+
+# ConstraintsDBProvider
+
+- Kind: class
+- Import: `import { ConstraintsDBProvider } from "shelving/db";`
+- Extends: `ThroughDBProvider<I, T>`
+
+Database provider that checks each query against the declared indexes, with Firestore's strict rules, before it passes the query to its source.
+
+- Give it the collections and the indexes from `INDEX()`, the same list that a `DBMigrator` or `getFirestoreIndexes()` gets.
+- A query that no declared index covers throws a `RequiredError` that names the collection, the query and the index it needs, so you can copy the index into the code.
+- A query that filters or sorts on a key in `CollectionOptions.unindexed` throws a `RequiredError` too.
+- Use it in tests and development, to find a missing index before you deploy. PostgreSQL does not need it: its planner picks the indexes, and a query with no index is only slower. It adds a little time to each query.
+- It does not yet enforce unique indexes.
+
+Checks each query against the declared indexes before it passes the query to its source. Use it in tests and development, so a query with no index fails in `bun test`, and not in production after a deploy.
+
+## Things to know
+
+- Give it the same list that `DBMigrator.migrate()` and `getFirestoreIndexes()` get: the collections, and the indexes from `INDEX()`.
+- It uses Firestore's strict rules, so a query that passes here also has an index in Firestore.
+- A query with no index throws `RequiredError`. The message names the collection and the index that the query needs, so you can copy it into the code. The error also has `collection`, `query` and `index` fields.
+- A query that filters or sorts on a key in `CollectionOptions.unindexed` throws `RequiredError` too.
+- PostgreSQL does not need it. The planner picks the indexes, and a query with no index is only slower. Do not use it in production: it adds a little time to each query.
+- It does not enforce unique indexes yet.
+
+## Rules
+
+- A query with only equality filters (`key`, `key[]`, or a list of values) and no `$order` needs no composite index.
+- A query on one field (a filter, a `$order`, or both, on the same key) needs no composite index.
+- Any other query needs an index with every equality key first (in any order, and either direction), then the `$order` keys with their directions, then each range key that is not in `$order` (ascending, by name). Range filters are `key<`, `key<=`, `key>`, `key>=`, `!key` and a `!key` list.
+- A nearest query (`key~`) needs a vector index on the key, after every filter key.
+- `$limit` does not change the index.
+
+## Usage
+
+```ts
+import { COLLECTION, ConstraintsDBProvider, INDEX, MemoryDBProvider } from "shelving/db";
+import { BOOLEAN, NUMBER, STRING } from "shelving/schema";
+
+const POSTS = COLLECTION("posts", STRING, { owner: STRING, when: NUMBER, public: BOOLEAN }, { indexes: [["owner", "!when"]] });
+const INDEXES = [INDEX("posts", ["public", "!when"], "The newest public posts.")];
+
+const provider = new ConstraintsDBProvider(new MemoryDBProvider(), POSTS, ...INDEXES);
+
+await provider.getQuery(POSTS, { owner: "dave", $order: "!when" }); // Passes.
+await provider.getQuery(POSTS, { owner: "dave" }); // Passes: only equality filters.
+await provider.getQuery(POSTS, { owner: "dave", $order: "when" });
+// Throws RequiredError: Query on "posts" needs an index: INDEX("posts", ["owner", "when"])
+```
+
+Check one query without running it with `ConstraintsDBProvider.checkQuery()`.
+
+
+## Signatures
+
+```ts
+new ConstraintsDBProvider<I, T>(source: DBProvider<I, T>, ...declarations: ImmutableArray<DBDeclaration>)
+```
+
+## Parameters
+
+| Param | Type | Description |
+| --- | --- | --- |
+| `source` | `DBProvider<I, T>` |  |
+| `declarations` | `ImmutableArray<DBDeclaration>` |  |
+
+## Returns
+
+| Type | Description |
+| --- | --- |
+| `ConstraintsDBProvider<I, T>` |  |
+
+## Properties
+
+| Property | Type | Description |
+| --- | --- | --- |
+| `tables` | `ReadonlyMap<string, DBTable>` | Each declared collection by its name, with every index on its table. Read only. |
+
+## Examples
+
+```ts
+const provider = new ConstraintsDBProvider(new MemoryDBProvider(), POSTS, USERS, ...INDEXES);
+```
+
+## Methods
+
+- [ConstraintsDBProvider.checkQuery()](db/ConstraintsDBProvider/checkQuery.md): Check that a declared index covers a query.
+
+
+---
+
+# ConstraintsDBProvider.checkQuery()
+
+- Kind: method
+- Member of: `ConstraintsDBProvider`
+
+Check that a declared index covers a query.
+
+- A query with only equality filters (`key`, `key[]`, or a list of values) and no `$order` needs no composite index.
+- A query on one field (a filter or `$order`, or both, on the same key) needs no composite index.
+- Any other query needs an index with every equality key first (in any order), then the `$order` keys with their directions, then each range key that is not in `$order` (ascending, by name).
+- A nearest query (`key~`) needs a vector index on the key, after every filter key.
+- `$limit` does not change the index.
+
+## Signatures
+
+```ts
+checkQuery(collection: Collection<string, II, TT>, query: Query<Item<II, TT>> | undefined, caller: AnyCaller = this.checkQuery): void
 ```
 
 
@@ -6655,11 +7387,29 @@ const provider = new MockDBProvider();
 
 Abstract PostgreSQL provider with JSONB function support for nested keys, array containment, and array mutations.
 
+- Vectors use the pgvector `vector` type. A write binds a `VectorArray` as pgvector text (`[1,2,3]`), and a read turns a `VectorSchema` prop back into a `VectorArray`.
+- A nearest sort (`key~`) sorts by pgvector's inner product (`<#>`), so the highest dot product comes first, the same as `sortNearestItems()`.
+
 The abstract SQL provider for PostgreSQL. `PostgresProvider` extends `SQLProvider` with PostgreSQL-specific behaviour: `jsonb` operators for nested keys, array filters and array updates. Use `PostgresMigrator` to make the tables.
 
 It is abstract — a concrete subclass implements `exec()` against a specific PostgreSQL driver.
 
 Nested keys such as `sub.num` work in filters, orders and updates. The path binds as a `text[]` value and the compared or written value binds as `jsonb`, so nested numbers compare and sort as numbers.
+
+## Vectors
+
+Vectors use the [pgvector](https://github.com/pgvector/pgvector) `vector` type. `PostgresMigrator` makes a `vector(size)` column for each `VectorSchema` prop.
+
+- A write binds a `VectorArray` as pgvector text, e.g. `'[1,2,3]'::vector`.
+- A read turns each `VectorSchema` prop back into a `VectorArray`.
+- A nearest query (`key~`) sorts with `ORDER BY "key" <#> $1::vector`: the highest dot product comes first, the same as `MemoryDBProvider`. Rows with no vector are left out. Give the query a `$limit`.
+- Declare an index on the vector prop, so `PostgresMigrator` makes an HNSW index and a nearest query does not read every row.
+
+```ts
+const DOCS = COLLECTION("docs", STRING, { title: STRING, embedding: VECTOR(768) }, { indexes: [["embedding"]] });
+await new PostgresMigrator(provider).migrate(DOCS);
+const nearest = await provider.getQuery(DOCS, { "embedding~": embedding, $limit: 10 });
+```
 
 ## Usage
 
@@ -7074,6 +7824,7 @@ new SQLProvider<I, T>()
 ## Methods
 
 - [SQLProvider.exec()](db/SQLProvider/exec.md): Execute an SQL query built from a template literal and return the resulting rows.
+- [SQLProvider.reserve()](db/SQLProvider/reserve.md): Run a callback with a provider that sends every query on one database connection, e.g. to hold a session lock.
 - [SQLProvider.sql()](db/SQLProvider/sql.md): Define an SQL fragment using Javascript template literal format.
 - [SQLProvider.sqlIdentifier()](db/SQLProvider/sqlIdentifier.md): Define an SQL fragment for an escaped identifier, e.g. "myTable".
 - [SQLProvider.sqlExtract()](db/SQLProvider/sqlExtract.md): Define an SQL fragment that extracts a value at a key for comparison, e.g. "a" #>> {"b","c"} in Postgres.
@@ -7083,9 +7834,11 @@ new SQLProvider<I, T>()
 - [SQLProvider.sqlUpdate()](db/SQLProvider/sqlUpdate.md): Define an SQL fragment for a single update action.
 - [SQLProvider.sqlColumn()](db/SQLProvider/sqlColumn.md): Define an SQL fragment for a column that an expression reads, qualified with its table when one is given.
 - [SQLProvider.sqlValues()](db/SQLProvider/sqlValues.md): Define an SQL fragment for VALUES syntax, e.g. ("a", "b") VALUES (1, 2).
+- [SQLProvider.sqlValue()](db/SQLProvider/sqlValue.md): Define an SQL fragment for a value that a write stores in a column, e.g. $1.
 - [SQLProvider.sqlWriteClauses()](db/SQLProvider/sqlWriteClauses.md): Define an SQL fragment for the clauses that select the rows an UPDATE or DELETE writes to.
 - [SQLProvider.sqlClauses()](db/SQLProvider/sqlClauses.md): Define an SQL fragment for the WHERE, ORDER BY and LIMIT clauses of a query, e.g. WHERE x = 1 ORDER BY "name" LIMIT 0, 50.
 - [SQLProvider.sqlWhere()](db/SQLProvider/sqlWhere.md): Define an SQL fragment for a WHERE clause, e.g. WHERE x = 1 AND y <= 100.
+- [SQLProvider.sqlNearest()](db/SQLProvider/sqlNearest.md): Define an SQL fragment that sorts by a nearest sort (key~), for the ORDER BY clause.
 - [SQLProvider.sqlFilter()](db/SQLProvider/sqlFilter.md): Define an SQL fragment for a single filter clause on a column, e.g. x = 1 or x IN (1, 2).
 - [SQLProvider.sqlOrder()](db/SQLProvider/sqlOrder.md): Define an SQL fragment for an ORDER BY clause, e.g. ORDER BY "a" ASC, "b" DESC.
 - [SQLProvider.sqlSort()](db/SQLProvider/sqlSort.md): Define an SQL fragment for an individual column in an ORDER BY, e.g. "a" ASC.
@@ -7105,6 +7858,24 @@ Execute an SQL query built from a template literal and return the resulting rows
 
 ```ts
 exec(strings: TemplateStringsArray, ...values: ImmutableArray<unknown>): Promise<ImmutableArray<X>>
+```
+
+
+---
+
+# SQLProvider.reserve()
+
+- Kind: method
+- Member of: `SQLProvider`
+
+Run a callback with a provider that sends every query on one database connection, e.g. to hold a session lock.
+
+- The base implementation calls the callback with this provider. A provider with a pool of connections overrides it to reserve one connection, and releases it when the callback ends.
+
+## Signatures
+
+```ts
+reserve(callback: (provider: this) => Promise<X>): Promise<X>
 ```
 
 
@@ -7258,6 +8029,23 @@ sqlValues(data: Data): SQLFragment
 
 ---
 
+# SQLProvider.sqlValue()
+
+- Kind: method
+- Member of: `SQLProvider`
+
+Define an SQL fragment for a value that a write stores in a column, e.g. `$1`.
+- The base implementation binds the value as it is. Subclasses override it to bind a value in a special format, e.g. a vector.
+
+## Signatures
+
+```ts
+sqlValue(value: unknown): SQLFragment
+```
+
+
+---
+
 # SQLProvider.sqlWriteClauses()
 
 - Kind: method
@@ -7301,11 +8089,29 @@ sqlClauses(query: Query<Item>): void
 Define an SQL fragment for a `WHERE` clause, e.g. ` WHERE x = 1 AND y <= 100`.
 
 - Returns an empty fragment when the query has no filters.
+- A nearest sort (`key~`) adds a filter that leaves out rows with no vector at `key`, the same as `sortNearestItems()`.
 
 ## Signatures
 
 ```ts
 sqlWhere(query: Query<Item>): void
+```
+
+
+---
+
+# SQLProvider.sqlNearest()
+
+- Kind: method
+- Member of: `SQLProvider`
+
+Define an SQL fragment that sorts by a nearest sort (`key~`), for the `ORDER BY` clause.
+- The base implementation throws, because standard SQL can not sort by a vector. Subclasses override it, e.g. `PostgresProvider` with pgvector.
+
+## Signatures
+
+```ts
+sqlNearest(nearest: QueryNearest): SQLFragment
 ```
 
 
@@ -7334,6 +8140,7 @@ sqlFilter({ key, operator, value }: QueryFilter): SQLFragment
 
 Define an SQL fragment for an `ORDER BY` clause, e.g. ` ORDER BY "a" ASC, "b" DESC`.
 - Returns an empty fragment when the query has no orders.
+- A nearest sort (`key~`) sorts with `sqlNearest()`.
 - Nested keys (multi-segment) throw `UnsupportedError`.
 
 ## Signatures
@@ -9590,6 +10397,25 @@ const provider = new FirestoreProvider({
 });
 ```
 
+## Index config from code
+
+`getFirestoreIndexes()` makes Firestore's index config from the same collections and indexes that a `DBMigrator` reads: `CollectionOptions.indexes`, `CollectionOptions.unindexed`, and `INDEX()`. It returns plain data, so a script can save it as JSON for Terraform or another deploy tool.
+
+```ts
+import { getFirestoreIndexes } from "shelving/firebase";
+
+const { indexes, fields } = getFirestoreIndexes(USERS, POSTS, SEARCH, ...INDEXES);
+await Bun.write("infra/firestore-indexes.json", JSON.stringify(indexes, null, "\t"));
+await Bun.write("infra/firestore-fields.json", JSON.stringify(fields, null, "\t"));
+```
+
+- Each index is `{ name, why, collection, fields }`. Each field is `{ field, order: "ASCENDING" | "DESCENDING" }`, `{ field, array: "CONTAINS" }` (from a `"key[]"` key) or `{ field, vector: size }` (from a `VectorSchema` prop). The `id` key is `__name__`, and a nested key is a dotted path.
+- Firestore makes a single-field index for each field on its own, so an index with one key is left out. An index on a vector is always kept.
+- Firestore adds `__name__` before a vector field, so the config lists it too. Then a plan does not want to replace the index each time.
+- `fields` lists each key in `CollectionOptions.unindexed` as `{ collection, field, why }`: a field with its single-field indexes turned off, which makes writes cheaper.
+- It throws `UnsupportedError` for an index that Firestore can not make: a unique index, two `key[]` keys, two vectors, a vector that is not the last key or has a direction, or a vector bigger than 2048.
+- Use `ConstraintsDBProvider` from `shelving/db` in tests, to check that each query has an index before you deploy.
+
 ## Behaviour notes
 
 - **Ids**: `DBProvider.addItem()` generates a random 20-character id client-side and commits with an `exists: false` precondition, so it fails rather than overwriting on the (vanishingly unlikely) collision.
@@ -9615,6 +10441,7 @@ This wraps `bun test ./modules/firebase` in `firebase emulators:exec`, which sta
 
 ## Functions
 
+- [getFirestoreIndexes()](firebase/getFirestoreIndexes.md): Get the Firestore index config for a set of collections and indexes, as plain data you can save as JSON (e.g. for Terraform).
 - [toFirestoreValue()](firebase/toFirestoreValue.md): Convert a data value to its Firestore REST API JSON representation.
 - [toFirestoreVector()](firebase/toFirestoreVector.md): Convert a VectorArray to a Firestore vector value, for a vector field or a findNearest query.
 - [toFirestoreFields()](firebase/toFirestoreFields.md): Convert a data object to Firestore REST API document fields.
@@ -9628,9 +10455,13 @@ This wraps `bun test ./modules/firebase` in `firebase emulators:exec`, which sta
 ## Interfaces
 
 - [FirestoreProviderOptions](firebase/FirestoreProviderOptions.md): Options for FirestoreProvider.
+- [FirestoreIndex](firebase/FirestoreIndex.md): Firestore composite index, as getFirestoreIndexes() returns it.
+- [FirestoreExemption](firebase/FirestoreExemption.md): Firestore field with its single-field indexes turned off, as getFirestoreIndexes() returns it.
+- [FirestoreIndexConfig](firebase/FirestoreIndexConfig.md): Firestore index config, as getFirestoreIndexes() returns it.
 
 ## Types
 
+- [FirestoreIndexField](firebase/FirestoreIndexField.md): One field of a Firestore composite index, as getFirestoreIndexes() returns it.
 - [FirestoreValue](firebase/FirestoreValue.md): JSON representation of a single value in the Firestore REST API.
 - [FirestoreFields](firebase/FirestoreFields.md): JSON representation of the fields of a Firestore document in the Firestore REST API.
 
@@ -9710,6 +10541,156 @@ new FirestoreProvider<I, T>(options: FirestoreProviderOptions)
 ```ts
 const provider = new FirestoreProvider({ project: "my-project", token: () => auth.getAccessToken() });
  const id = await provider.addItem(users, { name: "Dave" });
+```
+
+
+---
+
+# FirestoreIndexField
+
+- Kind: type
+- Import: `import { FirestoreIndexField } from "shelving/firebase";`
+
+One field of a Firestore composite index, as `getFirestoreIndexes()` returns it.
+
+- `order` is a sorted field, `array` is an `array-contains` field, and `vector` is a vector field with its number of dimensions.
+
+## Signatures
+
+```ts
+| { readonly field: string; readonly order: "ASCENDING" | "DESCENDING" }
+	| { readonly field: string; readonly array: "CONTAINS" }
+	| { readonly field: string; readonly vector: number }
+```
+
+
+---
+
+# FirestoreIndex
+
+- Kind: interface
+- Import: `import { FirestoreIndex } from "shelving/firebase";`
+
+Firestore composite index, as `getFirestoreIndexes()` returns it.
+
+## Signatures
+
+```ts
+{
+	readonly name: string;
+	readonly why?: string | undefined;
+	readonly collection: string;
+	readonly fields: ImmutableArray<FirestoreIndexField>;
+}
+```
+
+## Properties
+
+| Property | Type | Description |
+| --- | --- | --- |
+| `name` | `string` | The name of the index, the same as `DBIndex.name`. Use it as a stable key, e.g. in Terraform. Read only. |
+| `why` | `string \| undefined` | Why the index exists, from `DBIndex.why`. Read only. Optional. |
+| `collection` | `string` | The collection that the index is on. Read only. |
+| `fields` | `ImmutableArray<FirestoreIndexField>` | The fields of the index, in order. Read only. |
+
+
+---
+
+# FirestoreExemption
+
+- Kind: interface
+- Import: `import { FirestoreExemption } from "shelving/firebase";`
+
+Firestore field with its single-field indexes turned off, as `getFirestoreIndexes()` returns it.
+
+## Signatures
+
+```ts
+{
+	readonly collection: string;
+	readonly field: string;
+	readonly why: string;
+}
+```
+
+## Properties
+
+| Property | Type | Description |
+| --- | --- | --- |
+| `collection` | `string` | The collection that the field is in. Read only. |
+| `field` | `string` | The path of the field, with dots for a nested field. Read only. |
+| `why` | `string` | Why no query reads the field, from `CollectionOptions.unindexed`. Read only. |
+
+
+---
+
+# FirestoreIndexConfig
+
+- Kind: interface
+- Import: `import { FirestoreIndexConfig } from "shelving/firebase";`
+
+Firestore index config, as `getFirestoreIndexes()` returns it.
+
+## Signatures
+
+```ts
+{
+	readonly indexes: ImmutableArray<FirestoreIndex>;
+	readonly fields: ImmutableArray<FirestoreExemption>;
+}
+```
+
+## Properties
+
+| Property | Type | Description |
+| --- | --- | --- |
+| `indexes` | `ImmutableArray<FirestoreIndex>` | The composite indexes to make. Read only. |
+| `fields` | `ImmutableArray<FirestoreExemption>` | The fields to make with no single-field indexes. Read only. |
+
+
+---
+
+# getFirestoreIndexes()
+
+- Kind: function
+- Import: `import { getFirestoreIndexes } from "shelving/firebase";`
+
+Get the Firestore index config for a set of collections and indexes, as plain data you can save as JSON (e.g. for Terraform).
+
+- `"key"` is an `ASCENDING` field, `"!key"` is `DESCENDING`, `"key[]"` is an `array-contains` field, and a `VectorSchema` prop is a vector field. The `id` key is `__name__`.
+- Firestore makes a single-field index for each field on its own, so an index with one key is left out. An index on one vector is kept, because Firestore never makes a vector index on its own.
+- Firestore adds `__name__` before a vector field, so the config lists it too, and a plan does not want to replace the index.
+- The keys in `CollectionOptions.unindexed` become the `fields` list: fields with no single-field indexes.
+
+## Signatures
+
+```ts
+getFirestoreIndexes(...declarations: ImmutableArray<DBDeclaration>): FirestoreIndexConfig
+```
+
+## Parameters
+
+| Param | Type | Description |
+| --- | --- | --- |
+| `declarations` | `ImmutableArray<DBDeclaration>` | The collections, and indexes from `INDEX()`. |
+
+## Returns
+
+| Type | Description |
+| --- | --- |
+| `FirestoreIndexConfig` | The composite indexes and the field exemptions. |
+
+## Throws
+
+| Type | Description |
+| --- | --- |
+| `unknown` | `RequiredError` if an index is on a table that no collection in the list has, or a key is not a prop of the collection. |
+| `unknown` | `UnsupportedError` if Firestore can not make an index: a unique index, more than one `key[]` key, more than one vector, a vector that is not the last key, a vector with a direction, or a vector bigger than 2048. |
+
+## Examples
+
+```ts
+await Bun.write("firestore-indexes.json", JSON.stringify(getFirestoreIndexes(USERS, POSTS).indexes, null, "\t"));
 ```
 
 
@@ -20848,11 +21829,12 @@ Register the `SQLMigrator` contract test suite against a migrator and its real d
 
 - Call it after the migrator made the `BASICS_COLLECTION` and `PEOPLE_COLLECTION` tables, so the first test can check that they need no changes.
 - The other tests drop and make a `migrated` table, then change it with three versions of a collection, and check that the provider can still read and write it.
+- The tests also make and drop indexes, check that drops are held back without the `drop` option, and run a step with `SQLMigrator.migrateSQL()`.
 
 ## Signatures
 
 ```ts
-testSQLMigrator(name: string, createMigrator: () => SQLMigrator<SQLProvider<string>> | PromiseLike<SQLMigrator<SQLProvider<string>>>): void
+testSQLMigrator(name: string, createMigrator: (options?: SQLMigratorOptions) => SQLMigrator<SQLProvider<string>> | PromiseLike<SQLMigrator<SQLProvider<string>>>): void
 ```
 
 ## Parameters
@@ -20860,12 +21842,12 @@ testSQLMigrator(name: string, createMigrator: () => SQLMigrator<SQLProvider<stri
 | Param | Type | Description |
 | --- | --- | --- |
 | `name` | `string` | Name for the migrator, used in the `describe` block. |
-| `createMigrator` | `() => SQLMigrator<SQLProvider<string>> \| PromiseLike<SQLMigrator<SQLProvider<string>>>` | Create (or return) the migrator to test. |
+| `createMigrator` | `(options?: SQLMigratorOptions) => SQLMigrator<SQLProvider<string>> \| PromiseLike<SQLMigrator<SQLProvider<string>>>` | Create a migrator for the database with the given options. |
 
 ## Examples
 
 ```ts
-testSQLMigrator("SQLiteMigrator", () => new SQLiteMigrator(provider));
+testSQLMigrator("SQLiteMigrator", options => new SQLiteMigrator(provider, options));
 ```
 
 

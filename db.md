@@ -57,6 +57,7 @@ Providers are layered wrappers. Each takes a `source` and delegates to it, inter
 
 - **`MemoryDBProvider`** — fully in-memory, ideal for testing and as a lightweight standalone store.
 - **`ValidationDBProvider`** — validates data in and out using the collection's schema. Throws `ValueError` on bad data from the backend.
+- **`ConstraintsDBProvider`** — checks in tests that a declared index covers each query, with Firestore's strict rules. Throws `RequiredError` that names the index a query needs.
 - **`ThroughDBProvider`** — identity wrapper; extend this to intercept only specific methods (e.g. `DebugDBProvider`).
 - **`SQLiteProvider`** / **`PostgresProvider`** — SQL-backed abstract providers. Concrete subclasses bind them to a specific driver.
 
@@ -64,7 +65,7 @@ Cloud providers live in the `shelving/cloudflare` and `shelving/firebase` siblin
 
 ### Migrations
 
-`DBMigrator` is an abstract base for schema migrations. SQL-backed providers ship `SQLiteMigrator` and `PostgresMigrator`, which implement `DBMigrator.migrate()` to create or alter tables to match the current collection schemas.
+`DBMigrator` is an abstract base for schema migrations. SQL-backed providers ship `SQLiteMigrator` and `PostgresMigrator`, which implement `DBMigrator.migrate()` to create or alter tables to match the current collection schemas, and to make the indexes that each collection declares in `CollectionOptions.indexes`, or that `INDEX()` declares outside a collection. They hold back drops unless you set the `drop` option.
 
 ## Usage
 
@@ -136,6 +137,12 @@ See the `shelving/react` module for full usage.
 ## Functions
 
 - [COLLECTION()](db/COLLECTION.md): Create a Collection from a name, an identifier schema, and a data schema.
+- [getDBTables()](db/getDBTables.md): Get each collection in a list of collections and indexes, with every index on its table.
+- [INDEX()](db/INDEX.md): Declare an index outside a collection, on the table of a collection with this name.
+- [UNIQUE()](db/UNIQUE.md): Declare a unique index outside a collection, on the table of a collection with this name.
+- [formatDBIndexKeys()](db/formatDBIndexKeys.md): Format the keys of an index back into the $order syntax, e.g. ["owner", "!when", "tags[]"].
+- [isDBIndex()](db/isDBIndex.md): Is an unknown value a DBIndex?
+- [isDBIndexName()](db/isDBIndexName.md): Is an index name one that shelving makes, so a migrator owns it?
 - [replayOperations()](db/replayOperations.md): Replay a list of database operations onto a provider, re-issuing each one in order.
 
 ## Classes
@@ -151,6 +158,7 @@ See the `shelving/react` module for full usage.
 - [PostgresMigrator](db/PostgresMigrator.md): PostgreSQL migrator that inspects the live schema via pg_catalog tables to diff and migrate columns.
 - [SQLiteMigrator](db/SQLiteMigrator.md): SQLite (and Cloudflare D1) migrator that uses sqlite_master as the schema source of truth.
 - [SQLMigrator](db/SQLMigrator.md): Shared SQL migration logic that diffs collection schemas against live tables to produce migration statements.
+- [ConstraintsDBProvider](db/ConstraintsDBProvider.md): Database provider that checks each query against the declared indexes, with Firestore's strict rules, before it passes the query to its source.
 - [DBProvider](db/DBProvider.md): Provider with a fully asynchronous interface for database access.
 - [DebugDBProvider](db/DebugDBProvider.md): Database provider that logs every operation it performs to the console for debugging.
 - [MemoryDBProvider](db/MemoryDBProvider.md): Synchronous in-memory database provider, storing each collection in a MemoryTable.
@@ -169,8 +177,17 @@ See the `shelving/react` module for full usage.
 - [ItemStore](db/ItemStore.md): Store that fetches and tracks a single item by ID in a collection from a database provider.
 - [QueryStore](db/QueryStore.md): Store that runs a query against a collection from a database provider and tracks its matching items.
 
+## Interfaces
+
+- [CollectionOptions](db/CollectionOptions.md): Allowed options for Collection.
+- [DBTable](db/DBTable.md): One collection and every index on its table, as getDBTables() returns it.
+- [DBIndex](db/DBIndex.md): Database index on one or more keys of a table.
+- [SQLMigratorOptions](db/SQLMigratorOptions.md): Allowed options for SQLMigrator.
+
 ## Types
 
+- [CollectionIndexKeys](db/CollectionIndexKeys.md): Keys of an index on a collection, in order, in the same syntax as $order in a Query.
+- [CollectionIndex](db/CollectionIndex.md): Index that a collection declares in CollectionOptions.indexes: a list of keys, or an object with the keys and options.
 - [CollectionName](db/CollectionName.md): Extract the string name from a Collection instance.
 - [CollectionIdentifier](db/CollectionIdentifier.md): Extract the Identifier type from a Collection instance.
 - [CollectionData](db/CollectionData.md): Extract the Data type from a Collection instance.
@@ -180,8 +197,12 @@ See the `shelving/react` module for full usage.
 - [Collections](db/Collections.md): A readonly array of Collection instances, optionally narrowed to a standardised Identifier and Data type.
 - [CollectionNames](db/CollectionNames.md): Extract the union of string collection names from a Collections type.
 - [CollectionsDatabase](db/CollectionsDatabase.md): Convert a Collections array type to a database-style object mapping in { name: data } format.
+- [DBDeclaration](db/DBDeclaration.md): Something that declares database structure: a collection (with its own indexes), or an index outside a collection (see INDEX()).
+- [DBIndexKey](db/DBIndexKey.md): One key of a DBIndex, with its mode.
 - [SQLTableColumn](db/SQLTableColumn.md): Column definition in a live SQL table, pairing a column name with its raw definition statement.
 - [SQLTable](db/SQLTable.md): Existing SQL table schema keyed by column name, as read back from the database.
+- [SQLTableIndex](db/SQLTableIndex.md): Index in a live SQL table that a migrator owns, as read back from the database.
+- [SQLMigration](db/SQLMigration.md): One SQL statement that SQLMigrator.getMigrations() returns.
 - [MockDBCall](db/MockDBCall.md): Structured log entry recording one operation performed through a MockDBProvider.
 - [DBOperation](db/DBOperation.md): Structured log entry recording a single database operation performed through a RecordingDBProvider.
 - [DBOperations](db/DBOperations.md): Readonly array of DBOperation entries, e.g. the log recorded by a RecordingDBProvider.

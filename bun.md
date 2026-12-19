@@ -72,6 +72,10 @@ bun run postgres
 
 Tables must exist before the provider can read or write. `PostgresMigrator.migrate()` inspects the live schema and issues the minimum `CREATE TABLE` or `ALTER TABLE` statements needed to match your collection definitions.
 
+The suite also tests vectors, so the server needs the pgvector extension (on Debian or Ubuntu, `apt-get install postgresql-16-pgvector`).
+
+`BunPostgresProvider.reserve()` reserves one connection from the `Bun.SQL` pool for a callback. `PostgresMigrator` uses it to hold its advisory lock.
+
 
 ## Classes
 

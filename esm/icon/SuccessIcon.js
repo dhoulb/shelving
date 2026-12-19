@@ -1,1 +1,1 @@
-import{pa}from"../chunk-31sa2acv.js";export{pa as SuccessIcon};
+import{ya}from"../chunk-qj0gqm0f.js";export{ya as SuccessIcon};
