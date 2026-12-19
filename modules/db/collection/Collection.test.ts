@@ -6,8 +6,13 @@ import {
 	CollectionItemsSchema,
 	CollectionQueryItemsSchema,
 	CollectionQuerySchema,
+	type DBIndex,
+	getDBTables,
+	INDEX,
 } from "shelving/db";
-import { NULLABLE, OPTIONAL, STRING, UpdatesSchema } from "shelving/schema";
+import { RequiredError } from "shelving/error";
+import { ARRAY, NULLABLE, NUMBER, OPTIONAL, STRING, UpdatesSchema } from "shelving/schema";
+import type { ImmutableArray } from "shelving/util/array";
 import type { Item, Items } from "shelving/util/item";
 import type { Query, QueryItems } from "shelving/util/query";
 import { getSource } from "shelving/util/source";
@@ -68,5 +73,103 @@ describe("Collection", () => {
 		expect(getSource(CollectionItemSchema, NULLABLE(USERS.item))).toBe(USERS.item);
 		expect(getSource(CollectionItemsSchema, OPTIONAL(USERS.items))).toBe(USERS.items);
 		expect(getSource(CollectionItemSchema, USERS.items)).toBe(undefined);
+	});
+});
+
+describe("Collection.indexes", () => {
+	const PROPS = { owner: STRING, when: NUMBER, username: STRING, tags: ARRAY(STRING) };
+	test("TypeScript", () => {
+		const i1: ImmutableArray<DBIndex> = COLLECTION("posts", STRING, PROPS, { indexes: [["owner", "!when", "tags[]"]] }).indexes;
+		// @ts-expect-error A key must be a prop of the collection.
+		COLLECTION("posts", STRING, PROPS, { indexes: [["nope"]] });
+		// @ts-expect-error Only an array prop can have a `[]` key.
+		COLLECTION("posts", STRING, PROPS, { indexes: [["owner[]"]] });
+		// @ts-expect-error An unindexed key must be a prop of the collection.
+		COLLECTION("posts", STRING, PROPS, { unindexed: { nope: "No." } });
+	});
+	test("is empty when the collection declares no indexes", () => {
+		expect(USERS.indexes).toEqual([]);
+	});
+	test("names each index from the table, the keys and the directions", () => {
+		const POSTS = COLLECTION("posts", STRING, PROPS, { indexes: [["owner", "!when"], { keys: ["username"], unique: true }] });
+		expect(POSTS.indexes).toEqual([
+			{
+				name: "shelving_posts_owner_when_desc",
+				table: "posts",
+				keys: [
+					{ key: ["owner"], mode: "asc" },
+					{ key: ["when"], mode: "desc" },
+				],
+				unique: false,
+			},
+			{ name: "shelving_posts_username_unique", table: "posts", keys: [{ key: ["username"], mode: "asc" }], unique: true },
+		]);
+	});
+	test("keeps why, and names an array key", () => {
+		const POSTS = COLLECTION("posts", STRING, PROPS, { indexes: [{ keys: ["tags[]", "!when"], why: "Posts with a tag." }] });
+		expect(POSTS.indexes).toEqual([
+			{
+				name: "shelving_posts_tags_contains_when_desc",
+				table: "posts",
+				keys: [
+					{ key: ["tags"], mode: "contains" },
+					{ key: ["when"], mode: "desc" },
+				],
+				unique: false,
+				why: "Posts with a tag.",
+			},
+		]);
+	});
+	test("has the same name as an index from INDEX()", () => {
+		const POSTS = COLLECTION("posts", STRING, PROPS, { indexes: [["owner", "!when"]] });
+		expect(POSTS.indexes[0]).toEqual(INDEX("posts", ["owner", "!when"]));
+	});
+	test("keeps a long name within 63 bytes, and different from other long names", () => {
+		const LONG = COLLECTION(
+			"a_very_long_collection_name_that_goes_on_and_on",
+			STRING,
+			{ first_long_key: STRING, second_long_key: STRING },
+			{
+				indexes: [
+					["first_long_key", "second_long_key"],
+					["second_long_key", "first_long_key"],
+				],
+			},
+		);
+		const [a, b] = LONG.indexes.map(i => i.name);
+		expect(new TextEncoder().encode(a!).length).toBeLessThanOrEqual(63);
+		expect(a).toStartWith("shelving_a_very_long");
+		expect(a).not.toBe(b);
+	});
+	test("throws when an index has no keys", () => {
+		expect(() => COLLECTION("posts", STRING, PROPS, { indexes: [[]] })).toThrow(RequiredError);
+	});
+});
+
+describe("Collection.unindexed", () => {
+	test("is empty when the collection declares no unindexed keys", () => {
+		expect(USERS.unindexed).toEqual({});
+	});
+	test("keeps each key with why", () => {
+		expect(COLLECTION("users", STRING, { name: STRING, info: STRING }, { unindexed: { info: "No query reads it." } }).unindexed).toEqual({
+			info: "No query reads it.",
+		});
+	});
+});
+
+describe("getDBTables()", () => {
+	const POSTS = COLLECTION("posts", STRING, { owner: STRING, when: NUMBER }, { indexes: [["owner", "!when"]] });
+	test("joins each external index to the collection for its table", () => {
+		const external = INDEX("posts", ["!when"]);
+		expect(getDBTables([USERS, external, POSTS])).toEqual([
+			{ collection: USERS, indexes: [] },
+			{ collection: POSTS, indexes: [POSTS.indexes[0]!, external] },
+		]);
+	});
+	test("lists an index with the same name one time", () => {
+		expect(getDBTables([POSTS, INDEX("posts", ["owner", "!when"])])).toEqual([{ collection: POSTS, indexes: POSTS.indexes }]);
+	});
+	test("throws for an index on a table that no collection in the list has", () => {
+		expect(() => getDBTables([USERS, INDEX("posts", ["owner"])])).toThrow(RequiredError);
 	});
 });

@@ -1,12 +1,12 @@
 # Migrations
 
-Schema migration for SQL-backed database providers. `DBMigrator` and its subclasses compare a provider's live table schema against your `Collection` definitions and emit the SQL statements needed to bring them in sync — creating missing tables, and adding, dropping or changing columns.
+Schema migration for SQL-backed database providers. `DBMigrator` and its subclasses compare a provider's live table schema against your `Collection` definitions and emit the SQL statements needed to bring them in sync — creating missing tables, adding, dropping or changing columns, and making or dropping indexes.
 
 ## Concepts
 
 ### DBMigrator
 
-`DBMigrator` is the abstract base class. It holds a reference to the provider and declares one method: `DBMigrator.migrate()`. Concrete subclasses implement `migrate` to inspect the live schema and run the required SQL.
+`DBMigrator` is the abstract base class. It holds a reference to the provider and declares one method: `DBMigrator.migrate()`. Concrete subclasses implement `migrate` to inspect the live schema and run the required SQL. `migrate()` takes the collections, and the indexes that `INDEX()` declares outside a collection, in one list. It reads the other indexes from `Collection.indexes`.
 
 ### SQLMigrator
 
@@ -16,16 +16,53 @@ Schema migration for SQL-backed database providers. `DBMigrator` and its subclas
 - For each collection, calls `getTable(name)` to read the current column definitions.
 - Compares the live columns against the desired columns derived from the collection schema.
 - Runs `CREATE TABLE` for new tables, `ALTER TABLE … ADD COLUMN` for new columns, and `ALTER TABLE … DROP COLUMN` for removed columns.
+- Makes the missing indexes, and drops the indexes that it made before but that no collection or `INDEX()` in the list declares.
 
 `SQLMigrator` only supports integer (`number` with `step: 1`) and string identifiers. A table has an `id` column, then one column for each top-level prop: the same layout that `SQLProvider` reads and writes. Prop columns allow `NULL`, so a new column needs no default.
 
+### Indexes
+
+A collection declares its indexes in `CollectionOptions.indexes`. Write the keys in the same syntax as `$order` in a query: a `!` prefix makes a key descending. `INDEX()` and `UNIQUE()` declare an index outside a collection: give it to `migrate()` with the collections.
+
+- An index from `INDEX()` must be on the table of a collection in the same list. Else `migrate()` throws a `RequiredError`, because the migrator needs the collection's schema to make the index.
+- An index has the same name when you declare it on a collection or with `INDEX()`. The migrator does not drop an index that either one declares.
+- A `[]` suffix (e.g. `"tags[]"`) indexes each item of an array. `PostgresMigrator` makes a GIN index for one array key alone. An array key with other keys, and any array key in SQLite, throws `UnsupportedError`.
+
+- The migrator names each index from the table, the keys, the directions and `unique`, e.g. `shelving_posts_owner_when_desc`. A name longer than 63 bytes is cut and gets a hash, so it stays unique.
+- The `shelving_` prefix marks the indexes that the migrator owns. It never drops a primary key, a constraint, or an index that you made with another name.
+- The migrator only checks the indexes on the tables of the collections that you give it. An index on another table stays.
+- A changed index has a new name, so the migrator makes the new index and drops the old one.
+
+### Safe drops
+
+`SQLMigratorOptions.drop` is `false` by default. Then `migrate()` holds back every statement that drops data:
+
+- `DROP COLUMN` for a prop that you removed.
+- `DROP INDEX` for an index that is no longer declared.
+- A column that changes to a type the database can not convert. The migrator must drop the column and add it again, so it holds back both statements. The column keeps its old type and its data.
+
+`SQLMigrator.getMigrations()` still lists these statements, with `held: true`. Read them, then run the migrator again with `drop: true` when you are sure.
+
+```ts
+const migrator = new PostgresMigrator(provider, { drop: true });
+```
+
+### One-off SQL steps
+
+`SQLMigrator.migrateSQL()` runs a named SQL step one time, for a change that `migrate()` can not make, e.g. to copy data into a new column. It records the name in a `migration` table. A step with a name that is in the table does not run again. The step does not run in a transaction, so write each statement so that it is safe to run again.
+
 ### SQLiteMigrator
 
-Targets SQLite and Cloudflare D1. Tables are created with `STRICT` mode. Numbers are `INTEGER` or `REAL`, booleans are `INTEGER`, and JSON props are `TEXT` with a `json_valid()` check. Reads the live schema from `sqlite_master`. A changed column is dropped and added again, so its data is lost.
+Targets SQLite and Cloudflare D1. Tables are created with `STRICT` mode. Numbers are `INTEGER` or `REAL`, booleans are `INTEGER`, and JSON props are `TEXT` with a `json_valid()` check. Reads the live schema from `sqlite_master`. A changed column is dropped and added again, so its data is lost (only with `drop: true`). Indexes use `CREATE INDEX IF NOT EXISTS`. Vector and array (`key[]`) indexes are not supported.
 
 ### PostgresMigrator
 
 Targets PostgreSQL. Types match what Bun's client reads back: `text`, `integer`, `double precision`, `boolean`, and `jsonb` for JSON props. Dates are `text`. String ids get a random UUID default, so `DBProvider.addItem()` works. Reads the live schema from `pg_catalog`. Supports in-place `ALTER COLUMN TYPE` for compatible numeric and string type changes rather than drop-and-add.
+
+- **Indexes** use `CREATE INDEX CONCURRENTLY`, so writes do not stop while an index builds. This can not run in a transaction, so the migrator runs each statement on its own. If a build fails, PostgreSQL keeps an invalid index. The next run drops it and builds it again.
+- **Vectors.** A `VectorSchema` prop is a pgvector `vector(size)` column. The migrator runs `CREATE EXTENSION IF NOT EXISTS vector` first, so the database user needs permission to make the extension (or install it yourself). An index on a vector prop is an HNSW index with `vector_ip_ops`. It matches the nearest sort (`key~`) of `PostgresProvider`, which sorts by the highest dot product first.
+- **Arrays.** An index on one array key alone (e.g. `["tags[]"]`) is a GIN index, which `key[]` filters use.
+- **One runner at a time.** `migrate()` and `migrateSQL()` hold a PostgreSQL advisory lock on one reserved connection (see `SQLProvider.reserve()`). When many servers start at the same time, they take turns, and each one sees the changes of the one before it. A migrator that waits tries the lock again every 200ms.
 
 ## Usage
 
@@ -42,13 +79,44 @@ await migrator.migrate(POSTS, COMMENTS);
 // Creates or alters the "posts" and "comments" tables to match the current schemas.
 ```
 
-### Inspect migrations without running them
-
-`SQLMigrator.getMigrations()` returns the SQL strings without executing them. Useful for previewing or logging:
+### Add indexes
 
 ```ts
-const sql = await migrator.getMigrations(POSTS, COMMENTS);
-console.log(sql.join("\n"));
+import { COLLECTION, ID, INDEX, PostgresMigrator } from "shelving/db";
+import { NUMBER, STRING, VECTOR } from "shelving/schema";
+
+const POSTS = COLLECTION(
+	"posts",
+	ID,
+	{ owner: STRING, when: NUMBER, slug: STRING, embedding: VECTOR(768) },
+	{
+		indexes: [
+			["owner", "!when"],
+			{ keys: ["slug"], unique: true },
+			["embedding"], // `embedding` is a `VECTOR(768)` prop, so this is an HNSW index.
+		],
+	},
+);
+
+// An index outside the collection, e.g. one that only PostgreSQL needs.
+const INDEXES = [INDEX("posts", ["!when"], "The newest posts.")];
+
+await new PostgresMigrator(provider).migrate(POSTS, COMMENTS, ...INDEXES);
+```
+
+### Inspect migrations without running them
+
+`SQLMigrator.getMigrations()` returns the statements without executing them. Each one is a `SQLMigration` with its `sql` and a `held` flag. Useful for previewing or logging:
+
+```ts
+for (const { sql, held } of await migrator.getMigrations(POSTS, COMMENTS)) console.debug(held ? `Held back: ${sql}` : sql);
+```
+
+### Run a one-off step
+
+```ts
+await migrator.migrate(POSTS); // Adds the new "title" column.
+await migrator.migrateSQL("2026-12-copy-titles", `UPDATE "posts" SET "title" = "name" WHERE "title" IS NULL`);
 ```
 
 ### Schema-to-column mapping
@@ -70,4 +138,4 @@ const PRODUCTS = COLLECTION("products", STRING, {
 
 ### Testing
 
-`testSQLMigrator()` from `shelving/test` checks a migrator against its real database. `bun run cloudflare` runs it for `SQLiteMigrator` on D1, and `bun run postgres` runs it for `PostgresMigrator`.
+`testSQLMigrator()` from `shelving/test` checks a migrator against its real database: tables, columns, indexes, held-back drops, and `SQLMigrator.migrateSQL()`. `bun run cloudflare` runs it for `SQLiteMigrator` on D1, and `bun run postgres` runs it for `PostgresMigrator`. The PostgreSQL suite also tests vectors and the lock, so the server needs the pgvector extension (on Debian or Ubuntu, `apt-get install postgresql-16-pgvector`).

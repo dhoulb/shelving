@@ -1,14 +1,74 @@
+import { RequiredError } from "../../error/RequiredError.js";
 import { DataSchema } from "../../schema/DataSchema.js";
 import { NumberSchema } from "../../schema/NumberSchema.js";
 import type { Schema, Schemas } from "../../schema/Schema.js";
 import { UpdatesSchema } from "../../schema/UpdatesSchema.js";
-import type { ImmutableArray } from "../../util/array.js";
-import type { Data } from "../../util/data.js";
+import { type ImmutableArray, isArray } from "../../util/array.js";
+import type { Data, LeafData, LeafDataPath } from "../../util/data.js";
+import type { ImmutableDictionary } from "../../util/dictionary.js";
+import type { AnyCaller } from "../../util/function.js";
 import type { Identifier, Item, Items, OptionalItem } from "../../util/item.js";
 import { CollectionItemSchema } from "./CollectionItemSchema.js";
 import { CollectionItemsSchema } from "./CollectionItemsSchema.js";
 import { CollectionQueryItemsSchema } from "./CollectionQueryItemsSchema.js";
 import { CollectionQuerySchema } from "./CollectionQuerySchema.js";
+import { type DBIndex, INDEX, UNIQUE } from "./DBIndex.js";
+
+/**
+ * Keys of an index on a collection, in order, in the same syntax as `$order` in a `Query`.
+ *
+ * - A key with a `!` prefix is in descending order, e.g. `"!when"`.
+ * - A key with a `[]` suffix indexes each item of an array prop, for `key[]` filters, e.g. `"tags[]"`.
+ *
+ * @see https://shelving.cc/db/CollectionIndexKeys
+ */
+export type CollectionIndexKeys<T extends Data = Data> = ImmutableArray<
+	| `${LeafDataPath<T>}`
+	| `!${LeafDataPath<T>}`
+	| { [K in LeafDataPath<T>]: LeafData<T>[K] extends ImmutableArray ? `${K}[]` : never }[LeafDataPath<T>]
+>;
+
+/**
+ * Index that a collection declares in `CollectionOptions.indexes`: a list of keys, or an object with the keys and options.
+ *
+ * @example ["owner", "!when"]
+ * @example { keys: ["username"], unique: true, why: "Find a user by username." }
+ * @see https://shelving.cc/db/CollectionIndex
+ */
+export type CollectionIndex<T extends Data = Data> =
+	| CollectionIndexKeys<T>
+	| {
+			/** The keys of the index, in order. */
+			readonly keys: CollectionIndexKeys<T>;
+			/**
+			 * Reject two rows with the same values in the index keys.
+			 * @default false
+			 */
+			readonly unique?: boolean | undefined;
+			/** Why the index exists, e.g. the query that needs it. */
+			readonly why?: string | undefined;
+	  };
+
+/**
+ * Allowed options for `Collection`.
+ *
+ * @see https://shelving.cc/db/CollectionOptions
+ */
+export interface CollectionOptions<T extends Data = Data> {
+	/**
+	 * Indexes on the collection's table, that a `DBMigrator` makes and keeps.
+	 * - An index on one `VectorSchema` prop is a vector index. `PostgresMigrator` makes it with HNSW, for nearest queries (`key~`).
+	 * @default []
+	 */
+	readonly indexes?: ImmutableArray<CollectionIndex<T>> | undefined;
+	/**
+	 * Keys that no query reads, so the database does not index them, with why for each, e.g. `{ events: "No query reads it." }`.
+	 * - `getFirestoreIndexes()` lists them as fields with no single-field indexes, which makes writes cheaper.
+	 * - `ConstraintsDBProvider` rejects a query that filters or sorts on one of them.
+	 * @default {}
+	 */
+	readonly unindexed?: { readonly [K in LeafDataPath<T>]?: string } | undefined;
+}
 
 /**
  * Default identifier schema (integer) used when a collection doesn't supply its own.
@@ -30,6 +90,7 @@ export const ID = new NumberSchema({
  * - Pairs a collection name with an identifier schema and a data schema, so providers can validate and address items.
  * - Extends `DataSchema<T>`, so the collection itself validates an item's data, while `.item` validates the complete `id + data` item.
  * - `.updates` validates an `Updates` object for the item data, and `.query` validates a `Query` on the items.
+ * - `.indexes` lists the indexes that a `DBMigrator` makes on the collection's table, and `.unindexed` the keys that no query reads (see `CollectionOptions`).
  * - `.item`, `.items`, `.query` and `.queryItems` point back at the collection with `source`, so an endpoint result that uses them can hydrate a database (see `HydratingAPIProvider`).
  *
  * @example
@@ -88,7 +149,21 @@ export class Collection<N extends string = string, I extends Identifier = Identi
 	 */
 	readonly queryItems: CollectionQueryItemsSchema<I, T>;
 
-	constructor(name: N, id: Schema<I>, data: Schemas<T> | DataSchema<T>) {
+	/**
+	 * Indexes on the collection's table, with their names.
+	 *
+	 * @see https://shelving.cc/db/Collection/indexes
+	 */
+	readonly indexes: ImmutableArray<DBIndex>;
+
+	/**
+	 * Keys that no query reads, so the database does not index them, with why for each.
+	 *
+	 * @see https://shelving.cc/db/Collection/unindexed
+	 */
+	readonly unindexed: ImmutableDictionary<string>;
+
+	constructor(name: N, id: Schema<I>, data: Schemas<T> | DataSchema<T>, { indexes = [], unindexed = {} }: CollectionOptions<T> = {}) {
 		const dataSchema = data instanceof DataSchema ? data : new DataSchema({ props: data });
 		super({ ...dataSchema, props: dataSchema.props });
 		this.name = name;
@@ -98,6 +173,8 @@ export class Collection<N extends string = string, I extends Identifier = Identi
 		this.updates = new UpdatesSchema<T>({ data: this });
 		this.query = new CollectionQuerySchema<I, T>(this);
 		this.queryItems = new CollectionQueryItemsSchema<I, T>(this);
+		this.indexes = indexes.map(index => _getIndex(name, index));
+		this.unindexed = unindexed as ImmutableDictionary<string>; // `as` needed: the keys are only typed for the caller.
 	}
 
 	/** Returns the collection name. */
@@ -115,14 +192,16 @@ export class Collection<N extends string = string, I extends Identifier = Identi
  * @param id Schema for the identifier type.
  * @param data Data schema, or the `Schemas` props used to construct one.
  * @example COLLECTION("users", ID, { name: STRING, age: NUMBER }) // Collection<"users", number, { name: string; age: number }>
+ * @example COLLECTION("posts", ID, { owner: STRING, when: NUMBER }, { indexes: [["owner", "!when"]] })
  * @see https://shelving.cc/db/COLLECTION
  */
 export function COLLECTION<K extends string, I extends Identifier, T extends Data>(
 	name: K,
 	id: Schema<I>,
 	data: Schemas<T> | DataSchema<T>,
+	options?: CollectionOptions<NoInfer<T>>,
 ): Collection<K, I, T> {
-	return new Collection(name, id, data);
+	return new Collection(name, id, data, options);
 }
 
 /**
@@ -191,3 +270,54 @@ export type CollectionsDatabase<C extends Collections> = {
 		? T
 		: never;
 };
+
+/**
+ * Something that declares database structure: a collection (with its own indexes), or an index outside a collection (see `INDEX()`).
+ *
+ * @see https://shelving.cc/db/DBDeclaration
+ */
+export type DBDeclaration = Collection<string, Identifier, Data> | DBIndex;
+
+/**
+ * One collection and every index on its table, as `getDBTables()` returns it.
+ *
+ * @see https://shelving.cc/db/DBTable
+ */
+export interface DBTable {
+	/** The collection whose table it is. */
+	readonly collection: Collection<string, Identifier, Data>;
+	/** The indexes on the table: the collection's own indexes, then the indexes declared outside it, with no two of the same name. */
+	readonly indexes: ImmutableArray<DBIndex>;
+}
+
+/**
+ * Get each collection in a list of collections and indexes, with every index on its table.
+ *
+ * - An index declared outside a collection (see `INDEX()`) joins the collection with the same name as its table.
+ * - The first collection with a name wins, and an index with the same name as another index is only listed one time.
+ *
+ * @param declarations The collections and the indexes outside them.
+ * @returns One `DBTable` for each collection, in order.
+ * @throws `RequiredError` if an index is on a table that no collection in the list has, because the index needs the collection's schema.
+ * @example getDBTables([POSTS, USERS, INDEX("posts", ["owner", "!when"])])
+ * @see https://shelving.cc/db/getDBTables
+ */
+export function getDBTables(declarations: ImmutableArray<DBDeclaration>, caller: AnyCaller = getDBTables): ImmutableArray<DBTable> {
+	const tables = new Map<string, { collection: Collection<string, Identifier, Data>; indexes: Map<string, DBIndex> }>();
+	for (const d of declarations)
+		if (d instanceof Collection && !tables.has(d.name))
+			tables.set(d.name, { collection: d, indexes: new Map(d.indexes.map(i => [i.name, i])) });
+	for (const d of declarations) {
+		if (d instanceof Collection) continue;
+		const table = tables.get(d.table);
+		if (!table) throw new RequiredError(`Index "${d.name}" must be on a given collection`, { received: d.table, caller });
+		if (!table.indexes.has(d.name)) table.indexes.set(d.name, d);
+	}
+	return Array.from(tables.values(), ({ collection, indexes }) => ({ collection, indexes: Array.from(indexes.values()) }));
+}
+
+/** Get a named index from an index that a collection declares. */
+function _getIndex(collection: string, index: CollectionIndex): DBIndex {
+	const { keys, unique = false, why } = isArray(index) ? { keys: index, why: undefined } : index;
+	return (unique ? UNIQUE : INDEX)(collection, keys, why);
+}

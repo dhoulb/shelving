@@ -21,7 +21,7 @@ await migrator.migrate(BASICS_COLLECTION, PEOPLE_COLLECTION);
 // The migrator makes the fixture tables, so these suites also prove the migrator's table layout.
 testDBProvider("SQLiteProvider (bun:sqlite)", () => provider, { realtime: false });
 testDBDifferential("SQLiteProvider (bun:sqlite)", () => provider, { runs: 10 });
-testSQLMigrator("SQLiteMigrator (bun:sqlite)", () => migrator);
+testSQLMigrator("SQLiteMigrator (bun:sqlite)", options => new SQLiteMigrator(provider, options));
 
 test("SQLiteMigrator: makes a strict table with one column for each prop", () => {
 	expect(migrator.getCreateTableQuery(BASICS_COLLECTION)).toBe(
