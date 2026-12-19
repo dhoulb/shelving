@@ -1,1 +1,1 @@
-import{ss}from"../chunk-5cr4kmt4.js";export{ss as InfoIcon};
+import{aa}from"../chunk-2664txmf.js";export{aa as InfoIcon};

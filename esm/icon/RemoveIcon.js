@@ -1,1 +1,1 @@
-import{ir}from"../chunk-g8bw802b.js";import"../chunk-bscvp8f4.js";export{ir as RemoveIcon};
+import"../chunk-b26r00k3.js";import{sr}from"../chunk-adpjzb2g.js";export{sr as RemoveIcon};
