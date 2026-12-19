@@ -133,6 +133,11 @@ export class ConstraintsDBProvider<I extends Identifier, T extends Data> extends
 		}
 	}
 
+	/** Does a write to a collection need checks: a foreign key or a unique index? Without them, a write passes straight to `source`, with no extra wait. */
+	private _hasWriteChecks(collection: Collection<string, Identifier, Data>): boolean {
+		return getDBForeignKeys(collection).length > 0 || this._getUniques(collection).length > 0;
+	}
+
 	/** Get the unique indexes on a collection's table. */
 	private _getUniques(collection: Collection<string, Identifier, Data>): ImmutableArray<DBIndex> {
 		return this.tables.get(collection.name)?.indexes.filter(index => index.unique) ?? [];
@@ -270,6 +275,7 @@ export class ConstraintsDBProvider<I extends Identifier, T extends Data> extends
 		data: TT,
 	): Promise<void> {
 		this.checkQuery(collection, query, this.setQuery);
+		if (!this._hasWriteChecks(collection)) return this.source.setQuery(collection, query, data);
 		await this.checkForeignKeys(collection, data, this.setQuery);
 		if (this._getUniques(collection).length) {
 			const items = await this.source.getQuery(collection, query);
@@ -289,6 +295,7 @@ export class ConstraintsDBProvider<I extends Identifier, T extends Data> extends
 		updates: Updates<TT>,
 	): Promise<void> {
 		this.checkQuery(collection, query, this.updateQuery);
+		if (!this._hasWriteChecks(collection)) return this.source.updateQuery(collection, query, updates);
 		await this.checkForeignKeys(collection, _getSetData(updates), this.updateQuery);
 		if (this._getUniques(collection).length) {
 			const items = await this.source.getQuery(collection, query);
@@ -320,6 +327,7 @@ export class ConstraintsDBProvider<I extends Identifier, T extends Data> extends
 		updates: Updates<Item<II, TT>>,
 		data: TT,
 	): Promise<void> {
+		if (!this._hasWriteChecks(collection)) return this.source.upsertItem(collection, id, updates, data);
 		await this.checkForeignKeys(collection, { ...data, ..._getSetData(updates) }, this.upsertItem);
 		if (this._getUniques(collection).length) {
 			const item = await this.source.getItem(collection, id);
@@ -330,6 +338,7 @@ export class ConstraintsDBProvider<I extends Identifier, T extends Data> extends
 
 	/** Check the foreign keys and the unique indexes, then add the item. */
 	override async addItem<II extends I, TT extends T>(collection: Collection<string, II, TT>, data: TT): Promise<II> {
+		if (!this._hasWriteChecks(collection)) return super.addItem(collection, data);
 		await this.checkForeignKeys(collection, data, this.addItem);
 		await this.checkUnique(collection, [{ ...data, id: undefined }], this.addItem);
 		return super.addItem(collection, data);
@@ -337,6 +346,7 @@ export class ConstraintsDBProvider<I extends Identifier, T extends Data> extends
 
 	/** Check the foreign keys and the unique indexes, then set the item. */
 	override async setItem<II extends I, TT extends T>(collection: Collection<string, II, TT>, id: II, data: TT): Promise<void> {
+		if (!this._hasWriteChecks(collection)) return super.setItem(collection, id, data);
 		await this.checkForeignKeys(collection, data, this.setItem);
 		await this.checkUnique(collection, [{ ...data, id }], this.setItem);
 		await super.setItem(collection, id, data);
@@ -348,6 +358,7 @@ export class ConstraintsDBProvider<I extends Identifier, T extends Data> extends
 		id: II,
 		updates: Updates<Item<II, TT>>,
 	): Promise<void> {
+		if (!this._hasWriteChecks(collection)) return super.updateItem(collection, id, updates);
 		await this.checkForeignKeys(collection, _getSetData(updates), this.updateItem);
 		if (this._getUniques(collection).length) {
 			const item = await this.source.getItem(collection, id);
