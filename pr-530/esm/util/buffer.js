@@ -1,1 +1,1 @@
-import{ip,sp,ap}from"../chunk-sptyrbrg.js";export{ip as isBuffer,sp as isBufferView,ap as isTypedArray};
+import{sp,ap,lp}from"../chunk-3ryqfnx4.js";export{sp as isBuffer,ap as isBufferView,lp as isTypedArray};

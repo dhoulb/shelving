@@ -211,6 +211,7 @@ See the `shelving/react` module for full usage.
 - [CollectionsDatabase](db/CollectionsDatabase.md): Convert a Collections array type to a database-style object mapping in { name: data } format.
 - [DBDeclaration](db/DBDeclaration.md): Something that declares database structure: a collection (with its own indexes), or an index outside a collection (see INDEX()).
 - [DBIndexKey](db/DBIndexKey.md): One key of a DBIndex, with its mode.
+- [Self](db/Self.md): Type of SELF.
 - [IdentifierForeign](db/IdentifierForeign.md): What a database does with an identifier that points at another row.
 - [SQLTableColumn](db/SQLTableColumn.md): Column definition in a live SQL table, pairing a column name with its raw definition statement.
 - [SQLTable](db/SQLTable.md): Existing SQL table schema keyed by column name, as read back from the database.
@@ -220,3 +221,7 @@ See the `shelving/react` module for full usage.
 - [MockDBCall](db/MockDBCall.md): Structured log entry recording one operation performed through a MockDBProvider.
 - [DBOperation](db/DBOperation.md): Structured log entry recording a single database operation performed through a RecordingDBProvider.
 - [DBOperations](db/DBOperations.md): Readonly array of DBOperation entries, e.g. the log recorded by a RecordingDBProvider.
+
+## Constants
+
+- [SELF](db/SELF.md): Constant for "this collection", for a prop that holds the id of a row in the same collection, e.g. ID(SELF) for a parent.

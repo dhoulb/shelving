@@ -2,7 +2,7 @@
 
 - Kind: interface
 - Import: `import { IdentifierSchemaOptions } from "shelving/db";`
-- Extends: `ThroughSchemaOptions<I>`
+- Extends: `Omit<ThroughSchemaOptions<I>, "source">`
 
 Allowed options for `IdentifierSchema`.
 
@@ -10,7 +10,8 @@ Allowed options for `IdentifierSchema`.
 
 ```ts
 {
-	readonly collection: Collection<string, I, Data>;
+	readonly source?: Schema<I> | undefined;
+	readonly collection: Collection<string, I, Data> | Self;
 	readonly foreign?: IdentifierForeign | undefined;
 }
 ```
@@ -19,5 +20,6 @@ Allowed options for `IdentifierSchema`.
 
 | Property | Type | Description |
 | --- | --- | --- |
-| `collection` | `Collection<string, I, Data>` | The collection that the identifiers belong to. Read only. |
+| `source` | `Schema<I> \| undefined` | The value schema of the collection's ids. Leave it out for `SELF`: the collection gives it when it binds the identifier. Read only. Optional. |
+| `collection` | `Collection<string, I, Data> \| Self` | The collection that the identifiers belong to, or `SELF` for the collection that the prop is in. Read only. |
 | `foreign` | `IdentifierForeign \| undefined` | Make the identifier a foreign key (see `IdentifierForeign`). Read only. Defaults to `undefined`. |

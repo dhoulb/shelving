@@ -4451,6 +4451,7 @@ See the `shelving/react` module for full usage.
 - [CollectionsDatabase](db/CollectionsDatabase.md): Convert a Collections array type to a database-style object mapping in { name: data } format.
 - [DBDeclaration](db/DBDeclaration.md): Something that declares database structure: a collection (with its own indexes), or an index outside a collection (see INDEX()).
 - [DBIndexKey](db/DBIndexKey.md): One key of a DBIndex, with its mode.
+- [Self](db/Self.md): Type of SELF.
 - [IdentifierForeign](db/IdentifierForeign.md): What a database does with an identifier that points at another row.
 - [SQLTableColumn](db/SQLTableColumn.md): Column definition in a live SQL table, pairing a column name with its raw definition statement.
 - [SQLTable](db/SQLTable.md): Existing SQL table schema keyed by column name, as read back from the database.
@@ -4460,6 +4461,10 @@ See the `shelving/react` module for full usage.
 - [MockDBCall](db/MockDBCall.md): Structured log entry recording one operation performed through a MockDBProvider.
 - [DBOperation](db/DBOperation.md): Structured log entry recording a single database operation performed through a RecordingDBProvider.
 - [DBOperations](db/DBOperations.md): Readonly array of DBOperation entries, e.g. the log recorded by a RecordingDBProvider.
+
+## Constants
+
+- [SELF](db/SELF.md): Constant for "this collection", for a prop that holds the id of a row in the same collection, e.g. ID(SELF) for a parent.
 
 
 ---
@@ -5776,6 +5781,47 @@ getDBName("posts_owner_fkey") // "shelving_posts_owner_fkey"
 
 ---
 
+# SELF
+
+- Kind: constant
+- Import: `import { SELF } from "shelving/db";`
+
+Constant for "this collection", for a prop that holds the id of a row in the same collection, e.g. `ID(SELF)` for a parent.
+
+- Use it in `ID()`, `FOREIGN()` or `CASCADE()`. A collection does not exist yet when its own props are made, so it can not name itself.
+- The `Collection` constructor binds each `SELF` identifier in its props to itself, with its own value schema for the ids.
+
+## Signatures
+
+```ts
+SELF: unique symbol
+```
+
+## Examples
+
+```ts
+const CHALLENGES = COLLECTION("challenges", KEY, { parent: NULLABLE(ID(SELF)) });
+```
+
+
+---
+
+# Self
+
+- Kind: type
+- Import: `import { Self } from "shelving/db";`
+
+Type of `SELF`.
+
+## Signatures
+
+```ts
+typeof SELF
+```
+
+
+---
+
 # IdentifierForeign
 
 - Kind: type
@@ -5799,7 +5845,7 @@ true | "cascade"
 
 - Kind: interface
 - Import: `import { IdentifierSchemaOptions } from "shelving/db";`
-- Extends: `ThroughSchemaOptions<I>`
+- Extends: `Omit<ThroughSchemaOptions<I>, "source">`
 
 Allowed options for `IdentifierSchema`.
 
@@ -5807,7 +5853,8 @@ Allowed options for `IdentifierSchema`.
 
 ```ts
 {
-	readonly collection: Collection<string, I, Data>;
+	readonly source?: Schema<I> | undefined;
+	readonly collection: Collection<string, I, Data> | Self;
 	readonly foreign?: IdentifierForeign | undefined;
 }
 ```
@@ -5816,7 +5863,8 @@ Allowed options for `IdentifierSchema`.
 
 | Property | Type | Description |
 | --- | --- | --- |
-| `collection` | `Collection<string, I, Data>` | The collection that the identifiers belong to. Read only. |
+| `source` | `Schema<I> \| undefined` | The value schema of the collection's ids. Leave it out for `SELF`: the collection gives it when it binds the identifier. Read only. Optional. |
+| `collection` | `Collection<string, I, Data> \| Self` | The collection that the identifiers belong to, or `SELF` for the collection that the prop is in. Read only. |
 | `foreign` | `IdentifierForeign \| undefined` | Make the identifier a foreign key (see `IdentifierForeign`). Read only. Defaults to `undefined`. |
 
 
@@ -5833,12 +5881,12 @@ Schema for the identifier of a row in a collection.
 - It validates with its source, the value schema of the collection's ids (e.g. `KEY` or `POSITIVE_INTEGER`).
 - `collection` is the collection that the ids belong to. `Collection.id` is the identifier schema of the collection itself.
 - `foreign` makes it a foreign key (see `IdentifierForeign`). A `DBMigrator` makes the foreign key, and `ConstraintsDBProvider` checks it.
-- Make one with `ID()`, `FOREIGN()` or `CASCADE()`.
+- Make one with `ID()`, `FOREIGN()` or `CASCADE()`. Use `SELF` for the collection that the prop is in.
 
 ## Signatures
 
 ```ts
-new IdentifierSchema<I>({ collection, foreign, ...options }: IdentifierSchemaOptions<I>)
+new IdentifierSchema<I>({ collection, foreign, source, ...options }: IdentifierSchemaOptions<I>)
 ```
 
 ## Parameters
@@ -5846,7 +5894,8 @@ new IdentifierSchema<I>({ collection, foreign, ...options }: IdentifierSchemaOpt
 | Param | Type | Description |
 | --- | --- | --- |
 | `options` | `IdentifierSchemaOptions<I>` |  |
-| `.collection` | `Collection<string, I, Data>` | The collection that the identifiers belong to. Read only. |
+| `.source` | `Schema<I> \| undefined` | The value schema of the collection's ids. Leave it out for `SELF`: the collection gives it when it binds the identifier. Read only. Optional. |
+| `.collection` | `Collection<string, I, Data> \| Self` | The collection that the identifiers belong to, or `SELF` for the collection that the prop is in. Read only. |
 | `.foreign` | `IdentifierForeign \| undefined` | Make the identifier a foreign key (see `IdentifierForeign`). Read only. Defaults to `undefined`. |
 
 ## Returns
@@ -5868,6 +5917,26 @@ new IdentifierSchema<I>({ collection, foreign, ...options }: IdentifierSchemaOpt
 const OWNER = new IdentifierSchema({ source: KEY, collection: USERS, foreign: true });
 ```
 
+## Methods
+
+- [IdentifierSchema.bind()](db/IdentifierSchema/bind.md): Bind a SELF identifier to the collection that its prop is in. The Collection constructor calls it, so you do not need to.
+
+
+---
+
+# IdentifierSchema.bind()
+
+- Kind: method
+- Member of: `IdentifierSchema`
+
+Bind a `SELF` identifier to the collection that its prop is in. The `Collection` constructor calls it, so you do not need to.
+
+## Signatures
+
+```ts
+bind(collection: Collection<string, I, Data>): void
+```
+
 
 ---
 
@@ -5886,6 +5955,7 @@ Sugar factory for `IdentifierSchema`.
 ## Signatures
 
 ```ts
+ID(collection: Self): IdentifierSchema<I>
 ID(collection: Collection<string, I, Data>): IdentifierSchema<I>
 ```
 
@@ -5893,7 +5963,8 @@ ID(collection: Collection<string, I, Data>): IdentifierSchema<I>
 
 | Param | Type | Description |
 | --- | --- | --- |
-| `collection` | `Collection<string, I, Data>` | The collection that the ids belong to. |
+| `collection` | `Self` | The collection that the ids belong to, or `SELF` for the collection that the prop is in. With `SELF`, the id type is `string` unless you give it, e.g. `ID<number>(SELF)`. |
+| `collection` | `Collection<string, I, Data>` |  |
 
 ## Returns
 
@@ -5926,6 +5997,7 @@ Sugar factory for `IdentifierSchema`.
 ## Signatures
 
 ```ts
+FOREIGN(collection: Self): IdentifierSchema<I>
 FOREIGN(collection: Collection<string, I, Data>): IdentifierSchema<I>
 ```
 
@@ -5933,7 +6005,8 @@ FOREIGN(collection: Collection<string, I, Data>): IdentifierSchema<I>
 
 | Param | Type | Description |
 | --- | --- | --- |
-| `collection` | `Collection<string, I, Data>` | The collection that the ids belong to. |
+| `collection` | `Self` | The collection that the ids belong to, or `SELF` for the collection that the prop is in. With `SELF`, the id type is `string` unless you give it, e.g. `ID<number>(SELF)`. |
+| `collection` | `Collection<string, I, Data>` |  |
 
 ## Returns
 
@@ -5966,6 +6039,7 @@ Sugar factory for `IdentifierSchema`.
 ## Signatures
 
 ```ts
+CASCADE(collection: Self): IdentifierSchema<I>
 CASCADE(collection: Collection<string, I, Data>): IdentifierSchema<I>
 ```
 
@@ -5973,7 +6047,8 @@ CASCADE(collection: Collection<string, I, Data>): IdentifierSchema<I>
 
 | Param | Type | Description |
 | --- | --- | --- |
-| `collection` | `Collection<string, I, Data>` | The collection that the ids belong to. |
+| `collection` | `Self` | The collection that the ids belong to, or `SELF` for the collection that the prop is in. With `SELF`, the id type is `string` unless you give it, e.g. `ID<number>(SELF)`. |
+| `collection` | `Collection<string, I, Data>` |  |
 
 ## Returns
 
