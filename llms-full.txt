@@ -1176,7 +1176,7 @@ A collection that points at another must be declared after it. If two collection
 Give the joins in `$join`, by alias. The alias names the join in filters and in the result.
 
 ```ts
-const { items, user, badge } = await db.getJoinedQuery(ATTEMPTS, {
+const { items, user, badge } = await db.getJoinQuery(ATTEMPTS, {
 	$join: {
 		user: "user",
 		badge: "challenge.badge",
@@ -1204,10 +1204,10 @@ A reverse join finds the items of another collection that point at the base item
 
 ```ts
 // The members whose `user` is the id of each base user.
-await db.getJoinedQuery(USERS, { $join: { member: [MEMBERS, "user"] } });
+await db.getJoinQuery(USERS, { $join: { member: [MEMBERS, "user"] } });
 
 // The members whose `user` is the `user` of each base attempt.
-await db.getJoinedQuery(ATTEMPTS, { $join: { member: [MEMBERS, "user", "user"] } });
+await db.getJoinQuery(ATTEMPTS, { $join: { member: [MEMBERS, "user", "user"] } });
 ```
 
 - `[collection, prop]` matches `prop` against the id of each base item.
@@ -1227,7 +1227,7 @@ A reverse join reads its items by the prop, so it needs an index that starts wit
 A filter key that starts with an alias and a dot filters through that join. It uses the same operators as every query key:
 
 ```ts
-const { items } = await db.getJoinedQuery(ATTEMPTS, {
+const { items } = await db.getJoinQuery(ATTEMPTS, {
 	$join: {
 		user: "user",
 		member: [MEMBERS, "user", "user"],
@@ -1249,10 +1249,10 @@ The rules:
 
 ## The result
 
-`getJoinedQuery()` returns an object. `items` holds the matching items. Each alias holds the items of its join:
+`getJoinQuery()` returns an object. `items` holds the matching items. Each alias holds the items of its join:
 
 ```ts
-const { items, user, badge, member } = await db.getJoinedQuery(ATTEMPTS, {
+const { items, user, badge, member } = await db.getJoinQuery(ATTEMPTS, {
 	$join: { user: "user", badge: "challenge.badge", member: [MEMBERS, "user", "user"] },
 	"member.squad": "s1",
 });
@@ -1266,10 +1266,10 @@ const { items, user, badge, member } = await db.getJoinedQuery(ATTEMPTS, {
 - Each join's list holds the items that the matching items link to. A filtered join's list holds only the items that matched its filters. Above, `member` holds only memberships of squad s1.
 - A target that does not exist is left out of its list. It is not an error: the item that points at it is still in `items`.
 
-`getJoinedItem()` does the same for one item, by its id. It takes the joins as its third argument, and has no filters:
+`getJoinItem()` does the same for one item, by its id. It takes the joins as its third argument, and has no filters:
 
 ```ts
-const { item, user, member } = await db.getJoinedItem(ATTEMPTS, "a1", {
+const { item, user, member } = await db.getJoinItem(ATTEMPTS, "a1", {
 	user: "user",
 	member: [MEMBERS, "user", "user"],
 });
@@ -1285,7 +1285,7 @@ The types follow the joins:
 - A filter key must name a prop of the join's target, with a value of the same type. `"user.staus"` and `"user.status": 1` are type errors.
 - The prop of a reverse join must be an id prop of its collection.
 
-`JoinKey`, `Join`, `Joins`, `JoinedQuery`, `JoinedItems` and `JoinedItem` name these types for your own functions.
+`JoinKey`, `Join`, `Joins`, `JoinQuery`, `JoinItems` and `JoinItem` name these types for your own functions.
 
 ## Use joins in an endpoint
 
@@ -1301,7 +1301,7 @@ export const SQUAD_FEED = GET(
 
 // api/handler/squad.ts
 async function getSquadFeed({ id }: { id: string }, { db }: DatabaseContext) {
-	const { items, user, badge } = await db.getJoinedQuery(ATTEMPTS, {
+	const { items, user, badge } = await db.getJoinQuery(ATTEMPTS, {
 		$join: { user: "user", badge: "challenge.badge", member: [MEMBERS, "user", "user"] },
 		"member.squad": id,
 		$order: "!id",
@@ -1327,7 +1327,7 @@ A joined query reads in steps, and each step uses an index:
 
 ## How each database runs a joined query
 
-`DBProvider.getJoinedQuery()` has a base version that works on every provider:
+`DBProvider.getJoinQuery()` has a base version that works on every provider:
 
 1. It reads the items that match the base filters.
 2. It reads the items of each join: by id for a forward join, and by the prop for a reverse join, 30 values at a time.
@@ -1335,7 +1335,7 @@ A joined query reads in steps, and each step uses an index:
 
 So the base version is correct everywhere, and fast when the sets are small. `MemoryDBProvider` uses it, so tests and previews give the same results as production.
 
-A provider can override `getJoinedQuery()` with a faster way. A SQL provider can run the whole query as one statement, with a `JOIN` for each forward filter and an `EXISTS` for each reverse filter.
+A provider can override `getJoinQuery()` with a faster way. A SQL provider can run the whole query as one statement, with a `JOIN` for each forward filter and an `EXISTS` for each reverse filter.
 
 ### Databases that can not join
 
@@ -1357,7 +1357,7 @@ When you move to a database that can join, remove the option, then replace each 
 
 ## See also
 
-- `DBProvider.getJoinedQuery()` and `DBProvider.getJoinedItem()`
+- `DBProvider.getJoinQuery()` and `DBProvider.getJoinItem()`
 - `getDBJoins()`, which splits a query into its base query and its joins
 - `ID()`, `FOREIGN()` and `SELF`
 - `getDBLintPlugin()` and `ConstraintsDBProvider`
@@ -4713,9 +4713,9 @@ See the `shelving/react` module for full usage.
 - [CheckedJoins](db/CheckedJoins.md): Check the joins of a query: the prop of a reverse join must be an identifier prop of its collection.
 - [JoinTarget](db/JoinTarget.md): Target collection of one join on a collection: the collection that its items come from.
 - [JoinFilters](db/JoinFilters.md): Filters through the joins of a query: a key is the alias of a join, a dot, and a filter key on the join's target collection.
-- [JoinedQuery](db/JoinedQuery.md): Query for DBProvider.getJoinedQuery(): a query on the base collection, with its joins in $join, and filters through those joins.
-- [JoinedItems](db/JoinedItems.md): Result of DBProvider.getJoinedQuery(): the matching items in items, and the items of each join by its alias.
-- [JoinedItem](db/JoinedItem.md): Result of DBProvider.getJoinedItem(): the item (or undefined) in item, and the items of each join by its alias.
+- [JoinQuery](db/JoinQuery.md): Query for DBProvider.getJoinQuery(): a query on the base collection, with its joins in $join, and filters through those joins.
+- [JoinItems](db/JoinItems.md): Result of DBProvider.getJoinQuery(): the matching items in items, and the items of each join by its alias.
+- [JoinItem](db/JoinItem.md): Result of DBProvider.getJoinItem(): the item (or undefined) in item, and the items of each join by its alias.
 - [SQLTableColumn](db/SQLTableColumn.md): Column definition in a live SQL table, pairing a column name with its raw definition statement.
 - [SQLTable](db/SQLTable.md): Existing SQL table schema keyed by column name, as read back from the database.
 - [SQLTableIndex](db/SQLTableIndex.md): Index in a live SQL table that a migrator owns, as read back from the database.
@@ -5193,7 +5193,7 @@ Declarative definition of a database collection/table.
 
 - Pairs a collection name with a value schema for its ids and a data schema, so providers can validate and address items.
 - `.id` is an `IdentifierSchema` that wraps the value schema and points at the collection. Use `ID()` or `FOREIGN()` for a prop that holds the id of a row in a collection.
-- The type parameter `P` keeps the props schemas that `COLLECTION()` was given, so types can follow an id prop to its target (see `getJoinedQuery()`).
+- The type parameter `P` keeps the props schemas that `COLLECTION()` was given, so types can follow an id prop to its target (see `getJoinQuery()`).
 - Extends `DataSchema<T>`, so the collection itself validates an item's data, while `.item` validates the complete `id + data` item.
 - `.updates` validates an `Updates` object for the item data, and `.query` validates a `Query` on the items.
 - `.indexes` lists the indexes that a `DBMigrator` makes on the collection's table, and `.unindexed` the keys that no query reads (see `CollectionOptions`).
@@ -6373,7 +6373,7 @@ Schema for the identifier of a row in a collection.
 - `collection` is the collection that the ids belong to. `Collection.id` is the identifier schema of the collection itself.
 - `foreign` makes it a foreign key (see `IdentifierForeign`). A `DBMigrator` makes the foreign key, and `ConstraintsDBProvider` checks it.
 - Make one with `ID()` or `FOREIGN()`. Use `SELF` for the collection that the prop is in.
-- The type parameter `C` is the target collection (or `Self`), so types can follow an id to its target (see `getJoinedQuery()`).
+- The type parameter `C` is the target collection (or `Self`), so types can follow an id to its target (see `getJoinQuery()`).
 
 ## Signatures
 
@@ -6802,12 +6802,12 @@ _Intersect<{ [A in keyof J & string]: _AliasFilters<A, JoinTarget<C, J[A]>> }[ke
 
 ---
 
-# JoinedQuery
+# JoinQuery
 
 - Kind: type
-- Import: `import { JoinedQuery } from "shelving/db";`
+- Import: `import { JoinQuery } from "shelving/db";`
 
-Query for `DBProvider.getJoinedQuery()`: a query on the base collection, with its joins in `$join`, and filters through those joins.
+Query for `DBProvider.getJoinQuery()`: a query on the base collection, with its joins in `$join`, and filters through those joins.
 
 ## Signatures
 
@@ -6828,12 +6828,12 @@ Query<CollectionItem<C>> & { readonly $join: J & NoInfer<CheckedJoins<J>> } & No
 
 ---
 
-# JoinedItems
+# JoinItems
 
 - Kind: type
-- Import: `import { JoinedItems } from "shelving/db";`
+- Import: `import { JoinItems } from "shelving/db";`
 
-Result of `DBProvider.getJoinedQuery()`: the matching items in `items`, and the items of each join by its alias.
+Result of `DBProvider.getJoinQuery()`: the matching items in `items`, and the items of each join by its alias.
 
 ## Signatures
 
@@ -6849,12 +6849,12 @@ Result of `DBProvider.getJoinedQuery()`: the matching items in `items`, and the 
 
 ---
 
-# JoinedItem
+# JoinItem
 
 - Kind: type
-- Import: `import { JoinedItem } from "shelving/db";`
+- Import: `import { JoinItem } from "shelving/db";`
 
-Result of `DBProvider.getJoinedItem()`: the item (or `undefined`) in `item`, and the items of each join by its alias.
+Result of `DBProvider.getJoinItem()`: the item (or `undefined`) in `item`, and the items of each join by its alias.
 
 ## Signatures
 
@@ -7090,7 +7090,7 @@ Options for `getDBLintPlugin()`.
 
 | Property | Type | Description |
 | --- | --- | --- |
-| `joinFilters` | `boolean \| undefined` | Can the database filter through joins (e.g. `"user.status"` in `getJoinedQuery()`)? Set it to `false` for a database that can not, e.g. Firestore, so the rule reports each filter through a join. Read only. Defaults to `true`. |
+| `joinFilters` | `boolean \| undefined` | Can the database filter through joins (e.g. `"user.status"` in `getJoinQuery()`)? Set it to `false` for a database that can not, e.g. Firestore, so the rule reports each filter through a join. Read only. Defaults to `true`. |
 
 
 ---
@@ -7107,7 +7107,7 @@ Get a lint plugin whose `query-index` rule checks each query in the code against
 - It uses the same rules as `ConstraintsDBProvider` (see `getDBQueryIndex()` and `isDBQueryIndexed()`), and reports the `INDEX()` that a query needs.
 - It reads the keys and `$order` of a query, never its values. So it reports a query that it can not read: a spread, a computed key, an `$order` that is not a string, or a query from a parameter.
 - It reports a function with a `Query<T>` return type that names no collection. `Query<CollectionItem<typeof X>>` names `X`.
-- It reads the `$join` of a `getJoinedQuery()` query (see `getDBJoins()`). It checks the filters on the base collection as one query, and the filters through each reverse join as a query on that join's collection, with the join's prop. A forward join reads its items by id, so it needs no index. With `joinFilters: false` it reports each filter through a join.
+- It reads the `$join` of a `getJoinQuery()` query (see `getDBJoins()`). It checks the filters on the base collection as one query, and the filters through each reverse join as a query on that join's collection, with the join's prop. A forward join reads its items by id, so it needs no index. With `joinFilters: false` it reports each filter through a join.
 
 Get a lint plugin that checks every query in your code against the declared indexes, before the code runs. `ConstraintsDBProvider` checks only the queries that your tests run. This rule reads the code, so it also finds a query that no test reaches.
 
@@ -7122,7 +7122,7 @@ Get a lint plugin that checks every query in your code against the declared inde
   - The object that a function with a `CollectionQuery<typeof X>` (or `Query<CollectionItem<typeof X>>`) return type returns.
   - The object given to a variable with that type.
 - A query method can also take a call to a query function, or a variable that one of these places sets.
-- It reads the `$join` of a `getJoinedQuery()` query. It checks the base filters as one query, and the filters through each reverse join as a query on that join's collection. With `getDBLintPlugin(COLLECTIONS, { joinFilters: false })` it reports each filter through a join: use this for a database that can not join, such as Firestore (see the [Joins guide](https://shelving.cc/guides/joins)).
+- It reads the `$join` of a `getJoinQuery()` query. It checks the base filters as one query, and the filters through each reverse join as a query on that join's collection. With `getDBLintPlugin(COLLECTIONS, { joinFilters: false })` it reports each filter through a join: use this for a database that can not join, such as Firestore (see the [Joins guide](https://shelving.cc/guides/joins)).
 - It reports a query that it can not read: a spread, a computed key, an `$order` that is not a string or an array of strings, or a query from a parameter. Write the query out, or split it into one query function for each case.
 - It reports a function with a `Query<T>` return type that names no collection. Use `CollectionQuery<typeof X>`, or `Query<CollectionItem<typeof X>>`.
 - A query on a collection from a variable can only need no index, e.g. `{ id }`, because the rule can not tell which table it is. A function that runs queries for its callers (like `getPagedQuery()` above) takes its collection and query as parameters: turn the rule off on that one line with `// eslint-disable-next-line shelving/query-index`, because each caller's query is checked.
@@ -7176,7 +7176,7 @@ getDBLintPlugin(exports: ImmutableDictionary<unknown>, { joinFilters = true }: D
 | --- | --- | --- |
 | `exports` | `ImmutableDictionary<unknown>` | The exports of the module that declares the collections, and any indexes from `INDEX()`. |
 | `options` | `DBLintOptions` | Defaults to `{}`. |
-| `.joinFilters` | `boolean \| undefined` | Can the database filter through joins (e.g. `"user.status"` in `getJoinedQuery()`)? Set it to `false` for a database that can not, e.g. Firestore, so the rule reports each filter through a join. Read only. Defaults to `true`. |
+| `.joinFilters` | `boolean \| undefined` | Can the database filter through joins (e.g. `"user.status"` in `getJoinQuery()`)? Set it to `false` for a database that can not, e.g. Firestore, so the rule reports each filter through a join. Read only. Defaults to `true`. |
 
 ## Returns
 
@@ -7954,8 +7954,8 @@ const provider = new MemoryDBProvider();
 - [DBProvider.deleteQuery()](db/DBProvider/deleteQuery.md): Delete every item matching a query.
 - [DBProvider.getFirst()](db/DBProvider/getFirst.md): Get the first item matching a query, or undefined if there are none.
 - [DBProvider.requireFirst()](db/DBProvider/requireFirst.md): Get the first item matching a query, or throw if there are none.
-- [DBProvider.getJoinedQuery()](db/DBProvider/getJoinedQuery.md): Get the items that match a query, and the items of its joins, in one call.
-- [DBProvider.getJoinedItem()](db/DBProvider/getJoinedItem.md): Get an item by its id, and the items of its joins, in one call.
+- [DBProvider.getJoinQuery()](db/DBProvider/getJoinQuery.md): Get the items that match a query, and the items of its joins, in one call.
+- [DBProvider.getJoinItem()](db/DBProvider/getJoinItem.md): Get an item by its id, and the items of its joins, in one call.
 - [DBProvider.transact()](db/DBProvider/transact.md): Run a callback as a single atomic transaction — every write made through the callback's provider is committed together, or not at all.
 
 
@@ -8227,7 +8227,7 @@ requireFirst(collection: Collection<string, II, TT>, query: Query<Item<II, TT>>)
 
 ---
 
-# DBProvider.getJoinedQuery()
+# DBProvider.getJoinQuery()
 
 - Kind: method
 - Member of: `DBProvider`
@@ -8243,25 +8243,25 @@ Get the items that match a query, and the items of its joins, in one call.
 ## Signatures
 
 ```ts
-getJoinedQuery(collection: C, query: JoinedQuery<C, J>): Promise<JoinedItems<C, J>>
+getJoinQuery(collection: C, query: JoinQuery<C, J>): Promise<JoinItems<C, J>>
 ```
 
 
 ---
 
-# DBProvider.getJoinedItem()
+# DBProvider.getJoinItem()
 
 - Kind: method
 - Member of: `DBProvider`
 
 Get an item by its id, and the items of its joins, in one call.
 
-- Works like `getJoinedQuery()`, with no filters, and the item (or `undefined` if it does not exist) in `item`.
+- Works like `getJoinQuery()`, with no filters, and the item (or `undefined` if it does not exist) in `item`.
 
 ## Signatures
 
 ```ts
-getJoinedItem(collection: C, id: CollectionIdentifier<C>, joins: J & NoInfer<CheckedJoins<J>>): Promise<JoinedItem<C, J>>
+getJoinItem(collection: C, id: CollectionIdentifier<C>, joins: J & NoInfer<CheckedJoins<J>>): Promise<JoinItem<C, J>>
 ```
 
 
@@ -9964,7 +9964,7 @@ new StorageTable<I, T>(collection: Collection<string, I, T>, storage: Storage, p
 Database provider that passes every core operation straight through to a wrapped `source` provider.
 
 - Base for the layered `Through*Provider` family (validation, caching, logging, change tracking); subclasses override individual methods to add behaviour and call `super` to delegate.
-- Only the core operations delegate to `source` — derived reads (`DBProvider.requireItem()`, `DBProvider.getFirst()`, `DBProvider.requireFirst()`, `DBProvider.getJoinedQuery()`, `DBProvider.getJoinedItem()`) and two-step query writes are inherited from `DBProvider`, so they route through this provider's own overridden methods and wrapper behaviour applies to everything they do. Wrappers that don't need per-item behaviour override the query writes to pass through to `source` directly.
+- Only the core operations delegate to `source` — derived reads (`DBProvider.requireItem()`, `DBProvider.getFirst()`, `DBProvider.requireFirst()`, `DBProvider.getJoinQuery()`, `DBProvider.getJoinItem()`) and two-step query writes are inherited from `DBProvider`, so they route through this provider's own overridden methods and wrapper behaviour applies to everything they do. Wrappers that don't need per-item behaviour override the query writes to pass through to `source` directly.
 - Exposes `source` and implements `Sourceable`, so wrapped providers can be discovered with `getSource()` / `requireSource()`.
 
 The identity pass-through base for wrapping providers. `ThroughDBProvider` takes a `source` provider and delegates every method to it. Extend it to intercept only the methods you care about — timing, metrics, access control — without reimplementing the rest.
@@ -11992,6 +11992,7 @@ const element = await new TypescriptExtractor().extractProps("string.ts", source
 
 - **Zero dependencies.** No `firebase` or `@google-cloud/firestore` SDK, no gRPC — it runs anywhere `fetch` runs: Node.js, Bun, Cloudflare Workers, Deno, and other edge runtimes.
 - **Transactions.** `DBProvider.transact()` is fully supported: reads (including queries and counts) see one consistent snapshot, writes buffer and commit atomically, and contended commits retry automatically.
+- **Joins work, but slowly.** `DBProvider.getJoinQuery()` and `DBProvider.getJoinItem()` run, because Firestore uses the base version in `DBProvider`. But Firestore has no joins, so every join is extra reads, and a filter through a join can read a whole collection (see below).
 - **No realtime.** `DBProvider.getItemSequence()` and `DBProvider.getQuerySequence()` throw `UnsupportedError` — the `:listen` endpoint needs a streaming session the plain REST API can't provide.
 
 ## Usage
@@ -12057,6 +12058,10 @@ await Bun.write("infra/firestore-fields.json", JSON.stringify(fields, null, "\t"
 - **Query writes**: `setQuery()` / `updateQuery()` / `deleteQuery()` read the matching document names (a `__name__`-only query) then commit writes in batches of 500.
 - **Values**: safe integers store as Firestore integers, other finite numbers as doubles; integers beyond `Number.MAX_SAFE_INTEGER` lose precision when read back. Foreign types written by other clients (timestamps, references, bytes) read back as their string form. Data read from Firestore is unvalidated — wrap the provider in `ValidationDBProvider` to guarantee types.
 - **Vectors**: a `Float32Array` (`VectorArray`) stores as a Firestore vector, with every number as a double, and reads back as a `Float32Array`. A `key~` query sends `findNearest` with `DOT_PRODUCT` distance and the query `$limit`. Firestore needs a vector index on the prop, plus any equality filter used with it.
+- **Joins**: Firestore has no joins, so `DBProvider.getJoinQuery()` and `DBProvider.getJoinItem()` use the base version in `DBProvider`, which is correct but very slow and costly here:
+  - Each join is one more round trip, and reads its items 30 ids at a time (the most that one `in` filter allows). Every item read is a billed read.
+  - A filter through a join (e.g. `"user.status": "active"`) reads **every** item that matches the base filters, with no `$limit`, then filters and limits them in code. On a big collection that is thousands of billed reads for one page of results.
+  - So use joins with no filters only, on small result sets. For a filter through a join, keep a copy of the field on the item instead (e.g. an `attempt.squads` array), and query that. Give `getDBLintPlugin(COLLECTIONS, { joinFilters: false })` so the lint rule reports each filter through a join (see the [Joins guide](https://shelving.cc/guides/joins)).
 - **Transactions**: retried up to 5 times with jittered exponential backoff on contention (`ABORTED`), so `transact()` callbacks must have no side effects other than through their provider. Firestore limits a transaction to 270 seconds with a 60-second idle timeout.
 
 ## Testing
@@ -12145,6 +12150,7 @@ Cloud Firestore database provider that talks to the Firestore REST API using `fe
 - Supports transactions via `transact()` — reads see a consistent snapshot, writes buffer and commit atomically, and contended commits retry.
 - Does not support realtime subscriptions: `getItemSequence()` and `getQuerySequence()` throw `UnsupportedError` (the `:listen` endpoint requires a streaming session the plain REST API cannot provide).
 - Data read from Firestore is unvalidated — wrap in `ValidationDBProvider` to guarantee types.
+- Runs `getJoinQuery()` and `getJoinItem()` with the base version in `DBProvider`. Firestore has no joins, so this is correct but very slow and costly: each join is more reads, and a filter through a join reads every item that matches the base filters. Do not filter through joins on Firestore (see `getDBLintPlugin()` and its `joinFilters` option).
 
 ## Signatures
 
@@ -67321,7 +67327,7 @@ getQueryFilters(query: Query<T>, caller: AnyCaller = getQueryFilters): Immutable
 | Type | Description |
 | --- | --- |
 | `RequiredError` | If a filter's value is `undefined`: the key would drop out, so the query would not have the shape its code shows. |
-| `RequiredError` | If the query has `$join`: only `DBProvider.getJoinedQuery()` reads joins. |
+| `RequiredError` | If the query has `$join`: only `DBProvider.getJoinQuery()` reads joins. |
 
 
 ---

@@ -234,9 +234,9 @@ See the `shelving/react` module for full usage.
 - [CheckedJoins](db/CheckedJoins.md): Check the joins of a query: the prop of a reverse join must be an identifier prop of its collection.
 - [JoinTarget](db/JoinTarget.md): Target collection of one join on a collection: the collection that its items come from.
 - [JoinFilters](db/JoinFilters.md): Filters through the joins of a query: a key is the alias of a join, a dot, and a filter key on the join's target collection.
-- [JoinedQuery](db/JoinedQuery.md): Query for DBProvider.getJoinedQuery(): a query on the base collection, with its joins in $join, and filters through those joins.
-- [JoinedItems](db/JoinedItems.md): Result of DBProvider.getJoinedQuery(): the matching items in items, and the items of each join by its alias.
-- [JoinedItem](db/JoinedItem.md): Result of DBProvider.getJoinedItem(): the item (or undefined) in item, and the items of each join by its alias.
+- [JoinQuery](db/JoinQuery.md): Query for DBProvider.getJoinQuery(): a query on the base collection, with its joins in $join, and filters through those joins.
+- [JoinItems](db/JoinItems.md): Result of DBProvider.getJoinQuery(): the matching items in items, and the items of each join by its alias.
+- [JoinItem](db/JoinItem.md): Result of DBProvider.getJoinItem(): the item (or undefined) in item, and the items of each join by its alias.
 - [SQLTableColumn](db/SQLTableColumn.md): Column definition in a live SQL table, pairing a column name with its raw definition statement.
 - [SQLTable](db/SQLTable.md): Existing SQL table schema keyed by column name, as read back from the database.
 - [SQLTableIndex](db/SQLTableIndex.md): Index in a live SQL table that a migrator owns, as read back from the database.

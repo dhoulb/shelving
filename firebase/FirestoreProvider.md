@@ -10,6 +10,7 @@ Cloud Firestore database provider that talks to the Firestore REST API using `fe
 - Supports transactions via `transact()` — reads see a consistent snapshot, writes buffer and commit atomically, and contended commits retry.
 - Does not support realtime subscriptions: `getItemSequence()` and `getQuerySequence()` throw `UnsupportedError` (the `:listen` endpoint requires a streaming session the plain REST API cannot provide).
 - Data read from Firestore is unvalidated — wrap in `ValidationDBProvider` to guarantee types.
+- Runs `getJoinQuery()` and `getJoinItem()` with the base version in `DBProvider`. Firestore has no joins, so this is correct but very slow and costly: each join is more reads, and a filter through a join reads every item that matches the base filters. Do not filter through joins on Firestore (see `getDBLintPlugin()` and its `joinFilters` option).
 
 ## Signatures
 

@@ -10,7 +10,7 @@ Schema for the identifier of a row in a collection.
 - `collection` is the collection that the ids belong to. `Collection.id` is the identifier schema of the collection itself.
 - `foreign` makes it a foreign key (see `IdentifierForeign`). A `DBMigrator` makes the foreign key, and `ConstraintsDBProvider` checks it.
 - Make one with `ID()` or `FOREIGN()`. Use `SELF` for the collection that the prop is in.
-- The type parameter `C` is the target collection (or `Self`), so types can follow an id to its target (see `getJoinedQuery()`).
+- The type parameter `C` is the target collection (or `Self`), so types can follow an id to its target (see `getJoinQuery()`).
 
 ## Signatures
 
