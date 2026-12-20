@@ -80,23 +80,28 @@ Put an id on the child, and point it up to its owner: `post.owner → user`. Nev
 
 ### Joins
 
-`DBProvider.getJoinedQuery()` and `DBProvider.getJoinedItem()` read some items and the items that their ids point at, in one call. Name the id props to follow. A dotted key follows an id on the items of an earlier key.
+`DBProvider.getJoinedQuery()` reads some items and the items that they link to, in one call. Name each join by an alias in `$join`. A filter key that starts with an alias filters through that join.
 
 ```ts
-const [attempts, users, challenges, badges] = await db.getJoinedQuery(ATTEMPTS, { status: "active", $limit: 20 }, [
-	"user",
-	"challenge",
-	"challenge.badge",
-]);
-const [attempt, owners] = await db.getJoinedItem(ATTEMPTS, "a1", ["user"]);
+const { items, user, badge, member } = await db.getJoinedQuery(ATTEMPTS, {
+	$join: {
+		user: "user", // Forward: follow `attempt.user` to USERS.
+		badge: "challenge.badge", // Forward, two steps.
+		member: [MEMBERS, "user", "user"], // Reverse: the members whose `user` is `attempt.user`.
+	},
+	"user.status": "active",
+	"member.squad": "s1",
+	$limit: 20,
+});
+const { item, user: owner } = await db.getJoinedItem(ATTEMPTS, "a1", { user: "user" });
 ```
 
-- The result is flat: the base items (or the item, or `undefined`), then one list of items for each key, in the order of the keys. Each list has no repeats, so each one can go into its own table in a cache.
-- A key is an `ID()` or `FOREIGN()` prop, or an `ARRAY()` of one. It can be `NULLABLE()` or `OPTIONAL()`. A typo, or a prop that is not an id, is a type error.
-- The types follow each id to its target, because `COLLECTION()` keeps the props schemas in its type (`Collection`'s 4th type parameter). A `SELF` prop follows to the collection it is in, at each step.
-- A target that does not exist is left out of its list.
-- The base version runs `getQuery()`, then reads the targets of each key by id, 30 ids at a time. A provider can override it with a faster way.
-- An endpoint returns the lists as a named object (`DATA({ attempts: ATTEMPTS.queryItems, users: USERS.items })`), so `HydratingAPIProvider` saves each one.
+- A forward join is a path of `ID()` or `FOREIGN()` props (or an `ARRAY()` of one). A reverse join is `[collection, prop]` or `[collection, prop, path]`.
+- The result names each list: `items` (or `item`), then one list for each alias, with no repeats.
+- An item matches a filter through a join when at least one item of the join matches every filter on that alias.
+- The types follow each id to its target, because `COLLECTION()` keeps the props schemas in its type (`Collection`'s 4th type parameter). A typo in a path or a filter is a type error.
+
+The [Joins guide](https://shelving.cc/guides/joins) explains each part, with examples for endpoints, indexes, and databases that can not join.
 
 ### Utility types
 

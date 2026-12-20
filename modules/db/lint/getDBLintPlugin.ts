@@ -1,4 +1,5 @@
 import { RequiredError } from "../../error/RequiredError.js";
+import { ValueError } from "../../error/ValueError.js";
 import type { ImmutableArray } from "../../util/array.js";
 import type { Data } from "../../util/data.js";
 import type { ImmutableDictionary } from "../../util/dictionary.js";
@@ -6,6 +7,7 @@ import type { Identifier } from "../../util/item.js";
 import type { Query } from "../../util/query.js";
 import { Collection, type DBDeclaration, type DBTable, getDBTables } from "../collection/Collection.js";
 import { formatDBIndexKeys, getDBQueryIndex, isDBIndex, isDBQueryIndexed } from "../collection/DBIndex.js";
+import { getDBJoins } from "../collection/join.js";
 
 // Constants.
 const _RULE = "query-index";
@@ -53,6 +55,19 @@ export interface DBLintPlugin {
 }
 
 /**
+ * Options for `getDBLintPlugin()`.
+ *
+ * @see https://shelving.cc/db/DBLintOptions
+ */
+export interface DBLintOptions {
+	/**
+	 * Can the database filter through joins (e.g. `"user.status"` in `getJoinedQuery()`)? Set it to `false` for a database that can not, e.g. Firestore, so the rule reports each filter through a join.
+	 * @default true
+	 */
+	readonly joinFilters?: boolean | undefined;
+}
+
+/**
  * Get a lint plugin whose `query-index` rule checks each query in the code against the declared indexes, before the code runs.
  *
  * - Give it the exports of the module that declares your collections, e.g. `import * as COLLECTIONS from "./collections.ts"`. It finds each `Collection` by its export name, and each index from `INDEX()`.
@@ -60,13 +75,14 @@ export interface DBLintPlugin {
  * - It uses the same rules as `ConstraintsDBProvider` (see `getDBQueryIndex()` and `isDBQueryIndexed()`), and reports the `INDEX()` that a query needs.
  * - It reads the keys and `$order` of a query, never its values. So it reports a query that it can not read: a spread, a computed key, an `$order` that is not a string, or a query from a parameter.
  * - It reports a function with a `Query<T>` return type that names no collection. `Query<CollectionItem<typeof X>>` names `X`.
+ * - It reads the `$join` of a `getJoinedQuery()` query (see `getDBJoins()`). It checks the filters on the base collection as one query, and the filters through each reverse join as a query on that join's collection, with the join's prop. A forward join reads its items by id, so it needs no index. With `joinFilters: false` it reports each filter through a join.
  *
  * @param exports The exports of the module that declares the collections, and any indexes from `INDEX()`.
  * @returns The plugin, with one rule, `query-index`.
  * @throws `RequiredError` if an index from `INDEX()` is on a table that no collection in the exports has.
  * @see https://shelving.cc/db/getDBLintPlugin
  */
-export function getDBLintPlugin(exports: ImmutableDictionary<unknown>): DBLintPlugin {
+export function getDBLintPlugin(exports: ImmutableDictionary<unknown>, { joinFilters = true }: DBLintOptions = {}): DBLintPlugin {
 	const names = new Map<string, Collection<string, Identifier, Data>>();
 	const declarations: DBDeclaration[] = [];
 	for (const [name, value] of Object.entries(exports)) {
@@ -79,7 +95,7 @@ export function getDBLintPlugin(exports: ImmutableDictionary<unknown>): DBLintPl
 	const rule: DBLintRule = {
 		meta: { type: "problem", docs: { description: "Check each query against the declared indexes." } },
 		create(context) {
-			const checker = new _Checker(context, names, tables);
+			const checker = new _Checker(context, names, tables, joinFilters);
 			return {
 				CallExpression: node => checker.checkCall(node),
 				ReturnStatement: node => checker.checkReturn(node),
@@ -96,11 +112,18 @@ class _Checker {
 	private readonly _context: _Context;
 	private readonly _names: ReadonlyMap<string, Collection<string, Identifier, Data>>;
 	private readonly _tables: ReadonlyMap<string, DBTable>;
+	private readonly _joinFilters: boolean;
 
-	constructor(context: _Context, names: ReadonlyMap<string, Collection<string, Identifier, Data>>, tables: ReadonlyMap<string, DBTable>) {
+	constructor(
+		context: _Context,
+		names: ReadonlyMap<string, Collection<string, Identifier, Data>>,
+		tables: ReadonlyMap<string, DBTable>,
+		joinFilters: boolean,
+	) {
 		this._context = context;
 		this._names = names;
 		this._tables = tables;
+		this._joinFilters = joinFilters;
 	}
 
 	/** Check a call to a query method or function, e.g. `db.getQuery(POSTS, { owner })` or `getPagedQuery(db, POSTS, { owner })`. */
@@ -199,9 +222,39 @@ class _Checker {
 		if (node.type === "CallExpression") return; // Another query function is checked where it returns its query.
 		if (node.type !== "ObjectExpression")
 			return this._report(node, "Query needs to be an object written out here, so its index can be checked");
-		const query = this._getQuery(node);
+		const query = this._readQuery(node);
 		if (!query) return;
-		const need = getDBQueryIndex(query);
+		const join = (node.properties as ImmutableArray<_Node>).find(
+			prop => prop.type === "Property" && _getName(prop.key as _Node) === "$join",
+		);
+		if (!join) return this._checkIndex(node, collection, query);
+		const joins = this._getJoins(join.value as _Node);
+		if (!joins) return;
+		try {
+			const split = getDBJoins(collection, joins, query);
+			this._checkIndex(node, collection, split.query);
+			for (const { alias, collection: target, reverse, query: filters } of split.joins) {
+				if (!Object.keys(filters).length) continue;
+				if (!this._joinFilters)
+					this._report(node, `Query on "${collection.name}" filters through join "${alias}", which this database can not do`);
+				else if (reverse)
+					this._checkIndex(node, target, { ...filters, [reverse.array ? `${reverse.prop}[]` : reverse.prop]: "x" } as Query);
+			}
+		} catch (thrown) {
+			if (thrown instanceof RequiredError || thrown instanceof ValueError) return this._report(node, thrown.message);
+			throw thrown;
+		}
+	}
+
+	/** Check that a declared index serves a query on a collection, or report the index it needs. */
+	private _checkIndex(node: _Node, collection: Collection<string, Identifier, Data>, query: Query): undefined {
+		let need: ReturnType<typeof getDBQueryIndex>;
+		try {
+			need = getDBQueryIndex(query);
+		} catch (thrown) {
+			if (thrown instanceof RequiredError) return this._report(node, thrown.message);
+			throw thrown;
+		}
 		if (!need) return;
 		const table = this._tables.get(collection.name);
 		const unindexed = collection.unindexed;
@@ -214,8 +267,42 @@ class _Checker {
 		);
 	}
 
-	/** Read the keys and `$order` of a query object into a query with placeholder values, or report why it can not, and return `undefined`. Returns `null` for a query that needs no index. */
+	/** Read the `$join` of a query, written out as an object of path strings and `[COLLECTION, "prop", "path"?]` arrays, or report why it can not. */
+	private _getJoins(node: _Node): ImmutableDictionary<string | ImmutableArray<unknown>> | undefined {
+		const message = 'Query $join needs each join written out here: a path string, or [COLLECTION, "prop", "path"?]';
+		const value = _unwrap(node);
+		if (value.type !== "ObjectExpression") return this._report(value, message);
+		const joins: { [alias: string]: string | ImmutableArray<unknown> } = {};
+		for (const prop of value.properties as ImmutableArray<_Node>) {
+			const name = prop.type === "Property" && !prop.computed ? _getName(prop.key as _Node) : undefined;
+			const join = name === undefined ? undefined : _unwrap(prop.value as _Node);
+			if (name === undefined || !join) return this._report(prop, message);
+			if (join.type === "Literal" && typeof join.value === "string") joins[name] = join.value;
+			else if (join.type === "ArrayExpression") {
+				const [first, ...rest] = join.elements as ImmutableArray<_Node | null>;
+				const target = first?.type === "Identifier" ? this._names.get(first.name as string) : undefined;
+				const strings = rest.map(e => (e?.type === "Literal" && typeof e.value === "string" ? e.value : undefined));
+				if (!target || !strings.length || strings.length > 2 || strings.includes(undefined)) return this._report(prop, message);
+				joins[name] = [target, ...strings];
+			} else return this._report(prop, message);
+		}
+		return joins;
+	}
+
+	/** Read the keys and `$order` of a query object, or report why it can not, and return `null` for a query that needs no index. */
 	private _getQuery(node: _Node): Query | undefined | null {
+		const query = this._readQuery(node);
+		if (!query) return query;
+		try {
+			return getDBQueryIndex(query) ? query : null;
+		} catch (thrown) {
+			if (thrown instanceof RequiredError) return this._report(node, thrown.message);
+			throw thrown;
+		}
+	}
+
+	/** Read the keys and `$order` of a query object into a query with placeholder values, or report why it can not, and return `undefined`. */
+	private _readQuery(node: _Node): Query | undefined {
 		const query: { [key: string]: unknown } = {};
 		for (const prop of node.properties as ImmutableArray<_Node>) {
 			if (prop.type !== "Property")
@@ -223,19 +310,14 @@ class _Checker {
 			const key = prop.key as _Node;
 			const name = prop.computed ? (key.type === "Literal" && typeof key.value === "string" ? key.value : undefined) : _getName(key);
 			if (name === undefined) return this._report(prop, "Query key needs to be written out, so its index can be checked");
-			if (name === "$limit") continue;
+			if (name === "$limit" || name === "$join") continue;
 			if (name === "$order") {
 				const order = _getOrder(prop.value as _Node);
 				if (!order) return this._report(prop, "Query $order needs to be a string, or an array of strings, written out here");
 				query.$order = order;
 			} else query[name] = name.endsWith("~") ? _VECTOR : "x";
 		}
-		try {
-			return getDBQueryIndex(query as Query) ? (query as Query) : null;
-		} catch (thrown) {
-			if (thrown instanceof RequiredError) return this._report(node, thrown.message);
-			throw thrown;
-		}
+		return query as Query;
 	}
 
 	private _report(node: _Node, message: string): undefined {

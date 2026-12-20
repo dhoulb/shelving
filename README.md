@@ -16,6 +16,7 @@ npm install shelving
 
 - [Building with Shelving](https://shelving.cc/guides/building-with-shelving): how to lay out a full-stack TypeScript project with Shelving.
 - [Code styleguide](https://shelving.cc/guides/styleguide): how to write code in the Shelving style.
+- [Joins](https://shelving.cc/guides/joins): how to read items and the items they link to in one call, and filter through those links.
 
 The guides are in the [`guides/`](./guides/) folder of this repository. Add a `.md` file there to add a guide to the docs site, `llms.txt`, and the npm package.
 

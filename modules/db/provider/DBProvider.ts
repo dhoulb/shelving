@@ -1,15 +1,24 @@
 import { RequiredError } from "../../error/RequiredError.js";
 import { UnsupportedError } from "../../error/UnsupportedError.js";
 import type { Schemas } from "../../schema/Schema.js";
-import { countArray, getFirst, type ImmutableArray, isArray } from "../../util/array.js";
+import { countArray, getFirst, type ImmutableArray, isArray, limitArray } from "../../util/array.js";
 import { awaitValues } from "../../util/async.js";
 import type { Data } from "../../util/data.js";
 import { awaitDispose } from "../../util/dispose.js";
 import type { Identifier, Item, Items, ItemsSequence, OptionalItem, OptionalItemSequence } from "../../util/item.js";
 import type { Query } from "../../util/query.js";
 import { updateData, type Updates } from "../../util/update.js";
-import type { Collection, CollectionIdentifier, CollectionItem } from "../collection/Collection.js";
-import { type DBJoin, getDBJoins, type JoinedItem, type JoinedItems, type JoinKey } from "../collection/join.js";
+import type { Collection, CollectionIdentifier } from "../collection/Collection.js";
+import {
+	type CheckedJoins,
+	type DBJoin,
+	type DBJoinStep,
+	getDBJoins,
+	type JoinedItem,
+	type JoinedItems,
+	type JoinedQuery,
+	type Joins,
+} from "../collection/join.js";
 
 /**
  * Provider with a fully asynchronous interface for database access.
@@ -274,77 +283,167 @@ export abstract class DBProvider<I extends Identifier = Identifier, T extends Da
 	}
 
 	/**
-	 * Get the items that match a query, and the items that their identifiers point at, in one call.
+	 * Get the items that match a query, and the items of its joins, in one call.
 	 *
-	 * - Each join key is an identifier prop (`ID()` or `FOREIGN()`, or an `ARRAY()` of one), or a dotted path that follows one from an earlier key, e.g. `"challenge.badge"`.
-	 * - The result is flat: the matching items, then one list of items for each key, in the order of the keys. Each list has no repeats.
-	 * - A target that does not exist is left out of its list.
-	 * - The base version runs `getQuery()`, then reads the targets of each key by id, 30 ids at a time. A provider can override it with a faster way, e.g. a SQL join.
+	 * - `$join` names each join by an alias. A forward join is a path of identifier props, e.g. `"user"` or `"challenge.badge"`. A reverse join is `[collection, prop]` or `[collection, prop, path]`: the items of another collection that point at the base items (see `ReverseJoin`).
+	 * - A filter key can start with an alias and a dot, e.g. `"user.status": "active"` or `"!member.role": "banned"`. An item matches when at least one item of that join matches every filter on that alias.
+	 * - The result names each list: `items` for the matching items, and one list for each alias. Each list has no repeats. A filtered join's list holds only its matching items.
+	 * - A target that does not exist is left out of its list. An item whose filtered join has no matching item is left out of `items`.
+	 * - The base version reads step by step: the base items, then the items of each join by id or by prop, 30 values at a time. With filters through joins, it reads every base item that matches the base filters, then filters and limits them. A provider can override it with a faster way, e.g. one SQL query.
 	 *
 	 * @param collection Collection to query.
-	 * @param query Query to filter and sort the items.
-	 * @param keys The join keys, in order.
-	 * @returns The matching items, then the items of each join key's target collection.
-	 * @throws `RequiredError` if a key is not an identifier prop, or a dotted key's parent does not come earlier.
-	 * @example const [attempts, users, challenges] = await provider.getJoinedQuery(ATTEMPTS, { $limit: 20 }, ["user", "challenge"]);
+	 * @param query Query on the collection, with its joins in `$join`, and filters through them.
+	 * @returns The matching items in `items`, and the items of each join by its alias.
+	 * @throws `RequiredError` if a join does not follow an identifier prop.
+	 * @throws `ValueError` if an alias is not allowed (see `getDBJoins()`).
 	 * @see https://shelving.cc/db/DBProvider/getJoinedQuery
 	 */
-	async getJoinedQuery<C extends Collection<string, I, T, Schemas>, const K extends ImmutableArray<JoinKey<C>>>(
+	async getJoinedQuery<C extends Collection<string, I, T, Schemas>, const J extends Joins<C>>(
 		collection: C,
-		query: Query<CollectionItem<C>> | undefined,
-		keys: K,
-	): Promise<JoinedItems<C, K>> {
-		const joins = getDBJoins(collection, keys, this.getJoinedQuery);
-		const items = await this.getQuery(collection as Collection<string, I, T>, query as Query<Item<I, T>> | undefined);
-		return (await this._getJoined(items, joins)) as unknown as JoinedItems<C, K>; // `as` needed: the result type follows the keys.
+		query: JoinedQuery<C, J>,
+	): Promise<JoinedItems<C, J>> {
+		const { query: base, joins } = getDBJoins(collection, query.$join, query as Query, this.getJoinedQuery);
+		const filtered = joins.filter(join => Object.keys(join.query).length);
+		const typed = collection as Collection<string, I, T>;
+		if (!filtered.length) {
+			const items = await this.getQuery(typed, base as Query<Item<I, T>>);
+			return { items, ...(await this._getJoinLists(items, joins, new Map())) } as unknown as JoinedItems<C, J>; // `as` needed: the result type follows the joins.
+		}
+		const { $limit, ...unlimited } = base;
+		const all = await this.getQuery(typed, unlimited as Query<Item<I, T>>);
+		const links = await Promise.all(filtered.map(join => this._getJoinLinks(all, join, new Map())));
+		const items = limitArray(
+			all.filter(item => links.every(link => link.get(item)?.length)),
+			$limit ?? Number.POSITIVE_INFINITY,
+		);
+		const known = new Map(filtered.map((join, n) => [join, links[n] as Map<Data, Items<Identifier, Data>>]));
+		return { items, ...(await this._getJoinLists(items, joins, known)) } as unknown as JoinedItems<C, J>; // `as` needed: the result type follows the joins.
 	}
 
 	/**
-	 * Get an item by its id, and the items that its identifiers point at, in one call.
+	 * Get an item by its id, and the items of its joins, in one call.
 	 *
-	 * - Works like `getJoinedQuery()`, with the item (or `undefined` if it does not exist) first.
+	 * - Works like `getJoinedQuery()`, with no filters, and the item (or `undefined` if it does not exist) in `item`.
 	 *
 	 * @param collection Collection the item belongs to.
 	 * @param id Identifier of the item to get.
-	 * @param keys The join keys, in order.
-	 * @returns The item or `undefined`, then the items of each join key's target collection.
-	 * @throws `RequiredError` if a key is not an identifier prop, or a dotted key's parent does not come earlier.
-	 * @example const [attempt, users] = await provider.getJoinedItem(ATTEMPTS, "a1", ["user"]);
+	 * @param joins The joins, by alias.
+	 * @returns The item or `undefined` in `item`, and the items of each join by its alias.
+	 * @throws `RequiredError` if a join does not follow an identifier prop.
+	 * @throws `ValueError` if an alias is not allowed (see `getDBJoins()`).
 	 * @see https://shelving.cc/db/DBProvider/getJoinedItem
 	 */
-	async getJoinedItem<C extends Collection<string, I, T, Schemas>, const K extends ImmutableArray<JoinKey<C>>>(
+	async getJoinedItem<C extends Collection<string, I, T, Schemas>, const J extends Joins<C>>(
 		collection: C,
 		id: CollectionIdentifier<C>,
-		keys: K,
-	): Promise<JoinedItem<C, K>> {
-		const joins = getDBJoins(collection, keys, this.getJoinedItem);
+		joins: J & NoInfer<CheckedJoins<J>>,
+	): Promise<JoinedItem<C, J>> {
+		const { joins: list } = getDBJoins(collection, joins, {}, this.getJoinedItem);
 		const item = await this.getItem(collection as Collection<string, I, T>, id as I);
-		const [, ...joined] = await this._getJoined(item ? [item] : [], joins);
-		return [item, ...joined] as unknown as JoinedItem<C, K>; // `as` needed: the result type follows the keys.
+		return { item, ...(await this._getJoinLists(item ? [item] : [], list, new Map())) } as unknown as JoinedItem<C, J>; // `as` needed: the result type follows the joins.
 	}
 
-	/** Read the items of each join, starting each one as soon as the items that hold its ids are loaded. */
-	private async _getJoined(
+	/** Get the list of items of each join for some base items, by alias, using links that are already known. */
+	private async _getJoinLists(
 		items: Items<Identifier, Data>,
 		joins: ImmutableArray<DBJoin>,
-	): Promise<ImmutableArray<Items<Identifier, Data>>> {
-		const lists: Promise<Items<Identifier, Data>>[] = [Promise.resolve(items)];
-		for (const { parent, prop, collection } of joins) {
-			const rows = lists[parent] as Promise<Items<Identifier, Data>>; // `as` needed: `getDBJoins()` makes sure the parent comes earlier.
-			lists.push(rows.then(r => this._getTargets(collection, _getJoinIds(r, prop))));
+		known: Map<DBJoin, Map<Data, Items<Identifier, Data>>>,
+	): Promise<{ [alias: string]: Items<Identifier, Data> }> {
+		const steps = new Map<string, Promise<Map<Identifier, Item<Identifier, Data>>>>();
+		const lists = await Promise.all(
+			joins.map(async join => {
+				const links = known.get(join) ?? (await this._getJoinLinks(items, join, steps));
+				const list = new Set<Item<Identifier, Data>>();
+				for (const item of items) for (const linked of links.get(item) ?? []) list.add(linked);
+				return [join.alias, Array.from(list)] as const;
+			}),
+		);
+		return Object.fromEntries(lists);
+	}
+
+	/** Get the items of one join that each base item links to. */
+	private async _getJoinLinks(
+		items: Items<Identifier, Data>,
+		{ path, reverse, collection, query }: DBJoin,
+		steps: Map<string, Promise<Map<Identifier, Item<Identifier, Data>>>>,
+	): Promise<Map<Data, Items<Identifier, Data>>> {
+		// Walk each step that needs reading: every step of a forward join but the last, which takes the join's filters, and every step of a reverse join but the last, whose ids it matches.
+		let rows = new Map<Data, Items<Identifier, Data>>(items.map(item => [item, [item]]));
+		const walk = path.slice(0, -1);
+		for (let n = 0; n < walk.length; n++) {
+			const { prop, collection: target } = walk[n] as DBJoinStep;
+			const key = walk
+				.slice(0, n + 1)
+				.map(s => s.prop)
+				.join(".");
+			const ids = _getJoinIds(Array.from(rows.values()).flat(), prop);
+			const read = steps.get(key) ?? this._getJoinTargets(target, ids, {});
+			steps.set(key, read);
+			const found = await read;
+			rows = new Map(Array.from(rows, ([item, from]) => [item, _getJoinIds(from, prop).flatMap(id => found.get(id) ?? [])]));
 		}
-		return Promise.all(lists);
+		const last = path.at(-1);
+		if (!reverse) {
+			// Forward: read the last step's targets, with the join's filters.
+			if (!last) return new Map();
+			const ids = _getJoinIds(Array.from(rows.values()).flat(), last.prop);
+			const filtered = Object.keys(query).length > 0;
+			const key = path.map(s => s.prop).join(".");
+			const read = (!filtered && steps.get(key)) || this._getJoinTargets(collection, ids, query);
+			if (!filtered) steps.set(key, read);
+			const found = await read;
+			return new Map(Array.from(rows, ([item, from]) => [item, _getJoinIds(from, last.prop).flatMap(id => found.get(id) ?? [])]));
+		}
+		// Reverse: match the last step's ids (or the base items' ids) against the prop of the other collection.
+		const values = new Map(Array.from(rows, ([item, from]) => [item, last ? _getJoinIds(from, last.prop) : from.map(row => row.id)]));
+		const matches = await this._getJoinMatches(
+			collection,
+			reverse.prop,
+			reverse.array,
+			Array.from(new Set(Array.from(values.values()).flat())),
+			query,
+		);
+		return new Map(Array.from(values, ([item, ids]) => [item, Array.from(new Set(ids.flatMap(id => matches.get(id) ?? [])))]));
 	}
 
 	/** Read the items with some ids from a collection, 30 ids at a time (the most that Firestore allows in one `in` filter). */
-	private async _getTargets(
+	private async _getJoinTargets(
 		collection: Collection<string, Identifier, Data>,
 		ids: ImmutableArray<Identifier>,
-	): Promise<Items<Identifier, Data>> {
+		query: Query,
+	): Promise<Map<Identifier, Item<Identifier, Data>>> {
 		const chunks: Promise<Items<Identifier, Data>>[] = [];
 		for (let i = 0; i < ids.length; i += 30)
-			chunks.push(this.getQuery(collection as Collection<string, I, T>, { id: ids.slice(i, i + 30) } as Query<Item<I, T>>));
-		return (await Promise.all(chunks)).flat();
+			chunks.push(this.getQuery(collection as Collection<string, I, T>, { ...query, id: ids.slice(i, i + 30) } as Query<Item<I, T>>));
+		return new Map((await Promise.all(chunks)).flat().map(item => [item.id, item]));
+	}
+
+	/** Read the items of a collection whose prop holds some values, 30 values at a time, by value. */
+	private async _getJoinMatches(
+		collection: Collection<string, Identifier, Data>,
+		prop: string,
+		array: boolean,
+		values: ImmutableArray<Identifier>,
+		query: Query,
+	): Promise<Map<Identifier, Items<Identifier, Data>>> {
+		const chunks: Promise<Items<Identifier, Data>>[] = [];
+		for (let i = 0; i < values.length; i += 30)
+			chunks.push(
+				this.getQuery(
+					collection as Collection<string, I, T>,
+					{ ...query, [array ? `${prop}[]` : prop]: values.slice(i, i + 30) } as Query<Item<I, T>>,
+				),
+			);
+		const matches = new Map<Identifier, Item<Identifier, Data>[]>();
+		const wanted = new Set(values);
+		for (const item of (await Promise.all(chunks)).flat())
+			for (const id of _getJoinIds([item], prop))
+				if (wanted.has(id)) {
+					const list = matches.get(id);
+					if (list) list.push(item);
+					else matches.set(id, [item]);
+				}
+		return matches;
 	}
 
 	/**
