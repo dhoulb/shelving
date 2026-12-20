@@ -11992,6 +11992,7 @@ const element = await new TypescriptExtractor().extractProps("string.ts", source
 
 - **Zero dependencies.** No `firebase` or `@google-cloud/firestore` SDK, no gRPC — it runs anywhere `fetch` runs: Node.js, Bun, Cloudflare Workers, Deno, and other edge runtimes.
 - **Transactions.** `DBProvider.transact()` is fully supported: reads (including queries and counts) see one consistent snapshot, writes buffer and commit atomically, and contended commits retry automatically.
+- **Joins work, but slowly.** `DBProvider.getJoinQuery()` and `DBProvider.getJoinItem()` run, because Firestore uses the base version in `DBProvider`. But Firestore has no joins, so every join is extra reads, and a filter through a join can read a whole collection (see below).
 - **No realtime.** `DBProvider.getItemSequence()` and `DBProvider.getQuerySequence()` throw `UnsupportedError` — the `:listen` endpoint needs a streaming session the plain REST API can't provide.
 
 ## Usage
@@ -12057,6 +12058,10 @@ await Bun.write("infra/firestore-fields.json", JSON.stringify(fields, null, "\t"
 - **Query writes**: `setQuery()` / `updateQuery()` / `deleteQuery()` read the matching document names (a `__name__`-only query) then commit writes in batches of 500.
 - **Values**: safe integers store as Firestore integers, other finite numbers as doubles; integers beyond `Number.MAX_SAFE_INTEGER` lose precision when read back. Foreign types written by other clients (timestamps, references, bytes) read back as their string form. Data read from Firestore is unvalidated — wrap the provider in `ValidationDBProvider` to guarantee types.
 - **Vectors**: a `Float32Array` (`VectorArray`) stores as a Firestore vector, with every number as a double, and reads back as a `Float32Array`. A `key~` query sends `findNearest` with `DOT_PRODUCT` distance and the query `$limit`. Firestore needs a vector index on the prop, plus any equality filter used with it.
+- **Joins**: Firestore has no joins, so `DBProvider.getJoinQuery()` and `DBProvider.getJoinItem()` use the base version in `DBProvider`, which is correct but very slow and costly here:
+  - Each join is one more round trip, and reads its items 30 ids at a time (the most that one `in` filter allows). Every item read is a billed read.
+  - A filter through a join (e.g. `"user.status": "active"`) reads **every** item that matches the base filters, with no `$limit`, then filters and limits them in code. On a big collection that is thousands of billed reads for one page of results.
+  - So use joins with no filters only, on small result sets. For a filter through a join, keep a copy of the field on the item instead (e.g. an `attempt.squads` array), and query that. Give `getDBLintPlugin(COLLECTIONS, { joinFilters: false })` so the lint rule reports each filter through a join (see the [Joins guide](https://shelving.cc/guides/joins)).
 - **Transactions**: retried up to 5 times with jittered exponential backoff on contention (`ABORTED`), so `transact()` callbacks must have no side effects other than through their provider. Firestore limits a transaction to 270 seconds with a 60-second idle timeout.
 
 ## Testing
@@ -12145,6 +12150,7 @@ Cloud Firestore database provider that talks to the Firestore REST API using `fe
 - Supports transactions via `transact()` — reads see a consistent snapshot, writes buffer and commit atomically, and contended commits retry.
 - Does not support realtime subscriptions: `getItemSequence()` and `getQuerySequence()` throw `UnsupportedError` (the `:listen` endpoint requires a streaming session the plain REST API cannot provide).
 - Data read from Firestore is unvalidated — wrap in `ValidationDBProvider` to guarantee types.
+- Runs `getJoinQuery()` and `getJoinItem()` with the base version in `DBProvider`. Firestore has no joins, so this is correct but very slow and costly: each join is more reads, and a filter through a join reads every item that matches the base filters. Do not filter through joins on Firestore (see `getDBLintPlugin()` and its `joinFilters` option).
 
 ## Signatures
 
