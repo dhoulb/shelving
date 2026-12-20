@@ -1,1 +1,1 @@
-import{jm}from"../chunk-nrfgwrtp.js";export{jm as TickIcon};
+import{xa}from"../chunk-n96zcbmb.js";export{xa as TickIcon};

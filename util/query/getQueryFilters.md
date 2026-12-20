@@ -29,3 +29,4 @@ getQueryFilters(query: Query<T>, caller: AnyCaller = getQueryFilters): Immutable
 | Type | Description |
 | --- | --- |
 | `RequiredError` | If a filter's value is `undefined`: the key would drop out, so the query would not have the shape its code shows. |
+| `RequiredError` | If the query has `$join`: only `DBProvider.getJoinedQuery()` reads joins. |
