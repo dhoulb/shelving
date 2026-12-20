@@ -128,11 +128,11 @@ type _Intersect<U> = (U extends unknown ? (u: U) => void : never) extends (i: in
 export type JoinFilters<C, J> = _Intersect<{ [A in keyof J & string]: _AliasFilters<A, JoinTarget<C, J[A]>> }[keyof J & string]>;
 
 /**
- * Query for `DBProvider.getJoinedQuery()`: a query on the base collection, with its joins in `$join`, and filters through those joins.
+ * Query for `DBProvider.getJoinQuery()`: a query on the base collection, with its joins in `$join`, and filters through those joins.
  *
- * @see https://shelving.cc/db/JoinedQuery
+ * @see https://shelving.cc/db/JoinQuery
  */
-export type JoinedQuery<C extends Collection, J> = Query<CollectionItem<C>> & { readonly $join: J & NoInfer<CheckedJoins<J>> } & NoInfer<
+export type JoinQuery<C extends Collection, J> = Query<CollectionItem<C>> & { readonly $join: J & NoInfer<CheckedJoins<J>> } & NoInfer<
 		JoinFilters<C, J>
 	>;
 
@@ -140,18 +140,18 @@ export type JoinedQuery<C extends Collection, J> = Query<CollectionItem<C>> & { 
 type _JoinedLists<C, J> = { readonly [A in keyof J]: CollectionItems<_Collection<JoinTarget<C, J[A]>>> };
 
 /**
- * Result of `DBProvider.getJoinedQuery()`: the matching items in `items`, and the items of each join by its alias.
+ * Result of `DBProvider.getJoinQuery()`: the matching items in `items`, and the items of each join by its alias.
  *
- * @see https://shelving.cc/db/JoinedItems
+ * @see https://shelving.cc/db/JoinItems
  */
-export type JoinedItems<C extends Collection, J> = { readonly items: CollectionItems<C> } & _JoinedLists<C, J>;
+export type JoinItems<C extends Collection, J> = { readonly items: CollectionItems<C> } & _JoinedLists<C, J>;
 
 /**
- * Result of `DBProvider.getJoinedItem()`: the item (or `undefined`) in `item`, and the items of each join by its alias.
+ * Result of `DBProvider.getJoinItem()`: the item (or `undefined`) in `item`, and the items of each join by its alias.
  *
- * @see https://shelving.cc/db/JoinedItem
+ * @see https://shelving.cc/db/JoinItem
  */
-export type JoinedItem<C extends Collection, J> = { readonly item: OptionalCollectionItem<C> } & _JoinedLists<C, J>;
+export type JoinItem<C extends Collection, J> = { readonly item: OptionalCollectionItem<C> } & _JoinedLists<C, J>;
 
 /**
  * One step of a join path, as `getDBJoins()` returns it.

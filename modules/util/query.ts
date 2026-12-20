@@ -116,7 +116,7 @@ const MATCHERS: {
  * @param caller The function to name in the error.
  * @returns Array of decoded `QueryFilter` objects (excludes `$order` and `$limit`).
  * @throws {RequiredError} If a filter's value is `undefined`: the key would drop out, so the query would not have the shape its code shows.
- * @throws {RequiredError} If the query has `$join`: only `DBProvider.getJoinedQuery()` reads joins.
+ * @throws {RequiredError} If the query has `$join`: only `DBProvider.getJoinQuery()` reads joins.
  * @see https://shelving.cc/util/query/getQueryFilters
  */
 export function getQueryFilters<T extends Data>(query: Query<T>, caller: AnyCaller = getQueryFilters): ImmutableArray<QueryFilter> {
@@ -125,7 +125,7 @@ export function getQueryFilters<T extends Data>(query: Query<T>, caller: AnyCall
 function* yieldQueryFilters<T extends Data>(query: Query<T>, caller: AnyCaller): Iterable<QueryFilter> {
 	for (const [key, value] of getProps<Data>(query)) {
 		if (key === "$order" || key === "$limit" || key.endsWith("~")) continue;
-		if (key === "$join") throw new RequiredError("Query with $join must go to getJoinedQuery()", { query, caller });
+		if (key === "$join") throw new RequiredError("Query with $join must go to getJoinQuery()", { query, caller });
 		if (value === undefined) throw new RequiredError(`Query "${key}" must not be undefined`, { query, caller });
 		if (key.startsWith("!"))
 			yield isArray(value)

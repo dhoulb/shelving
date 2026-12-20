@@ -129,14 +129,14 @@ export function getQuery(owner: string): Query<{ owner: string }> {
 		]);
 	});
 	test("checks the filters of a query with joins", () => {
-		const code = `db.getJoinedQuery(POSTS, { $join: { owner: "owner" }, owner: "a", $order: "!when" });
-db.getJoinedQuery(POSTS, { $join: { owner: "owner" }, "owner.status": "active", owner: "a", $order: "!when" });
-db.getJoinedQuery(POSTS, { $join: { member: [MEMBERS, "user", "owner"] }, "member.squad": "s", owner: "a", $order: "!when" });
-db.getJoinedQuery(USERS, { $join: { member: [MEMBERS, "user"] }, "member.role": "admin" });
-db.getJoinedQuery(POSTS, { $join: { owner: "owner" }, body: "a" });
-db.getJoinedQuery(POSTS, { $join: { x: "body" } });
-db.getJoinedQuery(POSTS, { $join: db.joins });
-db.getJoinedQuery(POSTS, { $join: { member: [other, "user"] } });`;
+		const code = `db.getJoinQuery(POSTS, { $join: { owner: "owner" }, owner: "a", $order: "!when" });
+db.getJoinQuery(POSTS, { $join: { owner: "owner" }, "owner.status": "active", owner: "a", $order: "!when" });
+db.getJoinQuery(POSTS, { $join: { member: [MEMBERS, "user", "owner"] }, "member.squad": "s", owner: "a", $order: "!when" });
+db.getJoinQuery(USERS, { $join: { member: [MEMBERS, "user"] }, "member.role": "admin" });
+db.getJoinQuery(POSTS, { $join: { owner: "owner" }, body: "a" });
+db.getJoinQuery(POSTS, { $join: { x: "body" } });
+db.getJoinQuery(POSTS, { $join: db.joins });
+db.getJoinQuery(POSTS, { $join: { member: [other, "user"] } });`;
 		expect(_lint(code)).toEqual([
 			`4: Query on "members" needs an index: INDEX("members", ["role", "user"])`,
 			`5: Query on "posts" needs an index: INDEX("posts", ["body"])`,

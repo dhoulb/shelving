@@ -73,10 +73,10 @@ function _ids(items: ReadonlyArray<{ readonly id: unknown }>): unknown[] {
 	return items.map(({ id }) => id).sort();
 }
 
-describe("getJoinedQuery()", () => {
+describe("getJoinQuery()", () => {
 	test("TypeScript", async () => {
 		const db = await _getProvider();
-		const { items, user, challenge, badge, tags, member } = await db.getJoinedQuery(ATTEMPTS, {
+		const { items, user, challenge, badge, tags, member } = await db.getJoinQuery(ATTEMPTS, {
 			$join: { user: "user", challenge: "challenge", badge: "challenge.badge", tags: "challenge.tags", member: [MEMBERS, "user", "user"] },
 			"user.status": "active",
 			"!member.role": "admin",
@@ -88,7 +88,7 @@ describe("getJoinedQuery()", () => {
 		const t5: CollectionItems<typeof TAGS> = tags;
 		const t6: CollectionItems<typeof MEMBERS> = member;
 		const n1: number = tags[0]?.id ?? 0;
-		const { parent, grandparent } = await db.getJoinedQuery(FOLDERS, { $join: { parent: "parent", grandparent: "parent.parent" } });
+		const { parent, grandparent } = await db.getJoinQuery(FOLDERS, { $join: { parent: "parent", grandparent: "parent.parent" } });
 		const t7: CollectionItems<typeof FOLDERS> = parent;
 		const t8: CollectionItems<typeof FOLDERS> = grandparent;
 		const k1: JoinKey<typeof ATTEMPTS> = "challenge.tags";
@@ -99,18 +99,18 @@ describe("getJoinedQuery()", () => {
 		// @ts-expect-error A badge has no joins of its own.
 		const e3: JoinKey<typeof ATTEMPTS> = "challenge.badge.image";
 		// @ts-expect-error A filter must name a prop of the join's target.
-		await db.getJoinedQuery(ATTEMPTS, { $join: { user: "user" }, "user.nope": "x" }).catch(() => undefined);
+		await db.getJoinQuery(ATTEMPTS, { $join: { user: "user" }, "user.nope": "x" }).catch(() => undefined);
 		// @ts-expect-error A filter must have the type of the prop.
-		await db.getJoinedQuery(ATTEMPTS, { $join: { user: "user" }, "user.status": 1 }).catch(() => undefined);
+		await db.getJoinQuery(ATTEMPTS, { $join: { user: "user" }, "user.status": 1 }).catch(() => undefined);
 		// @ts-expect-error A reverse join's prop must be an identifier prop.
-		await db.getJoinedQuery(ATTEMPTS, { $join: { member: [MEMBERS, "role"] } }).catch(() => undefined);
+		await db.getJoinQuery(ATTEMPTS, { $join: { member: [MEMBERS, "role"] } }).catch(() => undefined);
 		// @ts-expect-error The result has only the aliases of the joins.
-		const { extra } = await db.getJoinedQuery(ATTEMPTS, { $join: { user: "user" } });
+		const { extra } = await db.getJoinQuery(ATTEMPTS, { $join: { user: "user" } });
 		expect([t1, t2, t3, t4, t5, t6, n1, t7, t8, k1, e1, e2, e3, extra]).toBeDefined();
 	});
 	test("gets the items, and the items of each join by alias", async () => {
 		const db = await _getProvider();
-		const { items, user, challenge, badge, tags } = await db.getJoinedQuery(ATTEMPTS, {
+		const { items, user, challenge, badge, tags } = await db.getJoinQuery(ATTEMPTS, {
 			$join: { user: "user", challenge: "challenge", badge: "challenge.badge", tags: "challenge.tags" },
 			user: "u1",
 		});
@@ -122,7 +122,7 @@ describe("getJoinedQuery()", () => {
 	});
 	test("leaves out targets that do not exist, and skips empty props", async () => {
 		const db = await _getProvider();
-		const { items, challenge, editor } = await db.getJoinedQuery(ATTEMPTS, {
+		const { items, challenge, editor } = await db.getJoinQuery(ATTEMPTS, {
 			$join: { challenge: "challenge", editor: "editor" },
 			user: "u2",
 		});
@@ -132,7 +132,7 @@ describe("getJoinedQuery()", () => {
 	});
 	test("follows SELF identifiers step by step", async () => {
 		const db = await _getProvider();
-		const { items, parent, grandparent } = await db.getJoinedQuery(FOLDERS, {
+		const { items, parent, grandparent } = await db.getJoinQuery(FOLDERS, {
 			$join: { parent: "parent", grandparent: "parent.parent" },
 			id: "f3",
 		});
@@ -142,48 +142,48 @@ describe("getJoinedQuery()", () => {
 	});
 	test("gets the items of a reverse join", async () => {
 		const db = await _getProvider();
-		const { items, member } = await db.getJoinedQuery(USERS, { $join: { member: [MEMBERS, "user"] }, id: ["u1", "u3"] });
+		const { items, member } = await db.getJoinQuery(USERS, { $join: { member: [MEMBERS, "user"] }, id: ["u1", "u3"] });
 		expect(_ids(items)).toEqual(["u1", "u3"]);
 		expect(_ids(member)).toEqual(["m1", "m2"]);
 	});
 	test("gets the items of a reverse join through a path", async () => {
 		const db = await _getProvider();
-		const { member } = await db.getJoinedQuery(ATTEMPTS, { $join: { member: [MEMBERS, "user", "user"] }, id: "a3" });
+		const { member } = await db.getJoinQuery(ATTEMPTS, { $join: { member: [MEMBERS, "user", "user"] }, id: "a3" });
 		expect(_ids(member)).toEqual(["m3"]);
 	});
 	test("gets the items of a reverse join on an array prop", async () => {
 		const db = await _getProvider();
-		const { post } = await db.getJoinedQuery(USERS, { $join: { post: [POSTS, "mentions"] }, id: "u1" });
+		const { post } = await db.getJoinQuery(USERS, { $join: { post: [POSTS, "mentions"] }, id: "u1" });
 		expect(_ids(post)).toEqual(["p1"]);
 	});
 	test("filters through a forward join", async () => {
 		const db = await _getProvider();
-		const { items, user } = await db.getJoinedQuery(ATTEMPTS, { $join: { user: "user" }, "user.status": "active", $order: "id" });
+		const { items, user } = await db.getJoinQuery(ATTEMPTS, { $join: { user: "user" }, "user.status": "active", $order: "id" });
 		expect(items.map(({ id }) => id)).toEqual(["a1", "a2", "a3"]);
 		expect(_ids(user)).toEqual(["u1", "u2"]);
 	});
 	test("filters through a join with more than one step", async () => {
 		const db = await _getProvider();
-		const { items, badge } = await db.getJoinedQuery(ATTEMPTS, { $join: { badge: "challenge.badge" }, "badge.image": "moon.png" });
+		const { items, badge } = await db.getJoinQuery(ATTEMPTS, { $join: { badge: "challenge.badge" }, "badge.image": "moon.png" });
 		expect(_ids(items)).toEqual(["a1", "a4"]);
 		expect(_ids(badge)).toEqual(["b1"]);
 	});
 	test("filters through a reverse join: a member of a squad", async () => {
 		const db = await _getProvider();
-		const { items, member } = await db.getJoinedQuery(ATTEMPTS, { $join: { member: [MEMBERS, "user", "user"] }, "member.squad": "s2" });
+		const { items, member } = await db.getJoinQuery(ATTEMPTS, { $join: { member: [MEMBERS, "user", "user"] }, "member.squad": "s2" });
 		expect(_ids(items)).toEqual(["a1", "a2", "a3"]);
 		expect(_ids(member)).toEqual(["m2", "m3"]);
 	});
 	test("applies every filter on an alias to the same joined item", async () => {
 		const db = await _getProvider();
 		// u1 is an admin of s1 and a member of s2, so a member of s2 who is not an admin matches.
-		const { items } = await db.getJoinedQuery(USERS, {
+		const { items } = await db.getJoinQuery(USERS, {
 			$join: { member: [MEMBERS, "user"] },
 			"member.squad": "s2",
 			"!member.role": "admin",
 		});
 		expect(_ids(items)).toEqual(["u1", "u2"]);
-		const { items: none } = await db.getJoinedQuery(USERS, {
+		const { items: none } = await db.getJoinQuery(USERS, {
 			$join: { member: [MEMBERS, "user"] },
 			"member.squad": "s1",
 			"!member.role": "admin",
@@ -192,7 +192,7 @@ describe("getJoinedQuery()", () => {
 	});
 	test("filters through more than one join, with base filters, order and limit", async () => {
 		const db = await _getProvider();
-		const { items, user, member } = await db.getJoinedQuery(ATTEMPTS, {
+		const { items, user, member } = await db.getJoinQuery(ATTEMPTS, {
 			$join: { user: "user", member: [MEMBERS, "user", "user"] },
 			"user.status": "active",
 			"member.squad": "s2",
@@ -210,10 +210,10 @@ describe("getJoinedQuery()", () => {
 			await db.setItem(USERS, `u${i}`, { name: `User ${i}`, status: i % 2 ? "active" : "banned" });
 			await db.setItem(ATTEMPTS, `a${i}`, { user: `u${i}`, challenge: "c1", editor: undefined, note: "" });
 		}
-		const { items, user } = await db.getJoinedQuery(ATTEMPTS, { $join: { user: "user" } });
+		const { items, user } = await db.getJoinQuery(ATTEMPTS, { $join: { user: "user" } });
 		expect(items.length).toBe(75);
 		expect(user.length).toBe(75);
-		const { items: active } = await db.getJoinedQuery(ATTEMPTS, { $join: { user: "user" }, "user.status": "active" });
+		const { items: active } = await db.getJoinQuery(ATTEMPTS, { $join: { user: "user" }, "user.status": "active" });
 		expect(active.length).toBe(37);
 	});
 	test("works through wrapper providers, which check the index of each read", async () => {
@@ -230,7 +230,7 @@ describe("getJoinedQuery()", () => {
 			POSTS,
 			FOLDERS,
 		);
-		const { items, user, member } = await db.getJoinedQuery(ATTEMPTS, {
+		const { items, user, member } = await db.getJoinQuery(ATTEMPTS, {
 			$join: { user: "user", member: [MEMBERS, "user", "user"] },
 			user: "u1",
 			"user.status": "active",
@@ -241,21 +241,21 @@ describe("getJoinedQuery()", () => {
 		expect(_ids(member)).toEqual(["m1"]);
 		// A reverse join filter needs an index on the join's prop and the filter's keys.
 		await expect(
-			db.getJoinedQuery(ATTEMPTS, { $join: { member: [MEMBERS, "user", "user"] }, user: "u1", "member.role": "admin" }),
+			db.getJoinQuery(ATTEMPTS, { $join: { member: [MEMBERS, "user", "user"] }, user: "u1", "member.role": "admin" }),
 		).rejects.toThrow(RequiredError);
 	});
 	test("throws for a join that is not an identifier prop", async () => {
 		const db = await _getProvider();
-		await expect(db.getJoinedQuery(ATTEMPTS, { $join: { note: "note" as never } })).rejects.toThrow(RequiredError);
-		await expect(db.getJoinedQuery(ATTEMPTS, { $join: { nope: "nope" as never } })).rejects.toThrow(RequiredError);
-		await expect(db.getJoinedQuery(ATTEMPTS, { $join: { role: [MEMBERS, "role"] as never } })).rejects.toThrow(RequiredError);
+		await expect(db.getJoinQuery(ATTEMPTS, { $join: { note: "note" as never } })).rejects.toThrow(RequiredError);
+		await expect(db.getJoinQuery(ATTEMPTS, { $join: { nope: "nope" as never } })).rejects.toThrow(RequiredError);
+		await expect(db.getJoinQuery(ATTEMPTS, { $join: { role: [MEMBERS, "role"] as never } })).rejects.toThrow(RequiredError);
 	});
 });
 
-describe("getJoinedItem()", () => {
+describe("getJoinItem()", () => {
 	test("gets the item, and the items of each join by alias", async () => {
 		const db = await _getProvider();
-		const { item, user, challenge, badge, member } = await db.getJoinedItem(ATTEMPTS, "a1", {
+		const { item, user, challenge, badge, member } = await db.getJoinItem(ATTEMPTS, "a1", {
 			user: "user",
 			challenge: "challenge",
 			badge: "challenge.badge",
@@ -270,7 +270,7 @@ describe("getJoinedItem()", () => {
 	});
 	test("gives undefined and empty lists for an item that does not exist", async () => {
 		const db = await _getProvider();
-		expect(await db.getJoinedItem(ATTEMPTS, "nope", { user: "user", challenge: "challenge" })).toEqual({
+		expect(await db.getJoinItem(ATTEMPTS, "nope", { user: "user", challenge: "challenge" })).toEqual({
 			item: undefined,
 			user: [],
 			challenge: [],

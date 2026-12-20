@@ -80,10 +80,10 @@ Put an id on the child, and point it up to its owner: `post.owner → user`. Nev
 
 ### Joins
 
-`DBProvider.getJoinedQuery()` reads some items and the items that they link to, in one call. Name each join by an alias in `$join`. A filter key that starts with an alias filters through that join.
+`DBProvider.getJoinQuery()` reads some items and the items that they link to, in one call. Name each join by an alias in `$join`. A filter key that starts with an alias filters through that join.
 
 ```ts
-const { items, user, badge, member } = await db.getJoinedQuery(ATTEMPTS, {
+const { items, user, badge, member } = await db.getJoinQuery(ATTEMPTS, {
 	$join: {
 		user: "user", // Forward: follow `attempt.user` to USERS.
 		badge: "challenge.badge", // Forward, two steps.
@@ -93,7 +93,7 @@ const { items, user, badge, member } = await db.getJoinedQuery(ATTEMPTS, {
 	"member.squad": "s1",
 	$limit: 20,
 });
-const { item, user: owner } = await db.getJoinedItem(ATTEMPTS, "a1", { user: "user" });
+const { item, user: owner } = await db.getJoinItem(ATTEMPTS, "a1", { user: "user" });
 ```
 
 - A forward join is a path of `ID()` or `FOREIGN()` props (or an `ARRAY()` of one). A reverse join is `[collection, prop]` or `[collection, prop, path]`.
