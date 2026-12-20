@@ -27,7 +27,7 @@ A collection declares its indexes in `CollectionOptions.indexes`. Write the keys
 
 - An index from `INDEX()` must be on the table of a collection in the same list. Else `migrate()` throws a `RequiredError`, because the migrator needs the collection's schema to make the index.
 - An index has the same name when you declare it on a collection or with `INDEX()`. The migrator does not drop an index that either one declares.
-- A `[]` suffix (e.g. `"tags[]"`) indexes each item of an array. `PostgresMigrator` makes a GIN index for one array key alone. An array key with other keys, and any array key in SQLite, throws `UnsupportedError`.
+- A `[]` suffix (e.g. `"tags[]"`) indexes each item of an array. `PostgresMigrator` makes a GIN index for it, also with other keys. Any array key in SQLite throws `UnsupportedError`.
 
 - The migrator names each index from the table, the keys, the directions and `unique`, e.g. `shelving_posts_owner_when_desc`. A name longer than 63 bytes is cut and gets a hash, so it stays unique.
 - The `shelving_` prefix marks the indexes that the migrator owns. It never drops a primary key, a constraint, or an index that you made with another name.
@@ -80,8 +80,8 @@ Targets SQLite and Cloudflare D1. Tables are created with `STRICT` mode. Numbers
 Targets PostgreSQL. Types match what Bun's client reads back: `text`, `integer`, `double precision`, `boolean`, and `jsonb` for JSON props. Dates are `text`. Integer ids are identity columns. String ids are `text` with no default: `DBProvider.addItem()` makes them with `getRandomKey(20)`. The migrator drops the random UUID default that older versions gave string ids. An `IdentifierSchema` prop has the same type as the id column it points at. Reads the live schema from `pg_catalog`. Supports in-place `ALTER COLUMN TYPE` for compatible numeric and string type changes rather than drop-and-add.
 
 - **Indexes** use `CREATE INDEX CONCURRENTLY`, so writes do not stop while an index builds. This can not run in a transaction, so the migrator runs each statement on its own. If a build fails, PostgreSQL keeps an invalid index. The next run drops it and builds it again.
-- **Vectors.** A `VectorSchema` prop is a pgvector `vector(size)` column. The migrator runs `CREATE EXTENSION IF NOT EXISTS vector` first, so the database user needs permission to make the extension (or install it yourself). An index on a vector prop is an HNSW index with `vector_ip_ops`. It matches the nearest sort (`key~`) of `PostgresProvider`, which sorts by the highest dot product first.
-- **Arrays.** An index on one array key alone (e.g. `["tags[]"]`) is a GIN index, which `key[]` filters use.
+- **Vectors.** A `VectorSchema` prop is a pgvector `vector(size)` column. The migrator runs `CREATE EXTENSION IF NOT EXISTS vector` first, so the database user needs permission to make the extension (or install it yourself). An index with a vector key is an HNSW index on that key with `vector_ip_ops`. It matches the nearest sort (`key~`) of `PostgresProvider`, which sorts by the highest dot product first. pgvector can not put other keys in an HNSW index, so the migrator leaves them out, and PostgreSQL checks them on the rows it finds.
+- **Arrays.** An index with an array key (e.g. `["tags[]"]`) is a GIN index, which `key[]` filters use. With more keys (e.g. `["tags[]", "owner", "!when"]`), the migrator runs `CREATE EXTENSION IF NOT EXISTS btree_gin` first, so the GIN index has every key. A GIN index can not sort, so PostgreSQL sorts the rows it finds, and the direction of a key is left out.
 - **One runner at a time.** `migrate()` and `migrateSQL()` hold a PostgreSQL advisory lock on one reserved connection (see `SQLProvider.reserve()`). When many servers start at the same time, they take turns, and each one sees the changes of the one before it. A migrator that waits tries the lock again every 200ms.
 
 ## Usage

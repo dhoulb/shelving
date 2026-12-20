@@ -1,6 +1,9 @@
 import { RequiredError } from "../../error/RequiredError.js";
 import { UnsupportedError } from "../../error/UnsupportedError.js";
+import { NullableSchema } from "../../schema/NullableSchema.js";
 import { NumberSchema } from "../../schema/NumberSchema.js";
+import { OptionalSchema } from "../../schema/OptionalSchema.js";
+import type { Schema } from "../../schema/Schema.js";
 import type { ImmutableArray } from "../../util/array.js";
 import type { Data } from "../../util/data.js";
 import type { Segments } from "../../util/index.js";
@@ -100,7 +103,8 @@ export abstract class SQLProvider<I extends Identifier = Identifier, T extends D
 			WHERE ${this.sqlIdentifier("id")} = ${id}
 			LIMIT 1
 		`;
-		return rows[0];
+		const row = rows[0];
+		return row && _readItem(collection, row);
 	}
 
 	/** Unsupported by SQL providers — always throws `UnsupportedError`. */
@@ -128,10 +132,12 @@ export abstract class SQLProvider<I extends Identifier = Identifier, T extends D
 		return id;
 	}
 
+	/** Replace the whole row: a prop of the collection that `data` does not have is set to `NULL`, so no old value stays. */
 	override async setItem<II extends I, TT extends T>(collection: Collection<string, II, TT>, id: II, data: TT): Promise<void> {
+		const row = _getRowData(collection, data);
 		await this.exec`
-			INSERT INTO ${this.sqlIdentifier(collection.name)} ${this.sqlValues({ id, ...data })}
-			ON CONFLICT (${this.sqlIdentifier("id")}) DO UPDATE SET ${this.sqlSetters(data)}
+			INSERT INTO ${this.sqlIdentifier(collection.name)} ${this.sqlValues({ id, ...row })}
+			ON CONFLICT (${this.sqlIdentifier("id")}) DO UPDATE SET ${this.sqlSetters(row)}
 		`;
 	}
 
@@ -185,10 +191,11 @@ export abstract class SQLProvider<I extends Identifier = Identifier, T extends D
 		collection: Collection<string, II, TT>,
 		query?: Query<Item<II, TT>>,
 	): Promise<Items<II, TT>> {
-		return this.exec<Item<II, TT>>`
+		const rows = await this.exec<Item<II, TT>>`
 			SELECT * FROM ${this.sqlIdentifier(collection.name)}
 			${query ? this.sqlClauses(query) : this.sql``}
 		`;
+		return rows.map(row => _readItem(collection, row));
 	}
 
 	/** Unsupported by SQL providers — always throws `UnsupportedError`. */
@@ -204,7 +211,8 @@ export abstract class SQLProvider<I extends Identifier = Identifier, T extends D
 		query: Query<Item<II, TT>>,
 		data: TT,
 	): Promise<void> {
-		await this.exec`UPDATE ${this.sqlIdentifier(collection.name)} SET ${this.sqlSetters(data)}${this.sqlWriteClauses(collection, query)}`;
+		await this
+			.exec`UPDATE ${this.sqlIdentifier(collection.name)} SET ${this.sqlSetters(_getRowData(collection, data))}${this.sqlWriteClauses(collection, query)}`;
 	}
 
 	override async updateQuery<II extends I, TT extends T>(
@@ -308,6 +316,7 @@ export abstract class SQLProvider<I extends Identifier = Identifier, T extends D
 	/**
 	 * Define an SQL fragment for a single update action.
 	 * - Handles flat `set` and `sum` only (single-segment key).
+	 * - A `sum` on a `NULL` column counts the column as `0`, so the sum sets it.
 	 * - Nested keys (multi-segment) and `with`/`omit` actions throw `UnsupportedError`.
 	 * - Subclasses should override to support nested keys and array mutation actions.
 	 *
@@ -322,7 +331,7 @@ export abstract class SQLProvider<I extends Identifier = Identifier, T extends D
 		const target = this.sqlIdentifier(key[0]);
 		const column = this.sqlColumn(key[0], table);
 		if (action === "set") return this.sql`${target} = ${this.sqlValue(value)}`;
-		if (action === "sum") return this.sql`${target} = ${column} + ${value}`;
+		if (action === "sum") return this.sql`${target} = COALESCE(${column}, 0) + ${value}`;
 		throw new UnsupportedError(`SQLProvider does not support "${action}" updates`);
 	}
 
@@ -508,6 +517,28 @@ export abstract class SQLProvider<I extends Identifier = Identifier, T extends D
 		const limit = getQueryLimit(query);
 		return typeof limit === "number" ? this.sql` LIMIT ${limit}` : this.sql``;
 	}
+}
+
+/** Get the values for every column of a row: `data`, with `NULL` for each prop of the collection that `data` does not have. */
+function _getRowData(collection: Collection<string, Identifier, Data>, data: Data): Data {
+	const row: Record<string, unknown> = {};
+	for (const key of Object.keys(collection.props)) row[key] = null;
+	return { ...row, ...data };
+}
+
+/**
+ * Read a row as an item: a `NULL` column whose prop is optional and not nullable (e.g. `OPTIONAL(STRING)`) is left out.
+ * - SQL stores a missing prop as `NULL`, but the prop's schema allows `undefined` and not `null`.
+ */
+function _readItem<I extends Identifier, T extends Data>(collection: Collection<string, I, T>, row: Item<I, T>): Item<I, T> {
+	const props: ImmutableArray<[string, Schema<unknown>]> = Object.entries(collection.props);
+	let output: Record<string, unknown> | undefined;
+	for (const [key, schema] of props) {
+		if (row[key] !== null || !getSource(OptionalSchema, schema) || getSource(NullableSchema, schema)) continue;
+		output ??= { ...row };
+		delete output[key];
+	}
+	return (output ?? row) as Item<I, T>; // `as` needed: the keys are removed at runtime.
 }
 
 function _escapeIdentifier(name: string): string {

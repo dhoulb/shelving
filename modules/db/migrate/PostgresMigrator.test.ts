@@ -159,8 +159,12 @@ describe("PostgresMigrator: getCreateIndexQuery()", () => {
 			`CREATE INDEX CONCURRENTLY IF NOT EXISTS "shelving_docs_vector" ON "docs" USING hnsw ("vector" vector_ip_ops);`,
 		);
 	});
-	test("throws for a vector index with more keys, a direction, or unique", () => {
-		expect(() => migrator.getCreateIndexQuery(DOCS, _index(["vector", "owner"]))).toThrow(UnsupportedError);
+	test("makes an HNSW index on the vector key of an index with more keys", () => {
+		expect(migrator.getCreateIndexQuery(DOCS, _index(["owner", "vector"]))).toBe(
+			`CREATE INDEX CONCURRENTLY IF NOT EXISTS "shelving_docs_owner_vector" ON "docs" USING hnsw ("vector" vector_ip_ops);`,
+		);
+	});
+	test("throws for a vector index with a direction, or unique", () => {
 		expect(() => migrator.getCreateIndexQuery(DOCS, _index(["!vector"]))).toThrow(UnsupportedError);
 		expect(() => migrator.getCreateIndexQuery(DOCS, _index({ keys: ["vector"], unique: true }))).toThrow(UnsupportedError);
 	});
@@ -169,8 +173,12 @@ describe("PostgresMigrator: getCreateIndexQuery()", () => {
 			`CREATE INDEX CONCURRENTLY IF NOT EXISTS "shelving_docs_tags_contains" ON "docs" USING gin ("tags");`,
 		);
 	});
-	test("throws for an array key with more keys, or unique", () => {
-		expect(() => migrator.getCreateIndexQuery(DOCS, _index(["tags[]", "!when"]))).toThrow(UnsupportedError);
+	test("makes a GIN index with every key for an array key with more keys", () => {
+		expect(migrator.getCreateIndexQuery(DOCS, _index(["tags[]", "owner", "!when"]))).toBe(
+			`CREATE INDEX CONCURRENTLY IF NOT EXISTS "shelving_docs_tags_contains_owner_when_desc" ON "docs" USING gin ("tags", "owner", "when");`,
+		);
+	});
+	test("throws for a unique array index", () => {
 		expect(() => migrator.getCreateIndexQuery(DOCS, _index({ keys: ["tags[]"], unique: true }))).toThrow(UnsupportedError);
 	});
 	test("throws for a key that is not a prop", () => {
@@ -186,6 +194,11 @@ describe("PostgresMigrator: getMigrations()", () => {
 		expect(migrations[0]?.sql).toBe("CREATE EXTENSION IF NOT EXISTS vector;");
 		expect(migrations[1]?.sql).toContain(`"vector" vector(3) NULL DEFAULT NULL`);
 		expect(migrations[2]?.sql).toContain("USING hnsw");
+	});
+	test("installs btree_gin for an array index with more keys", async () => {
+		const migrator = new PostgresMigrator(new TestSQLProvider());
+		const migrations = await migrator.getMigrations(COLLECTION("docs", STRING, DOCS_PROPS, { indexes: [["tags[]", "!when"]] }));
+		expect(migrations.map(m => m.sql)).toContain("CREATE EXTENSION IF NOT EXISTS btree_gin;");
 	});
 	test("makes an index from INDEX() on the table of a collection in the list", async () => {
 		const migrator = new PostgresMigrator(new TestSQLProvider());

@@ -52,7 +52,9 @@ type PostgreSQLColumnRow = {
  * - Types match what Bun's PostgreSQL client reads back: `text`, `integer`, `double precision`, `boolean`, and `jsonb` for JSON props.
  * - Dates are `text`, because the client reads a `date` column as a `Date` object, not the string that `DateSchema` makes.
  * - Vectors are pgvector `vector(size)` columns. The migrator runs `CREATE EXTENSION IF NOT EXISTS vector` before it makes one.
- * - Indexes use `CREATE INDEX CONCURRENTLY`, so writes to the table do not stop while the index builds. An index on a vector is an HNSW index with `vector_ip_ops`, which nearest queries (`key~`) use. An index on one array key (`key[]`) is a GIN index, which `key[]` filters use.
+ * - Indexes use `CREATE INDEX CONCURRENTLY`, so writes to the table do not stop while the index builds.
+ * - An index with a vector key is an HNSW index on that key with `vector_ip_ops`, which nearest queries (`key~`) use. pgvector can not put other keys in an HNSW index, so the other keys are left out, and Postgres checks them on the rows it finds.
+ * - An index with an array key (`key[]`) is a GIN index, which `key[]` filters use. With more keys, the migrator installs `btree_gin`, so the GIN index has every key. A GIN index can not sort, so `!key` keys only name the column, and Postgres sorts the rows it finds.
  * - Integer ids (a `NumberSchema` source with `step: 1`) are identity columns. Other ids are `text`, and `SQLProvider.addItem()` makes them. An `IdentifierSchema` prop has the same type as the id column it points at.
  * - A `FOREIGN()` prop gets a foreign key, `ON DELETE NO ACTION` or `ON DELETE CASCADE`. The migrator adds it `NOT VALID`, then checks the rows with `VALIDATE CONSTRAINT`, so writes to the table do not stop while it checks.
  * - `migrate()` and `migrateSQL()` hold a PostgreSQL advisory lock on one connection, so only one migrator changes the database at a time. Another migrator waits for the lock.
@@ -191,20 +193,21 @@ export class PostgresMigrator<T extends SQLProvider<never, never> = SQLProvider>
 		return `ALTER TABLE ${this.quoteIdentifier(table)} DROP CONSTRAINT IF EXISTS ${this.quoteIdentifier(name)};`;
 	}
 
-	/** Make the index with `CONCURRENTLY`, make an index on a vector with HNSW, and make an index on an array key (`key[]`) with GIN. */
+	/** Make the index with `CONCURRENTLY`, make an index with a vector key with HNSW, and make an index with an array key (`key[]`) with GIN. */
 	override getCreateIndexQuery<T extends Data>(collection: Collection<string, Identifier, T>, index: DBIndex): string {
 		const { name, keys, unique } = index;
-		const [first] = keys;
 		const prefix = `CREATE INDEX CONCURRENTLY IF NOT EXISTS ${this.quoteIdentifier(name)} ON ${this.quoteIdentifier(collection.name)}`;
-		if (first && this.isVectorSchema(this.getIndexSchema(collection, index, first.key))) {
-			if (keys.length > 1 || unique || first.mode !== "asc")
-				throw new UnsupportedError(`Vector index "${name}" must have one ascending key and not be unique`, { received: index });
-			return `${prefix} USING hnsw (${this.quoteIdentifier(first.key.join("."))} vector_ip_ops);`;
+		const vectors = keys.filter(({ key }) => this.isVectorSchema(this.getIndexSchema(collection, index, key)));
+		if (vectors.length) {
+			const [vector] = vectors;
+			if (!vector || vectors.length > 1 || unique || vector.mode !== "asc")
+				throw new UnsupportedError(`Vector index "${name}" must have one ascending vector key and not be unique`, { received: index });
+			return `${prefix} USING hnsw (${this.quoteIdentifier(vector.key.join("."))} vector_ip_ops);`;
 		}
 		if (keys.some(k => k.mode === "contains")) {
-			if (!first || keys.length > 1 || unique)
-				throw new UnsupportedError(`Array index "${name}" must have one key and not be unique`, { received: index });
-			return `${prefix} USING gin (${this.quoteIdentifier(first.key.join("."))});`;
+			if (unique) throw new UnsupportedError(`Array index "${name}" must not be unique`, { received: index });
+			const columns = keys.map(({ key }) => this.quoteIdentifier(this.getIndexSchema(collection, index, key) ? key.join(".") : "id"));
+			return `${prefix} USING gin (${columns.join(", ")});`;
 		}
 		return super.getCreateIndexQuery(collection, index).replace(/^CREATE (UNIQUE )?INDEX /, "CREATE $1INDEX CONCURRENTLY ");
 	}
@@ -213,16 +216,19 @@ export class PostgresMigrator<T extends SQLProvider<never, never> = SQLProvider>
 		return `DROP INDEX CONCURRENTLY IF EXISTS ${this.quoteIdentifier(name)};`;
 	}
 
-	/** Install pgvector when a collection has a vector prop and the extension is missing. */
+	/** Install pgvector when a collection has a vector prop, and btree_gin when an array index has more than one key, if the extension is missing. */
 	protected override async getSetupMigrations(
 		collections: ImmutableArray<Collection<string, Identifier, Data>>,
 	): Promise<ImmutableArray<SQLMigration>> {
-		const vectors = collections.some(c => Object.values<Schema<unknown>>(c.props).some(s => this.isVectorSchema(s)));
-		if (!vectors) return [];
-		const rows = await this.provider.exec`
-			SELECT 1 FROM ${this.provider.sqlIdentifier("pg_extension")} WHERE extname = ${"vector"}
+		const needs: string[] = [];
+		if (collections.some(c => Object.values<Schema<unknown>>(c.props).some(s => this.isVectorSchema(s)))) needs.push("vector");
+		if (collections.some(c => c.indexes.some(i => i.keys.length > 1 && i.keys.some(k => k.mode === "contains")))) needs.push("btree_gin");
+		if (!needs.length) return [];
+		const rows = await this.provider.exec<{ extname: string }>`
+			SELECT extname FROM ${this.provider.sqlIdentifier("pg_extension")} WHERE extname IN (${this.provider.sqlConcat(needs.map(n => this.provider.sql`${n}`))})
 		`;
-		return rows.length ? [] : [this.getMigration("CREATE EXTENSION IF NOT EXISTS vector;")];
+		const installed = new Set(rows.map(({ extname }) => extname));
+		return needs.filter(n => !installed.has(n)).map(n => this.getMigration(`CREATE EXTENSION IF NOT EXISTS ${n};`));
 	}
 
 	/**
