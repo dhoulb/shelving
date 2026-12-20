@@ -1,1 +1,1 @@
-import{hc,On,Ic}from"../chunk-zredys47.js";export{On as getUUID,hc as randomUUID,Ic as requireUUID};
+import{yc,Un,hc}from"../chunk-n63q5qpz.js";export{Un as getUUID,yc as randomUUID,hc as requireUUID};
