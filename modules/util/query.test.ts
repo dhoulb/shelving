@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test";
+import { RequiredError } from "shelving/error";
 import type { ImmutableArray } from "shelving/util/array";
 import { getIdentifiers } from "shelving/util/item";
 import {
@@ -350,4 +351,7 @@ describe("nearest queries", () => {
 	test("queryItems() filters, then sorts by nearest, then limits", () => {
 		expect([...queryItems([a, b, c], { group: "x", "vector~": v(0, 1), $limit: 1 })]).toEqual([b]);
 	});
+});
+test("getQueryFilters() throws for a query with $join", () => {
+	expect(() => getQueryFilters({ $join: { user: "user" } } as never)).toThrow(RequiredError);
 });
