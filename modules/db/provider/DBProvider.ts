@@ -14,9 +14,9 @@ import {
 	type DBJoin,
 	type DBJoinStep,
 	getDBJoins,
-	type JoinedItem,
-	type JoinedItems,
-	type JoinedQuery,
+	type JoinItem,
+	type JoinItems,
+	type JoinQuery,
 	type Joins,
 } from "../collection/join.js";
 
@@ -296,18 +296,18 @@ export abstract class DBProvider<I extends Identifier = Identifier, T extends Da
 	 * @returns The matching items in `items`, and the items of each join by its alias.
 	 * @throws `RequiredError` if a join does not follow an identifier prop.
 	 * @throws `ValueError` if an alias is not allowed (see `getDBJoins()`).
-	 * @see https://shelving.cc/db/DBProvider/getJoinedQuery
+	 * @see https://shelving.cc/db/DBProvider/getJoinQuery
 	 */
-	async getJoinedQuery<C extends Collection<string, I, T, Schemas>, const J extends Joins<C>>(
+	async getJoinQuery<C extends Collection<string, I, T, Schemas>, const J extends Joins<C>>(
 		collection: C,
-		query: JoinedQuery<C, J>,
-	): Promise<JoinedItems<C, J>> {
-		const { query: base, joins } = getDBJoins(collection, query.$join, query as Query, this.getJoinedQuery);
+		query: JoinQuery<C, J>,
+	): Promise<JoinItems<C, J>> {
+		const { query: base, joins } = getDBJoins(collection, query.$join, query as Query, this.getJoinQuery);
 		const filtered = joins.filter(join => Object.keys(join.query).length);
 		const typed = collection as Collection<string, I, T>;
 		if (!filtered.length) {
 			const items = await this.getQuery(typed, base as Query<Item<I, T>>);
-			return { items, ...(await this._getJoinLists(items, joins, new Map())) } as unknown as JoinedItems<C, J>; // `as` needed: the result type follows the joins.
+			return { items, ...(await this._getJoinLists(items, joins, new Map())) } as unknown as JoinItems<C, J>; // `as` needed: the result type follows the joins.
 		}
 		const { $limit, ...unlimited } = base;
 		const all = await this.getQuery(typed, unlimited as Query<Item<I, T>>);
@@ -317,13 +317,13 @@ export abstract class DBProvider<I extends Identifier = Identifier, T extends Da
 			$limit ?? Number.POSITIVE_INFINITY,
 		);
 		const known = new Map(filtered.map((join, n) => [join, links[n] as Map<Data, Items<Identifier, Data>>]));
-		return { items, ...(await this._getJoinLists(items, joins, known)) } as unknown as JoinedItems<C, J>; // `as` needed: the result type follows the joins.
+		return { items, ...(await this._getJoinLists(items, joins, known)) } as unknown as JoinItems<C, J>; // `as` needed: the result type follows the joins.
 	}
 
 	/**
 	 * Get an item by its id, and the items of its joins, in one call.
 	 *
-	 * - Works like `getJoinedQuery()`, with no filters, and the item (or `undefined` if it does not exist) in `item`.
+	 * - Works like `getJoinQuery()`, with no filters, and the item (or `undefined` if it does not exist) in `item`.
 	 *
 	 * @param collection Collection the item belongs to.
 	 * @param id Identifier of the item to get.
@@ -331,16 +331,16 @@ export abstract class DBProvider<I extends Identifier = Identifier, T extends Da
 	 * @returns The item or `undefined` in `item`, and the items of each join by its alias.
 	 * @throws `RequiredError` if a join does not follow an identifier prop.
 	 * @throws `ValueError` if an alias is not allowed (see `getDBJoins()`).
-	 * @see https://shelving.cc/db/DBProvider/getJoinedItem
+	 * @see https://shelving.cc/db/DBProvider/getJoinItem
 	 */
-	async getJoinedItem<C extends Collection<string, I, T, Schemas>, const J extends Joins<C>>(
+	async getJoinItem<C extends Collection<string, I, T, Schemas>, const J extends Joins<C>>(
 		collection: C,
 		id: CollectionIdentifier<C>,
 		joins: J & NoInfer<CheckedJoins<J>>,
-	): Promise<JoinedItem<C, J>> {
-		const { joins: list } = getDBJoins(collection, joins, {}, this.getJoinedItem);
+	): Promise<JoinItem<C, J>> {
+		const { joins: list } = getDBJoins(collection, joins, {}, this.getJoinItem);
 		const item = await this.getItem(collection as Collection<string, I, T>, id as I);
-		return { item, ...(await this._getJoinLists(item ? [item] : [], list, new Map())) } as unknown as JoinedItem<C, J>; // `as` needed: the result type follows the joins.
+		return { item, ...(await this._getJoinLists(item ? [item] : [], list, new Map())) } as unknown as JoinItem<C, J>; // `as` needed: the result type follows the joins.
 	}
 
 	/** Get the list of items of each join for some base items, by alias, using links that are already known. */

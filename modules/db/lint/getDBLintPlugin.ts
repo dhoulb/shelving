@@ -61,7 +61,7 @@ export interface DBLintPlugin {
  */
 export interface DBLintOptions {
 	/**
-	 * Can the database filter through joins (e.g. `"user.status"` in `getJoinedQuery()`)? Set it to `false` for a database that can not, e.g. Firestore, so the rule reports each filter through a join.
+	 * Can the database filter through joins (e.g. `"user.status"` in `getJoinQuery()`)? Set it to `false` for a database that can not, e.g. Firestore, so the rule reports each filter through a join.
 	 * @default true
 	 */
 	readonly joinFilters?: boolean | undefined;
@@ -75,7 +75,7 @@ export interface DBLintOptions {
  * - It uses the same rules as `ConstraintsDBProvider` (see `getDBQueryIndex()` and `isDBQueryIndexed()`), and reports the `INDEX()` that a query needs.
  * - It reads the keys and `$order` of a query, never its values. So it reports a query that it can not read: a spread, a computed key, an `$order` that is not a string, or a query from a parameter.
  * - It reports a function with a `Query<T>` return type that names no collection. `Query<CollectionItem<typeof X>>` names `X`.
- * - It reads the `$join` of a `getJoinedQuery()` query (see `getDBJoins()`). It checks the filters on the base collection as one query, and the filters through each reverse join as a query on that join's collection, with the join's prop. A forward join reads its items by id, so it needs no index. With `joinFilters: false` it reports each filter through a join.
+ * - It reads the `$join` of a `getJoinQuery()` query (see `getDBJoins()`). It checks the filters on the base collection as one query, and the filters through each reverse join as a query on that join's collection, with the join's prop. A forward join reads its items by id, so it needs no index. With `joinFilters: false` it reports each filter through a join.
  *
  * @param exports The exports of the module that declares the collections, and any indexes from `INDEX()`.
  * @returns The plugin, with one rule, `query-index`.

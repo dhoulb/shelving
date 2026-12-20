@@ -45,7 +45,7 @@ A collection that points at another must be declared after it. If two collection
 Give the joins in `$join`, by alias. The alias names the join in filters and in the result.
 
 ```ts
-const { items, user, badge } = await db.getJoinedQuery(ATTEMPTS, {
+const { items, user, badge } = await db.getJoinQuery(ATTEMPTS, {
 	$join: {
 		user: "user",
 		badge: "challenge.badge",
@@ -73,10 +73,10 @@ A reverse join finds the items of another collection that point at the base item
 
 ```ts
 // The members whose `user` is the id of each base user.
-await db.getJoinedQuery(USERS, { $join: { member: [MEMBERS, "user"] } });
+await db.getJoinQuery(USERS, { $join: { member: [MEMBERS, "user"] } });
 
 // The members whose `user` is the `user` of each base attempt.
-await db.getJoinedQuery(ATTEMPTS, { $join: { member: [MEMBERS, "user", "user"] } });
+await db.getJoinQuery(ATTEMPTS, { $join: { member: [MEMBERS, "user", "user"] } });
 ```
 
 - `[collection, prop]` matches `prop` against the id of each base item.
@@ -96,7 +96,7 @@ A reverse join reads its items by the prop, so it needs an index that starts wit
 A filter key that starts with an alias and a dot filters through that join. It uses the same operators as every query key:
 
 ```ts
-const { items } = await db.getJoinedQuery(ATTEMPTS, {
+const { items } = await db.getJoinQuery(ATTEMPTS, {
 	$join: {
 		user: "user",
 		member: [MEMBERS, "user", "user"],
@@ -118,10 +118,10 @@ The rules:
 
 ## The result
 
-`getJoinedQuery()` returns an object. `items` holds the matching items. Each alias holds the items of its join:
+`getJoinQuery()` returns an object. `items` holds the matching items. Each alias holds the items of its join:
 
 ```ts
-const { items, user, badge, member } = await db.getJoinedQuery(ATTEMPTS, {
+const { items, user, badge, member } = await db.getJoinQuery(ATTEMPTS, {
 	$join: { user: "user", badge: "challenge.badge", member: [MEMBERS, "user", "user"] },
 	"member.squad": "s1",
 });
@@ -135,10 +135,10 @@ const { items, user, badge, member } = await db.getJoinedQuery(ATTEMPTS, {
 - Each join's list holds the items that the matching items link to. A filtered join's list holds only the items that matched its filters. Above, `member` holds only memberships of squad s1.
 - A target that does not exist is left out of its list. It is not an error: the item that points at it is still in `items`.
 
-`getJoinedItem()` does the same for one item, by its id. It takes the joins as its third argument, and has no filters:
+`getJoinItem()` does the same for one item, by its id. It takes the joins as its third argument, and has no filters:
 
 ```ts
-const { item, user, member } = await db.getJoinedItem(ATTEMPTS, "a1", {
+const { item, user, member } = await db.getJoinItem(ATTEMPTS, "a1", {
 	user: "user",
 	member: [MEMBERS, "user", "user"],
 });
@@ -154,7 +154,7 @@ The types follow the joins:
 - A filter key must name a prop of the join's target, with a value of the same type. `"user.staus"` and `"user.status": 1` are type errors.
 - The prop of a reverse join must be an id prop of its collection.
 
-`JoinKey`, `Join`, `Joins`, `JoinedQuery`, `JoinedItems` and `JoinedItem` name these types for your own functions.
+`JoinKey`, `Join`, `Joins`, `JoinQuery`, `JoinItems` and `JoinItem` name these types for your own functions.
 
 ## Use joins in an endpoint
 
@@ -170,7 +170,7 @@ export const SQUAD_FEED = GET(
 
 // api/handler/squad.ts
 async function getSquadFeed({ id }: { id: string }, { db }: DatabaseContext) {
-	const { items, user, badge } = await db.getJoinedQuery(ATTEMPTS, {
+	const { items, user, badge } = await db.getJoinQuery(ATTEMPTS, {
 		$join: { user: "user", badge: "challenge.badge", member: [MEMBERS, "user", "user"] },
 		"member.squad": id,
 		$order: "!id",
@@ -196,7 +196,7 @@ A joined query reads in steps, and each step uses an index:
 
 ## How each database runs a joined query
 
-`DBProvider.getJoinedQuery()` has a base version that works on every provider:
+`DBProvider.getJoinQuery()` has a base version that works on every provider:
 
 1. It reads the items that match the base filters.
 2. It reads the items of each join: by id for a forward join, and by the prop for a reverse join, 30 values at a time.
@@ -204,7 +204,7 @@ A joined query reads in steps, and each step uses an index:
 
 So the base version is correct everywhere, and fast when the sets are small. `MemoryDBProvider` uses it, so tests and previews give the same results as production.
 
-A provider can override `getJoinedQuery()` with a faster way. A SQL provider can run the whole query as one statement, with a `JOIN` for each forward filter and an `EXISTS` for each reverse filter.
+A provider can override `getJoinQuery()` with a faster way. A SQL provider can run the whole query as one statement, with a `JOIN` for each forward filter and an `EXISTS` for each reverse filter.
 
 ### Databases that can not join
 
@@ -226,7 +226,7 @@ When you move to a database that can join, remove the option, then replace each 
 
 ## See also
 
-- `DBProvider.getJoinedQuery()` and `DBProvider.getJoinedItem()`
+- `DBProvider.getJoinQuery()` and `DBProvider.getJoinItem()`
 - `getDBJoins()`, which splits a query into its base query and its joins
 - `ID()`, `FOREIGN()` and `SELF`
 - `getDBLintPlugin()` and `ConstraintsDBProvider`
