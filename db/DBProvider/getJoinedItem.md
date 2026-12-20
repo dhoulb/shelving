@@ -3,12 +3,12 @@
 - Kind: method
 - Member of: `DBProvider`
 
-Get an item by its id, and the items that its identifiers point at, in one call.
+Get an item by its id, and the items of its joins, in one call.
 
-- Works like `getJoinedQuery()`, with the item (or `undefined` if it does not exist) first.
+- Works like `getJoinedQuery()`, with no filters, and the item (or `undefined` if it does not exist) in `item`.
 
 ## Signatures
 
 ```ts
-getJoinedItem(collection: C, id: CollectionIdentifier<C>, keys: K): Promise<JoinedItem<C, K>>
+getJoinedItem(collection: C, id: CollectionIdentifier<C>, joins: J & NoInfer<CheckedJoins<J>>): Promise<JoinedItem<C, J>>
 ```

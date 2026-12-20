@@ -153,7 +153,7 @@ See the `shelving/react` module for full usage.
 - [ID()](db/ID.md): Create an IdentifierSchema for the id of a row in a collection, with no foreign key.
 - [FOREIGN()](db/FOREIGN.md): Create an IdentifierSchema for a foreign key: the id of a row in a collection that must exist.
 - [getDBForeignKeys()](db/getDBForeignKeys.md): Get the foreign keys of a collection: each top-level prop that is a FOREIGN() identifier.
-- [getDBJoins()](db/getDBJoins.md): Get the steps of a join on a collection, from its join keys.
+- [getDBJoins()](db/getDBJoins.md): Get the joins of a query, and split its filters into the filters on the base collection and the filters through each join.
 - [getDBLintPlugin()](db/getDBLintPlugin.md): Get a lint plugin whose query-index rule checks each query in the code against the declared indexes, before the code runs.
 - [replayOperations()](db/replayOperations.md): Replay a list of database operations onto a provider, re-issuing each one in order.
 
@@ -198,9 +198,12 @@ See the `shelving/react` module for full usage.
 - [DBQueryIndex](db/DBQueryIndex.md): The index that a query needs: its equality keys, in any order, then its sequence keys, in order.
 - [IdentifierSchemaOptions](db/IdentifierSchemaOptions.md): Allowed options for IdentifierSchema.
 - [DBForeignKey](db/DBForeignKey.md): Foreign key on a collection's table, as getDBForeignKeys() returns it.
-- [DBJoin](db/DBJoin.md): One step of a join, as getDBJoins() returns it.
+- [DBJoinStep](db/DBJoinStep.md): One step of a join path, as getDBJoins() returns it.
+- [DBJoin](db/DBJoin.md): One join of a query, as getDBJoins() returns it.
+- [DBJoins](db/DBJoins.md): The joins of a query, and the rest of the query, as getDBJoins() returns them.
 - [DBLintRule](db/DBLintRule.md): Lint rule in the shape that bun lint and ESLint plugins use.
 - [DBLintPlugin](db/DBLintPlugin.md): Lint plugin in the shape that bun lint and ESLint read from the plugins of eslint.config.js.
+- [DBLintOptions](db/DBLintOptions.md): Options for getDBLintPlugin().
 - [SQLMigratorOptions](db/SQLMigratorOptions.md): Allowed options for SQLMigrator.
 
 ## Types
@@ -224,10 +227,16 @@ See the `shelving/react` module for full usage.
 - [SelfIdentifier](db/SelfIdentifier.md): Placeholder type for the id of a SELF identifier. COLLECTION() replaces it with the collection's own id type (see ResolveSelf).
 - [IdentifierForeign](db/IdentifierForeign.md): What a database does with an identifier that points at another row.
 - [JoinProp](db/JoinProp.md): Props of a collection that hold an identifier (ID() or FOREIGN()), or an array of identifiers, so a join can follow them.
-- [JoinKey](db/JoinKey.md): Key of a join: an identifier prop of a collection, or a dotted path that follows identifiers through more collections, up to 3 steps.
-- [JoinTarget](db/JoinTarget.md): Target collection of a join key on a collection.
-- [JoinedItems](db/JoinedItems.md): Result of DBProvider.getJoinedQuery(): the items of the base collection, then the items of each join key's target collection, in the order of the keys.
-- [JoinedItem](db/JoinedItem.md): Result of DBProvider.getJoinedItem(): the item (or undefined), then the items of each join key's target collection, in the order of the keys.
+- [JoinKey](db/JoinKey.md): Path of a forward join: an identifier prop of a collection, or a dotted path that follows identifiers through more collections, up to 3 steps.
+- [ReverseJoin](db/ReverseJoin.md): A reverse join: the items of another collection whose identifier prop points at the base items.
+- [Join](db/Join.md): One join of a query: a forward join path (a JoinKey), or a ReverseJoin.
+- [Joins](db/Joins.md): The joins of a query, by alias. The alias names the join in filters ("user.status") and in the result ({ items, user }).
+- [CheckedJoins](db/CheckedJoins.md): Check the joins of a query: the prop of a reverse join must be an identifier prop of its collection.
+- [JoinTarget](db/JoinTarget.md): Target collection of one join on a collection: the collection that its items come from.
+- [JoinFilters](db/JoinFilters.md): Filters through the joins of a query: a key is the alias of a join, a dot, and a filter key on the join's target collection.
+- [JoinedQuery](db/JoinedQuery.md): Query for DBProvider.getJoinedQuery(): a query on the base collection, with its joins in $join, and filters through those joins.
+- [JoinedItems](db/JoinedItems.md): Result of DBProvider.getJoinedQuery(): the matching items in items, and the items of each join by its alias.
+- [JoinedItem](db/JoinedItem.md): Result of DBProvider.getJoinedItem(): the item (or undefined) in item, and the items of each join by its alias.
 - [SQLTableColumn](db/SQLTableColumn.md): Column definition in a live SQL table, pairing a column name with its raw definition statement.
 - [SQLTable](db/SQLTable.md): Existing SQL table schema keyed by column name, as read back from the database.
 - [SQLTableIndex](db/SQLTableIndex.md): Index in a live SQL table that a migrator owns, as read back from the database.

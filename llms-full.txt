@@ -155,6 +155,7 @@ Guides that explain how to use Shelving in a real project, and how to write code
 ## Pages
 
 - [Building with Shelving](guides/building-with-shelving.md): A guide to structuring a full-stack TypeScript project on Shelving. It describes a proven layout for a project with a React frontend, a Bun HTTP API, and a shared contract package between them — where Shelving provides the schema system, endpoint contracts, request handling, data providers, and UI component library.
+- [Joins](guides/joins.md): A join reads some items and the items that they link to, in one call. A query can also filter through a join: "the attempts whose user is active", or "the attempts whose user is a member of squad x".
 - [Code styleguide](guides/styleguide.md): The canonical code style for the shelving codebase and for any project built in its style. AGENTS.md signposts this file — read it fully before writing any code. Rules are stated as requirements — deviate only with a stated reason.
 
 
@@ -1123,6 +1124,244 @@ See "Composing an app" on `<App>` for the full nesting rules and an example `App
 5. Replace `QueryStore.fetchAfter()` / `fetchBefore()` / `hasAfter` with an API call and `getQueryItemsAfter()`. To poll for new rows, call the endpoint again on a timer.
 6. Rename `getAfterQuery()` / `getBeforeQuery()` to `getQueryAfter()` / `getQueryBefore()`.
 7. A row deleted on the server now stays in the local database until the page reloads, unless the app deletes it locally. Check that optimistic deletes run.
+
+
+
+---
+
+# Joins
+
+A join reads some items and the items that they link to, in one call. A query can also filter through a join: "the attempts whose user is active", or "the attempts whose user is a member of squad x".
+
+This guide shows how to declare links between collections, how to write a joined query, what it returns, and how each database runs it.
+
+## Why joins
+
+Without joins, a screen that shows a list of attempts must read the attempts, then read each user, each challenge and each badge. That is many round trips. Each component that reads a user sends its own request.
+
+With joins, the server reads everything in one call and sends it back in one response. The client saves each list in its own store, so each component finds its data at once.
+
+Filters through joins remove another workaround. A database that can not join (for example Firestore) needs copies of data: an attempt keeps a `squads` array so that a query can find "the attempts in squad x". Each copy needs code to keep it up to date. A database that can join (for example PostgreSQL) needs no copy: the query asks for "the attempts whose user is a member of squad x".
+
+## Link collections with `ID()`
+
+A join follows identifier props. Make each prop that holds the id of another item with `ID()` or `FOREIGN()`, and give it the collection it points at:
+
+```ts
+import { COLLECTION, FOREIGN, ID, SELF, STRING_ID } from "shelving/db";
+import { ARRAY, NULLABLE, STRING } from "shelving/schema";
+
+export const USERS = COLLECTION("users", STRING_ID, { name: STRING, status: STRING, inviter: NULLABLE(ID(SELF)) });
+export const SQUADS = COLLECTION("squads", STRING_ID, { name: STRING });
+export const MEMBERS = COLLECTION("members", STRING_ID, { squad: ID(SQUADS), user: ID(USERS), role: STRING }, { indexes: [["user", "squad"]] });
+export const BADGES = COLLECTION("badges", STRING_ID, { image: STRING });
+export const CHALLENGES = COLLECTION("challenges", STRING_ID, { title: STRING, badge: NULLABLE(ID(BADGES)) });
+export const ATTEMPTS = COLLECTION(
+	"attempts",
+	STRING_ID,
+	{ user: FOREIGN(USERS), challenge: ID(CHALLENGES), mentions: ARRAY(ID(USERS)) },
+	{ indexes: [["user"]] },
+);
+```
+
+- `ID(USERS)` is an id that points at an item of `USERS`. `FOREIGN(USERS)` is the same, and also makes a real foreign key in SQL. `FOREIGN(USERS, true)` also deletes the item when its target is deleted.
+- `SELF` points at the collection that the prop is in, for example a user's `inviter`.
+- An id prop can be `NULLABLE()`, `OPTIONAL()`, or an `ARRAY()` of ids.
+- `COLLECTION()` keeps the props schemas in its type, so TypeScript can follow each id to its target collection.
+
+A collection that points at another must be declared after it. If two collections point at each other, put them in the same file, or point one of them at the other with a plain `STRING` id.
+
+## Write a joined query
+
+Give the joins in `$join`, by alias. The alias names the join in filters and in the result.
+
+```ts
+const { items, user, badge } = await db.getJoinedQuery(ATTEMPTS, {
+	$join: {
+		user: "user",
+		badge: "challenge.badge",
+	},
+	$order: "!id",
+	$limit: 20,
+});
+```
+
+There are two kinds of join.
+
+### Forward joins
+
+A forward join is a path of id props from the base collection, written as a string.
+
+- `"user"` follows `attempt.user` to `USERS`.
+- `"challenge.badge"` follows `attempt.challenge` to `CHALLENGES`, then `challenge.badge` to `BADGES`. A path can have up to 3 steps.
+- `"mentions"` follows each id in the `attempt.mentions` array.
+
+A forward join reads its items by id, so it needs no index.
+
+### Reverse joins
+
+A reverse join finds the items of another collection that point at the base items. A collection does not know which other collections point at it, so the join names that collection and its id prop:
+
+```ts
+// The members whose `user` is the id of each base user.
+await db.getJoinedQuery(USERS, { $join: { member: [MEMBERS, "user"] } });
+
+// The members whose `user` is the `user` of each base attempt.
+await db.getJoinedQuery(ATTEMPTS, { $join: { member: [MEMBERS, "user", "user"] } });
+```
+
+- `[collection, prop]` matches `prop` against the id of each base item.
+- `[collection, prop, path]` matches `prop` against the id that `path` leads to. The path is a forward join path, for example `"user"` or `"challenge.badge"`.
+- The prop can be an `ARRAY()` of ids. Then an item matches when its array holds the id.
+
+A reverse join reads its items by the prop, so it needs an index that starts with the prop (see [Indexes](#indexes)).
+
+### Aliases
+
+- An alias can be any name, except `items` and `item`, which the result uses.
+- An alias can not have a dot, or start with `!` or `$`.
+- An alias can not be a prop of the base collection, unless the join follows that prop. So `user: "user"` is correct, but `user: "editor"` is an error.
+
+## Filter through a join
+
+A filter key that starts with an alias and a dot filters through that join. It uses the same operators as every query key:
+
+```ts
+const { items } = await db.getJoinedQuery(ATTEMPTS, {
+	$join: {
+		user: "user",
+		member: [MEMBERS, "user", "user"],
+	},
+	"user.status": "active", // The user's status is "active".
+	"member.squad": "s1", // The user is a member of squad s1...
+	"!member.role": "guest", // ...and is not a guest in it.
+	$order: "!id",
+	$limit: 20,
+});
+```
+
+The rules:
+
+- An item matches when **at least one** item of the join matches **every** filter on that alias. So `"member.squad": "s1"` and `"!member.role": "guest"` both test the same member item: "a membership of s1 that is not a guest".
+- With filters on two aliases, an item must match through both.
+- An item whose join has no items does not match a filter on that join. For example, an attempt with no user does not match `"user.status": "active"`.
+- The base filters, `$order` and `$limit` work as usual. `$order` sorts by props of the base collection only.
+
+## The result
+
+`getJoinedQuery()` returns an object. `items` holds the matching items. Each alias holds the items of its join:
+
+```ts
+const { items, user, badge, member } = await db.getJoinedQuery(ATTEMPTS, {
+	$join: { user: "user", badge: "challenge.badge", member: [MEMBERS, "user", "user"] },
+	"member.squad": "s1",
+});
+// items: CollectionItems<typeof ATTEMPTS>
+// user: CollectionItems<typeof USERS>
+// badge: CollectionItems<typeof BADGES>
+// member: CollectionItems<typeof MEMBERS>
+```
+
+- Each list has no repeats, so it can go straight into a cache.
+- Each join's list holds the items that the matching items link to. A filtered join's list holds only the items that matched its filters. Above, `member` holds only memberships of squad s1.
+- A target that does not exist is left out of its list. It is not an error: the item that points at it is still in `items`.
+
+`getJoinedItem()` does the same for one item, by its id. It takes the joins as its third argument, and has no filters:
+
+```ts
+const { item, user, member } = await db.getJoinedItem(ATTEMPTS, "a1", {
+	user: "user",
+	member: [MEMBERS, "user", "user"],
+});
+// item: the attempt, or undefined if it does not exist.
+```
+
+## Types
+
+The types follow the joins:
+
+- Each alias in the result has the items type of its target collection.
+- A path must follow id props. A typo, or a prop that is not an id, is a type error.
+- A filter key must name a prop of the join's target, with a value of the same type. `"user.staus"` and `"user.status": 1` are type errors.
+- The prop of a reverse join must be an id prop of its collection.
+
+`JoinKey`, `Join`, `Joins`, `JoinedQuery`, `JoinedItems` and `JoinedItem` name these types for your own functions.
+
+## Use joins in an endpoint
+
+An endpoint returns the lists as a named object. Name each list after its alias, and give each one the schema of its collection:
+
+```ts
+// shared/endpoint/squad.ts
+export const SQUAD_FEED = GET(
+	"/squad/{id}/feed",
+	DATA({ id: ID(SQUADS) }),
+	DATA({ items: ATTEMPTS.items, user: USERS.items, badge: BADGES.items }),
+);
+
+// api/handler/squad.ts
+async function getSquadFeed({ id }: { id: string }, { db }: DatabaseContext) {
+	const { items, user, badge } = await db.getJoinedQuery(ATTEMPTS, {
+		$join: { user: "user", badge: "challenge.badge", member: [MEMBERS, "user", "user"] },
+		"member.squad": id,
+		$order: "!id",
+		$limit: 50,
+	});
+	return { items, user, badge }; // `member` only filters, so the endpoint does not send it.
+}
+```
+
+The client knows nothing about joins. `HydratingAPIProvider` saves each list of the response in the store of its collection. So a component that reads a user with `useItem(USERS, attempt.user)` finds it at once, with no request of its own.
+
+## Indexes
+
+A joined query reads in steps, and each step uses an index:
+
+| Step                           | Index it needs                                                                              |
+| ------------------------------ | ------------------------------------------------------------------------------------------- |
+| The base filters and `$order`  | The same index as the query without `$join`.                                                |
+| A forward join                 | None: it reads by id.                                                                       |
+| A reverse join                 | An index on the join's prop and the keys of its filters, e.g. `["user", "squad"]` above.    |
+
+`ConstraintsDBProvider` checks each step as it runs, and `getDBLintPlugin()` checks each step in the code before it runs. Both name the `INDEX()` that a step needs.
+
+## How each database runs a joined query
+
+`DBProvider.getJoinedQuery()` has a base version that works on every provider:
+
+1. It reads the items that match the base filters.
+2. It reads the items of each join: by id for a forward join, and by the prop for a reverse join, 30 values at a time.
+3. With filters through joins, it reads every item that matches the base filters, keeps the items that match through each join, then applies `$limit`.
+
+So the base version is correct everywhere, and fast when the sets are small. `MemoryDBProvider` uses it, so tests and previews give the same results as production.
+
+A provider can override `getJoinedQuery()` with a faster way. A SQL provider can run the whole query as one statement, with a `JOIN` for each forward filter and an `EXISTS` for each reverse filter.
+
+### Databases that can not join
+
+Firestore has no joins. The base version still works on it, but a filter through a join reads every item that matches the base filters, which can be slow and costly. Joins with no filters are fine: they read by id or by the prop, which Firestore does well.
+
+To stop a filter through a join from reaching production, give `joinFilters: false` to `getDBLintPlugin()`. Then the lint rule reports each one:
+
+```js
+// eslint.config.js
+export default [
+	{
+		plugins: { shelving: getDBLintPlugin(COLLECTIONS, { joinFilters: false }) },
+		rules: { "shelving/query-index": "error" },
+	},
+];
+```
+
+When you move to a database that can join, remove the option, then replace each copied field with a filter through a join, one at a time.
+
+## See also
+
+- `DBProvider.getJoinedQuery()` and `DBProvider.getJoinedItem()`
+- `getDBJoins()`, which splits a query into its base query and its joins
+- `ID()`, `FOREIGN()` and `SELF`
+- `getDBLintPlugin()` and `ConstraintsDBProvider`
+- `HydratingAPIProvider`
 
 
 
@@ -4393,7 +4632,7 @@ See the `shelving/react` module for full usage.
 - [ID()](db/ID.md): Create an IdentifierSchema for the id of a row in a collection, with no foreign key.
 - [FOREIGN()](db/FOREIGN.md): Create an IdentifierSchema for a foreign key: the id of a row in a collection that must exist.
 - [getDBForeignKeys()](db/getDBForeignKeys.md): Get the foreign keys of a collection: each top-level prop that is a FOREIGN() identifier.
-- [getDBJoins()](db/getDBJoins.md): Get the steps of a join on a collection, from its join keys.
+- [getDBJoins()](db/getDBJoins.md): Get the joins of a query, and split its filters into the filters on the base collection and the filters through each join.
 - [getDBLintPlugin()](db/getDBLintPlugin.md): Get a lint plugin whose query-index rule checks each query in the code against the declared indexes, before the code runs.
 - [replayOperations()](db/replayOperations.md): Replay a list of database operations onto a provider, re-issuing each one in order.
 
@@ -4438,9 +4677,12 @@ See the `shelving/react` module for full usage.
 - [DBQueryIndex](db/DBQueryIndex.md): The index that a query needs: its equality keys, in any order, then its sequence keys, in order.
 - [IdentifierSchemaOptions](db/IdentifierSchemaOptions.md): Allowed options for IdentifierSchema.
 - [DBForeignKey](db/DBForeignKey.md): Foreign key on a collection's table, as getDBForeignKeys() returns it.
-- [DBJoin](db/DBJoin.md): One step of a join, as getDBJoins() returns it.
+- [DBJoinStep](db/DBJoinStep.md): One step of a join path, as getDBJoins() returns it.
+- [DBJoin](db/DBJoin.md): One join of a query, as getDBJoins() returns it.
+- [DBJoins](db/DBJoins.md): The joins of a query, and the rest of the query, as getDBJoins() returns them.
 - [DBLintRule](db/DBLintRule.md): Lint rule in the shape that bun lint and ESLint plugins use.
 - [DBLintPlugin](db/DBLintPlugin.md): Lint plugin in the shape that bun lint and ESLint read from the plugins of eslint.config.js.
+- [DBLintOptions](db/DBLintOptions.md): Options for getDBLintPlugin().
 - [SQLMigratorOptions](db/SQLMigratorOptions.md): Allowed options for SQLMigrator.
 
 ## Types
@@ -4464,10 +4706,16 @@ See the `shelving/react` module for full usage.
 - [SelfIdentifier](db/SelfIdentifier.md): Placeholder type for the id of a SELF identifier. COLLECTION() replaces it with the collection's own id type (see ResolveSelf).
 - [IdentifierForeign](db/IdentifierForeign.md): What a database does with an identifier that points at another row.
 - [JoinProp](db/JoinProp.md): Props of a collection that hold an identifier (ID() or FOREIGN()), or an array of identifiers, so a join can follow them.
-- [JoinKey](db/JoinKey.md): Key of a join: an identifier prop of a collection, or a dotted path that follows identifiers through more collections, up to 3 steps.
-- [JoinTarget](db/JoinTarget.md): Target collection of a join key on a collection.
-- [JoinedItems](db/JoinedItems.md): Result of DBProvider.getJoinedQuery(): the items of the base collection, then the items of each join key's target collection, in the order of the keys.
-- [JoinedItem](db/JoinedItem.md): Result of DBProvider.getJoinedItem(): the item (or undefined), then the items of each join key's target collection, in the order of the keys.
+- [JoinKey](db/JoinKey.md): Path of a forward join: an identifier prop of a collection, or a dotted path that follows identifiers through more collections, up to 3 steps.
+- [ReverseJoin](db/ReverseJoin.md): A reverse join: the items of another collection whose identifier prop points at the base items.
+- [Join](db/Join.md): One join of a query: a forward join path (a JoinKey), or a ReverseJoin.
+- [Joins](db/Joins.md): The joins of a query, by alias. The alias names the join in filters ("user.status") and in the result ({ items, user }).
+- [CheckedJoins](db/CheckedJoins.md): Check the joins of a query: the prop of a reverse join must be an identifier prop of its collection.
+- [JoinTarget](db/JoinTarget.md): Target collection of one join on a collection: the collection that its items come from.
+- [JoinFilters](db/JoinFilters.md): Filters through the joins of a query: a key is the alias of a join, a dot, and a filter key on the join's target collection.
+- [JoinedQuery](db/JoinedQuery.md): Query for DBProvider.getJoinedQuery(): a query on the base collection, with its joins in $join, and filters through those joins.
+- [JoinedItems](db/JoinedItems.md): Result of DBProvider.getJoinedQuery(): the matching items in items, and the items of each join by its alias.
+- [JoinedItem](db/JoinedItem.md): Result of DBProvider.getJoinedItem(): the item (or undefined) in item, and the items of each join by its alias.
 - [SQLTableColumn](db/SQLTableColumn.md): Column definition in a live SQL table, pairing a column name with its raw definition statement.
 - [SQLTable](db/SQLTable.md): Existing SQL table schema keyed by column name, as read back from the database.
 - [SQLTableIndex](db/SQLTableIndex.md): Index in a live SQL table that a migrator owns, as read back from the database.
@@ -6367,7 +6615,7 @@ Props of a collection that hold an identifier (`ID()` or `FOREIGN()`), or an arr
 - Kind: type
 - Import: `import { JoinKey } from "shelving/db";`
 
-Key of a join: an identifier prop of a collection, or a dotted path that follows identifiers through more collections, up to 3 steps.
+Path of a forward join: an identifier prop of a collection, or a dotted path that follows identifiers through more collections, up to 3 steps.
 
 ## Signatures
 
@@ -6381,7 +6629,7 @@ D["length"] extends 3
 
 - [JoinProp](db/JoinProp.md): Props of a collection that hold an identifier (ID() or FOREIGN()), or an array of identifiers, so a join can follow them.
 - `K`
-- [JoinKey](db/JoinKey.md): Key of a join: an identifier prop of a collection, or a dotted path that follows identifiers through more collections, up to 3 steps.
+- [JoinKey](db/JoinKey.md): Path of a forward join: an identifier prop of a collection, or a dotted path that follows identifiers through more collections, up to 3 steps.
 - `_PropTarget`
 
 ## Examples
@@ -6396,25 +6644,186 @@ D["length"] extends 3
 
 ---
 
+# ReverseJoin
+
+- Kind: type
+- Import: `import { ReverseJoin } from "shelving/db";`
+
+A reverse join: the items of another collection whose identifier prop points at the base items.
+
+- `[MEMBERS, "user"]` is the items of `MEMBERS` whose `user` is the id of a base item.
+- `[MEMBERS, "user", "owner"]` is the items of `MEMBERS` whose `user` is the `owner` of a base item. The third item is a `JoinKey`, so it can be a dotted path.
+- The prop can be an `ARRAY()` of identifiers: then an item matches when its array holds the value.
+
+## Signatures
+
+```ts
+| readonly [Collection<string, Identifier, Data, Schemas>, string]
+	| readonly [Collection<string, Identifier, Data, Schemas>, string, JoinKey<C>]
+```
+
+## Types
+
+- [Collection](db/Collection.md): Declarative definition of a database collection/table.
+- [Identifier](util/item/Identifier.md): Allowed types for the "id" property (identifier) for an item.
+- [Data](util/data/Data.md): Data object — a plain object with string keys and unknown values.
+- [Schemas](schema/Schemas.md): A set of named schemas in { name: schema } format.
+- [JoinKey](db/JoinKey.md): Path of a forward join: an identifier prop of a collection, or a dotted path that follows identifiers through more collections, up to 3 steps.
+
+
+---
+
+# Join
+
+- Kind: type
+- Import: `import { Join } from "shelving/db";`
+
+One join of a query: a forward join path (a `JoinKey`), or a `ReverseJoin`.
+
+## Signatures
+
+```ts
+JoinKey<C> | ReverseJoin<C>
+```
+
+## Types
+
+- [JoinKey](db/JoinKey.md): Path of a forward join: an identifier prop of a collection, or a dotted path that follows identifiers through more collections, up to 3 steps.
+- [ReverseJoin](db/ReverseJoin.md): A reverse join: the items of another collection whose identifier prop points at the base items.
+
+
+---
+
+# Joins
+
+- Kind: type
+- Import: `import { Joins } from "shelving/db";`
+
+The joins of a query, by alias. The alias names the join in filters (`"user.status"`) and in the result (`{ items, user }`).
+
+- `items` and `item` are kept for the result, so they can not be aliases.
+
+## Signatures
+
+```ts
+{ readonly [alias: string]: Join<C> } & { readonly items?: never; readonly item?: never }
+```
+
+## Types
+
+- [Join](db/Join.md): One join of a query: a forward join path (a JoinKey), or a ReverseJoin.
+
+## Examples
+
+```ts
+{ user: "user", badge: "challenge.badge", member: [MEMBERS, "user", "user"] }
+```
+
+
+---
+
+# CheckedJoins
+
+- Kind: type
+- Import: `import { CheckedJoins } from "shelving/db";`
+
+Check the joins of a query: the prop of a reverse join must be an identifier prop of its collection.
+
+## Signatures
+
+```ts
+{
+	readonly [A in keyof J]: J[A] extends readonly [infer X, infer K, ...infer R]
+		? K extends JoinProp<X>
+			? J[A]
+			: readonly [X, JoinProp<X>, ...R]
+		: J[A];
+}
+```
+
+## Types
+
+- `A`
+- `K`
+- [JoinProp](db/JoinProp.md): Props of a collection that hold an identifier (ID() or FOREIGN()), or an array of identifiers, so a join can follow them.
+- `X`
+- `R`
+
+
+---
+
 # JoinTarget
 
 - Kind: type
 - Import: `import { JoinTarget } from "shelving/db";`
 
-Target collection of a join key on a collection.
+Target collection of one join on a collection: the collection that its items come from.
 
 ## Signatures
 
 ```ts
-K extends `${infer A}.${infer B}` ? JoinTarget<_PropTarget<C, A>, B> : _PropTarget<C, K>
+J extends readonly [infer X, ...unknown[]] ? X : J extends string ? _PathTarget<C, J> : never
 ```
 
 ## Types
 
-- [JoinTarget](db/JoinTarget.md): Target collection of a join key on a collection.
-- `_PropTarget`
+- `X`
+- `_PathTarget`
+
+
+---
+
+# JoinFilters
+
+- Kind: type
+- Import: `import { JoinFilters } from "shelving/db";`
+
+Filters through the joins of a query: a key is the alias of a join, a dot, and a filter key on the join's target collection.
+
+## Signatures
+
+```ts
+_Intersect<{ [A in keyof J & string]: _AliasFilters<A, JoinTarget<C, J[A]>> }[keyof J & string]>
+```
+
+## Types
+
+- `_Intersect`
+- `_AliasFilters`
 - `A`
-- `B`
+- [JoinTarget](db/JoinTarget.md): Target collection of one join on a collection: the collection that its items come from.
+
+## Examples
+
+```ts
+{ "user.status": "active", "!member.role": "banned" }
+```
+
+
+---
+
+# JoinedQuery
+
+- Kind: type
+- Import: `import { JoinedQuery } from "shelving/db";`
+
+Query for `DBProvider.getJoinedQuery()`: a query on the base collection, with its joins in `$join`, and filters through those joins.
+
+## Signatures
+
+```ts
+Query<CollectionItem<C>> & { readonly $join: J & NoInfer<CheckedJoins<J>> } & NoInfer<
+		JoinFilters<C, J>
+	>
+```
+
+## Types
+
+- [Query](util/query/Query.md): Query that can be applied to a list of data objects.
+- [CollectionItem](db/CollectionItem.md): Extract the Item type from a Collection instance.
+- `NoInfer`
+- [CheckedJoins](db/CheckedJoins.md): Check the joins of a query: the prop of a reverse join must be an identifier prop of its collection.
+- [JoinFilters](db/JoinFilters.md): Filters through the joins of a query: a key is the alias of a join, a dot, and a filter key on the join's target collection.
 
 
 ---
@@ -6424,23 +6833,18 @@ K extends `${infer A}.${infer B}` ? JoinTarget<_PropTarget<C, A>, B> : _PropTarg
 - Kind: type
 - Import: `import { JoinedItems } from "shelving/db";`
 
-Result of `DBProvider.getJoinedQuery()`: the items of the base collection, then the items of each join key's target collection, in the order of the keys.
+Result of `DBProvider.getJoinedQuery()`: the matching items in `items`, and the items of each join by its alias.
 
 ## Signatures
 
 ```ts
-readonly [
-	CollectionItems<C>,
-	...{ -readonly [N in keyof K]: CollectionItems<_Collection<JoinTarget<C, K[N]>>> },
-]
+{ readonly items: CollectionItems<C> } & _JoinedLists<C, J>
 ```
 
 ## Types
 
 - [CollectionItems](db/CollectionItems.md): Extract the array of Item types from a Collection instance.
-- `_Collection`
-- [JoinTarget](db/JoinTarget.md): Target collection of a join key on a collection.
-- `N`
+- `_JoinedLists`
 
 
 ---
@@ -6450,41 +6854,33 @@ readonly [
 - Kind: type
 - Import: `import { JoinedItem } from "shelving/db";`
 
-Result of `DBProvider.getJoinedItem()`: the item (or `undefined`), then the items of each join key's target collection, in the order of the keys.
+Result of `DBProvider.getJoinedItem()`: the item (or `undefined`) in `item`, and the items of each join by its alias.
 
 ## Signatures
 
 ```ts
-readonly [
-	OptionalCollectionItem<C>,
-	...{ -readonly [N in keyof K]: CollectionItems<_Collection<JoinTarget<C, K[N]>>> },
-]
+{ readonly item: OptionalCollectionItem<C> } & _JoinedLists<C, J>
 ```
 
 ## Types
 
 - [OptionalCollectionItem](db/OptionalCollectionItem.md): Extract the optional (possibly undefined) Item type from a Collection instance.
-- [CollectionItems](db/CollectionItems.md): Extract the array of Item types from a Collection instance.
-- `_Collection`
-- [JoinTarget](db/JoinTarget.md): Target collection of a join key on a collection.
-- `N`
+- `_JoinedLists`
 
 
 ---
 
-# DBJoin
+# DBJoinStep
 
 - Kind: interface
-- Import: `import { DBJoin } from "shelving/db";`
+- Import: `import { DBJoinStep } from "shelving/db";`
 
-One step of a join, as `getDBJoins()` returns it.
+One step of a join path, as `getDBJoins()` returns it.
 
 ## Signatures
 
 ```ts
 {
-	readonly key: string;
-	readonly parent: number;
 	readonly prop: string;
 	readonly collection: Collection<string, Identifier, Data>;
 }
@@ -6494,10 +6890,66 @@ One step of a join, as `getDBJoins()` returns it.
 
 | Property | Type | Description |
 | --- | --- | --- |
-| `key` | `string` | The join key, e.g. `"challenge.badge"`. Read only. |
-| `parent` | `number` | Where the rows that hold the ids are: `0` for the base items, or `n` for the items of the `n`th join. Read only. |
-| `prop` | `string` | The prop of those rows that holds the ids, e.g. `"badge"`. Read only. |
+| `prop` | `string` | The identifier prop that holds the ids, e.g. `"badge"`. Read only. |
 | `collection` | `Collection<string, Identifier, Data>` | The collection that the ids point at. Read only. |
+
+
+---
+
+# DBJoin
+
+- Kind: interface
+- Import: `import { DBJoin } from "shelving/db";`
+
+One join of a query, as `getDBJoins()` returns it.
+
+## Signatures
+
+```ts
+{
+	readonly alias: string;
+	readonly collection: Collection<string, Identifier, Data>;
+	readonly path: ImmutableArray<DBJoinStep>;
+	readonly reverse: { readonly prop: string; readonly array: boolean } | undefined;
+	readonly query: Query;
+}
+```
+
+## Properties
+
+| Property | Type | Description |
+| --- | --- | --- |
+| `alias` | `string` | The alias of the join, e.g. `"badge"`. Read only. |
+| `collection` | `Collection<string, Identifier, Data>` | The collection that the join's items come from. Read only. |
+| `path` | `ImmutableArray<DBJoinStep>` | The steps from the base items. - A forward join reads each step, and its items are the items of the last step. - A reverse join reads each step but the last, and matches the ids in the last step's prop (or the base items' ids, with no steps). Read only. |
+| `reverse` | `{ readonly prop: string; readonly array: boolean } \| undefined` | For a reverse join: the identifier prop of `collection` that points at the values, and if it is an array. Read only. |
+| `query` | `Query` | The filters through this join, with the alias taken off each key. Empty if the query has no filters through it. Read only. |
+
+
+---
+
+# DBJoins
+
+- Kind: interface
+- Import: `import { DBJoins } from "shelving/db";`
+
+The joins of a query, and the rest of the query, as `getDBJoins()` returns them.
+
+## Signatures
+
+```ts
+{
+	readonly query: Query;
+	readonly joins: ImmutableArray<DBJoin>;
+}
+```
+
+## Properties
+
+| Property | Type | Description |
+| --- | --- | --- |
+| `query` | `Query` | The query on the base collection, with `$join` and the filters through joins taken out. Read only. |
+| `joins` | `ImmutableArray<DBJoin>` | One `DBJoin` for each alias, in order. Read only. |
 
 
 ---
@@ -6507,41 +6959,44 @@ One step of a join, as `getDBJoins()` returns it.
 - Kind: function
 - Import: `import { getDBJoins } from "shelving/db";`
 
-Get the steps of a join on a collection, from its join keys.
+Get the joins of a query, and split its filters into the filters on the base collection and the filters through each join.
 
-- Each key is an identifier prop (`ID()` or `FOREIGN()`, or an `ARRAY()` of one), or a dotted path that follows one from an earlier key.
-- A dotted key's parent must come earlier in the list, e.g. `["challenge", "challenge.badge"]`.
+- A forward join is a path of identifier props (`ID()` or `FOREIGN()`, or an `ARRAY()` of one), e.g. `"challenge.badge"`.
+- A reverse join is `[collection, prop]` or `[collection, prop, path]` (see `ReverseJoin`).
+- A filter key whose first part is an alias goes to that join, e.g. `"user.status"` or `"!member.role"`. Every other key stays on the base query.
 
 ## Signatures
 
 ```ts
-getDBJoins(collection: Collection<string, Identifier, Data>, keys: ImmutableArray<string>, caller: AnyCaller = getDBJoins): ImmutableArray<DBJoin>
+getDBJoins(collection: Collection<string, Identifier, Data>, joins: ImmutableDictionary<string | ImmutableArray<unknown>>, query: Query = {}, caller: AnyCaller = getDBJoins): DBJoins
 ```
 
 ## Parameters
 
 | Param | Type | Description |
 | --- | --- | --- |
-| `collection` | `Collection<string, Identifier, Data>` | The base collection of the join. |
-| `keys` | `ImmutableArray<string>` | The join keys, in order. |
+| `collection` | `Collection<string, Identifier, Data>` | The base collection. |
+| `joins` | `ImmutableDictionary<string \| ImmutableArray<unknown>>` | The joins, by alias. |
+| `query` | `Query` | The query, with filters through the joins. `$join` in it is ignored. Defaults to `{}`. |
 | `caller` | `AnyCaller` | Defaults to `getDBJoins`. |
 
 ## Returns
 
 | Type | Description |
 | --- | --- |
-| `ImmutableArray<DBJoin>` | One `DBJoin` for each key, in the same order. |
+| `DBJoins` | The base query, and one `DBJoin` for each alias. |
 
 ## Throws
 
 | Type | Description |
 | --- | --- |
-| `unknown` | `RequiredError` if a key is not an identifier prop, or its parent does not come earlier. |
+| `unknown` | `RequiredError` if a join prop is not an identifier prop. |
+| `unknown` | `ValueError` if an alias is `items` or `item`, has a dot, or is a prop of the base collection that the join does not follow. |
 
 ## Examples
 
 ```ts
-getDBJoins(ATTEMPTS, ["user", "challenge", "challenge.badge"])
+getDBJoins(ATTEMPTS, { user: "user", badge: "challenge.badge" }, { "user.status": "active" })
 ```
 
 
@@ -6616,6 +7071,30 @@ Lint plugin in the shape that `bun lint` and ESLint read from the `plugins` of `
 
 ---
 
+# DBLintOptions
+
+- Kind: interface
+- Import: `import { DBLintOptions } from "shelving/db";`
+
+Options for `getDBLintPlugin()`.
+
+## Signatures
+
+```ts
+{
+	readonly joinFilters?: boolean | undefined;
+}
+```
+
+## Properties
+
+| Property | Type | Description |
+| --- | --- | --- |
+| `joinFilters` | `boolean \| undefined` | Can the database filter through joins (e.g. `"user.status"` in `getJoinedQuery()`)? Set it to `false` for a database that can not, e.g. Firestore, so the rule reports each filter through a join. Read only. Defaults to `true`. |
+
+
+---
+
 # getDBLintPlugin()
 
 - Kind: function
@@ -6628,6 +7107,7 @@ Get a lint plugin whose `query-index` rule checks each query in the code against
 - It uses the same rules as `ConstraintsDBProvider` (see `getDBQueryIndex()` and `isDBQueryIndexed()`), and reports the `INDEX()` that a query needs.
 - It reads the keys and `$order` of a query, never its values. So it reports a query that it can not read: a spread, a computed key, an `$order` that is not a string, or a query from a parameter.
 - It reports a function with a `Query<T>` return type that names no collection. `Query<CollectionItem<typeof X>>` names `X`.
+- It reads the `$join` of a `getJoinedQuery()` query (see `getDBJoins()`). It checks the filters on the base collection as one query, and the filters through each reverse join as a query on that join's collection, with the join's prop. A forward join reads its items by id, so it needs no index. With `joinFilters: false` it reports each filter through a join.
 
 Get a lint plugin that checks every query in your code against the declared indexes, before the code runs. `ConstraintsDBProvider` checks only the queries that your tests run. This rule reads the code, so it also finds a query that no test reaches.
 
@@ -6642,6 +7122,7 @@ Get a lint plugin that checks every query in your code against the declared inde
   - The object that a function with a `CollectionQuery<typeof X>` (or `Query<CollectionItem<typeof X>>`) return type returns.
   - The object given to a variable with that type.
 - A query method can also take a call to a query function, or a variable that one of these places sets.
+- It reads the `$join` of a `getJoinedQuery()` query. It checks the base filters as one query, and the filters through each reverse join as a query on that join's collection. With `getDBLintPlugin(COLLECTIONS, { joinFilters: false })` it reports each filter through a join: use this for a database that can not join, such as Firestore (see the [Joins guide](https://shelving.cc/guides/joins)).
 - It reports a query that it can not read: a spread, a computed key, an `$order` that is not a string or an array of strings, or a query from a parameter. Write the query out, or split it into one query function for each case.
 - It reports a function with a `Query<T>` return type that names no collection. Use `CollectionQuery<typeof X>`, or `Query<CollectionItem<typeof X>>`.
 - A query on a collection from a variable can only need no index, e.g. `{ id }`, because the rule can not tell which table it is. A function that runs queries for its callers (like `getPagedQuery()` above) takes its collection and query as parameters: turn the rule off on that one line with `// eslint-disable-next-line shelving/query-index`, because each caller's query is checked.
@@ -6686,7 +7167,7 @@ Run it with `bun lint`.
 ## Signatures
 
 ```ts
-getDBLintPlugin(exports: ImmutableDictionary<unknown>): DBLintPlugin
+getDBLintPlugin(exports: ImmutableDictionary<unknown>, { joinFilters = true }: DBLintOptions = {}): DBLintPlugin
 ```
 
 ## Parameters
@@ -6694,6 +7175,8 @@ getDBLintPlugin(exports: ImmutableDictionary<unknown>): DBLintPlugin
 | Param | Type | Description |
 | --- | --- | --- |
 | `exports` | `ImmutableDictionary<unknown>` | The exports of the module that declares the collections, and any indexes from `INDEX()`. |
+| `options` | `DBLintOptions` | Defaults to `{}`. |
+| `.joinFilters` | `boolean \| undefined` | Can the database filter through joins (e.g. `"user.status"` in `getJoinedQuery()`)? Set it to `false` for a database that can not, e.g. Firestore, so the rule reports each filter through a join. Read only. Defaults to `true`. |
 
 ## Returns
 
@@ -7471,8 +7954,8 @@ const provider = new MemoryDBProvider();
 - [DBProvider.deleteQuery()](db/DBProvider/deleteQuery.md): Delete every item matching a query.
 - [DBProvider.getFirst()](db/DBProvider/getFirst.md): Get the first item matching a query, or undefined if there are none.
 - [DBProvider.requireFirst()](db/DBProvider/requireFirst.md): Get the first item matching a query, or throw if there are none.
-- [DBProvider.getJoinedQuery()](db/DBProvider/getJoinedQuery.md): Get the items that match a query, and the items that their identifiers point at, in one call.
-- [DBProvider.getJoinedItem()](db/DBProvider/getJoinedItem.md): Get an item by its id, and the items that its identifiers point at, in one call.
+- [DBProvider.getJoinedQuery()](db/DBProvider/getJoinedQuery.md): Get the items that match a query, and the items of its joins, in one call.
+- [DBProvider.getJoinedItem()](db/DBProvider/getJoinedItem.md): Get an item by its id, and the items of its joins, in one call.
 - [DBProvider.transact()](db/DBProvider/transact.md): Run a callback as a single atomic transaction — every write made through the callback's provider is committed together, or not at all.
 
 
@@ -7749,17 +8232,18 @@ requireFirst(collection: Collection<string, II, TT>, query: Query<Item<II, TT>>)
 - Kind: method
 - Member of: `DBProvider`
 
-Get the items that match a query, and the items that their identifiers point at, in one call.
+Get the items that match a query, and the items of its joins, in one call.
 
-- Each join key is an identifier prop (`ID()` or `FOREIGN()`, or an `ARRAY()` of one), or a dotted path that follows one from an earlier key, e.g. `"challenge.badge"`.
-- The result is flat: the matching items, then one list of items for each key, in the order of the keys. Each list has no repeats.
-- A target that does not exist is left out of its list.
-- The base version runs `getQuery()`, then reads the targets of each key by id, 30 ids at a time. A provider can override it with a faster way, e.g. a SQL join.
+- `$join` names each join by an alias. A forward join is a path of identifier props, e.g. `"user"` or `"challenge.badge"`. A reverse join is `[collection, prop]` or `[collection, prop, path]`: the items of another collection that point at the base items (see `ReverseJoin`).
+- A filter key can start with an alias and a dot, e.g. `"user.status": "active"` or `"!member.role": "banned"`. An item matches when at least one item of that join matches every filter on that alias.
+- The result names each list: `items` for the matching items, and one list for each alias. Each list has no repeats. A filtered join's list holds only its matching items.
+- A target that does not exist is left out of its list. An item whose filtered join has no matching item is left out of `items`.
+- The base version reads step by step: the base items, then the items of each join by id or by prop, 30 values at a time. With filters through joins, it reads every base item that matches the base filters, then filters and limits them. A provider can override it with a faster way, e.g. one SQL query.
 
 ## Signatures
 
 ```ts
-getJoinedQuery(collection: C, query: Query<CollectionItem<C>> | undefined, keys: K): Promise<JoinedItems<C, K>>
+getJoinedQuery(collection: C, query: JoinedQuery<C, J>): Promise<JoinedItems<C, J>>
 ```
 
 
@@ -7770,14 +8254,14 @@ getJoinedQuery(collection: C, query: Query<CollectionItem<C>> | undefined, keys:
 - Kind: method
 - Member of: `DBProvider`
 
-Get an item by its id, and the items that its identifiers point at, in one call.
+Get an item by its id, and the items of its joins, in one call.
 
-- Works like `getJoinedQuery()`, with the item (or `undefined` if it does not exist) first.
+- Works like `getJoinedQuery()`, with no filters, and the item (or `undefined` if it does not exist) in `item`.
 
 ## Signatures
 
 ```ts
-getJoinedItem(collection: C, id: CollectionIdentifier<C>, keys: K): Promise<JoinedItem<C, K>>
+getJoinedItem(collection: C, id: CollectionIdentifier<C>, joins: J & NoInfer<CheckedJoins<J>>): Promise<JoinedItem<C, J>>
 ```
 
 

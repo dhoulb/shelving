@@ -3,17 +3,15 @@
 - Kind: type
 - Import: `import { JoinTarget } from "shelving/db";`
 
-Target collection of a join key on a collection.
+Target collection of one join on a collection: the collection that its items come from.
 
 ## Signatures
 
 ```ts
-K extends `${infer A}.${infer B}` ? JoinTarget<_PropTarget<C, A>, B> : _PropTarget<C, K>
+J extends readonly [infer X, ...unknown[]] ? X : J extends string ? _PathTarget<C, J> : never
 ```
 
 ## Types
 
-- [JoinTarget](JoinTarget.md): Target collection of a join key on a collection.
-- `_PropTarget`
-- `A`
-- `B`
+- `X`
+- `_PathTarget`

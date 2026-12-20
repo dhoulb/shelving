@@ -3,39 +3,42 @@
 - Kind: function
 - Import: `import { getDBJoins } from "shelving/db";`
 
-Get the steps of a join on a collection, from its join keys.
+Get the joins of a query, and split its filters into the filters on the base collection and the filters through each join.
 
-- Each key is an identifier prop (`ID()` or `FOREIGN()`, or an `ARRAY()` of one), or a dotted path that follows one from an earlier key.
-- A dotted key's parent must come earlier in the list, e.g. `["challenge", "challenge.badge"]`.
+- A forward join is a path of identifier props (`ID()` or `FOREIGN()`, or an `ARRAY()` of one), e.g. `"challenge.badge"`.
+- A reverse join is `[collection, prop]` or `[collection, prop, path]` (see `ReverseJoin`).
+- A filter key whose first part is an alias goes to that join, e.g. `"user.status"` or `"!member.role"`. Every other key stays on the base query.
 
 ## Signatures
 
 ```ts
-getDBJoins(collection: Collection<string, Identifier, Data>, keys: ImmutableArray<string>, caller: AnyCaller = getDBJoins): ImmutableArray<DBJoin>
+getDBJoins(collection: Collection<string, Identifier, Data>, joins: ImmutableDictionary<string | ImmutableArray<unknown>>, query: Query = {}, caller: AnyCaller = getDBJoins): DBJoins
 ```
 
 ## Parameters
 
 | Param | Type | Description |
 | --- | --- | --- |
-| `collection` | `Collection<string, Identifier, Data>` | The base collection of the join. |
-| `keys` | `ImmutableArray<string>` | The join keys, in order. |
+| `collection` | `Collection<string, Identifier, Data>` | The base collection. |
+| `joins` | `ImmutableDictionary<string \| ImmutableArray<unknown>>` | The joins, by alias. |
+| `query` | `Query` | The query, with filters through the joins. `$join` in it is ignored. Defaults to `{}`. |
 | `caller` | `AnyCaller` | Defaults to `getDBJoins`. |
 
 ## Returns
 
 | Type | Description |
 | --- | --- |
-| `ImmutableArray<DBJoin>` | One `DBJoin` for each key, in the same order. |
+| `DBJoins` | The base query, and one `DBJoin` for each alias. |
 
 ## Throws
 
 | Type | Description |
 | --- | --- |
-| `unknown` | `RequiredError` if a key is not an identifier prop, or its parent does not come earlier. |
+| `unknown` | `RequiredError` if a join prop is not an identifier prop. |
+| `unknown` | `ValueError` if an alias is `items` or `item`, has a dot, or is a prop of the base collection that the join does not follow. |
 
 ## Examples
 
 ```ts
-getDBJoins(ATTEMPTS, ["user", "challenge", "challenge.badge"])
+getDBJoins(ATTEMPTS, { user: "user", badge: "challenge.badge" }, { "user.status": "active" })
 ```

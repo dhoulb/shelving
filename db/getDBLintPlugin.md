@@ -10,6 +10,7 @@ Get a lint plugin whose `query-index` rule checks each query in the code against
 - It uses the same rules as `ConstraintsDBProvider` (see `getDBQueryIndex()` and `isDBQueryIndexed()`), and reports the `INDEX()` that a query needs.
 - It reads the keys and `$order` of a query, never its values. So it reports a query that it can not read: a spread, a computed key, an `$order` that is not a string, or a query from a parameter.
 - It reports a function with a `Query<T>` return type that names no collection. `Query<CollectionItem<typeof X>>` names `X`.
+- It reads the `$join` of a `getJoinedQuery()` query (see `getDBJoins()`). It checks the filters on the base collection as one query, and the filters through each reverse join as a query on that join's collection, with the join's prop. A forward join reads its items by id, so it needs no index. With `joinFilters: false` it reports each filter through a join.
 
 Get a lint plugin that checks every query in your code against the declared indexes, before the code runs. `ConstraintsDBProvider` checks only the queries that your tests run. This rule reads the code, so it also finds a query that no test reaches.
 
@@ -24,6 +25,7 @@ Get a lint plugin that checks every query in your code against the declared inde
   - The object that a function with a `CollectionQuery<typeof X>` (or `Query<CollectionItem<typeof X>>`) return type returns.
   - The object given to a variable with that type.
 - A query method can also take a call to a query function, or a variable that one of these places sets.
+- It reads the `$join` of a `getJoinedQuery()` query. It checks the base filters as one query, and the filters through each reverse join as a query on that join's collection. With `getDBLintPlugin(COLLECTIONS, { joinFilters: false })` it reports each filter through a join: use this for a database that can not join, such as Firestore (see the [Joins guide](https://shelving.cc/guides/joins)).
 - It reports a query that it can not read: a spread, a computed key, an `$order` that is not a string or an array of strings, or a query from a parameter. Write the query out, or split it into one query function for each case.
 - It reports a function with a `Query<T>` return type that names no collection. Use `CollectionQuery<typeof X>`, or `Query<CollectionItem<typeof X>>`.
 - A query on a collection from a variable can only need no index, e.g. `{ id }`, because the rule can not tell which table it is. A function that runs queries for its callers (like `getPagedQuery()` above) takes its collection and query as parameters: turn the rule off on that one line with `// eslint-disable-next-line shelving/query-index`, because each caller's query is checked.
@@ -68,7 +70,7 @@ Run it with `bun lint`.
 ## Signatures
 
 ```ts
-getDBLintPlugin(exports: ImmutableDictionary<unknown>): DBLintPlugin
+getDBLintPlugin(exports: ImmutableDictionary<unknown>, { joinFilters = true }: DBLintOptions = {}): DBLintPlugin
 ```
 
 ## Parameters
@@ -76,6 +78,8 @@ getDBLintPlugin(exports: ImmutableDictionary<unknown>): DBLintPlugin
 | Param | Type | Description |
 | --- | --- | --- |
 | `exports` | `ImmutableDictionary<unknown>` | The exports of the module that declares the collections, and any indexes from `INDEX()`. |
+| `options` | `DBLintOptions` | Defaults to `{}`. |
+| `.joinFilters` | `boolean \| undefined` | Can the database filter through joins (e.g. `"user.status"` in `getJoinedQuery()`)? Set it to `false` for a database that can not, e.g. Firestore, so the rule reports each filter through a join. Read only. Defaults to `true`. |
 
 ## Returns
 

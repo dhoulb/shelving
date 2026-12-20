@@ -3,16 +3,17 @@
 - Kind: interface
 - Import: `import { DBJoin } from "shelving/db";`
 
-One step of a join, as `getDBJoins()` returns it.
+One join of a query, as `getDBJoins()` returns it.
 
 ## Signatures
 
 ```ts
 {
-	readonly key: string;
-	readonly parent: number;
-	readonly prop: string;
+	readonly alias: string;
 	readonly collection: Collection<string, Identifier, Data>;
+	readonly path: ImmutableArray<DBJoinStep>;
+	readonly reverse: { readonly prop: string; readonly array: boolean } | undefined;
+	readonly query: Query;
 }
 ```
 
@@ -20,7 +21,8 @@ One step of a join, as `getDBJoins()` returns it.
 
 | Property | Type | Description |
 | --- | --- | --- |
-| `key` | `string` | The join key, e.g. `"challenge.badge"`. Read only. |
-| `parent` | `number` | Where the rows that hold the ids are: `0` for the base items, or `n` for the items of the `n`th join. Read only. |
-| `prop` | `string` | The prop of those rows that holds the ids, e.g. `"badge"`. Read only. |
-| `collection` | `Collection<string, Identifier, Data>` | The collection that the ids point at. Read only. |
+| `alias` | `string` | The alias of the join, e.g. `"badge"`. Read only. |
+| `collection` | `Collection<string, Identifier, Data>` | The collection that the join's items come from. Read only. |
+| `path` | `ImmutableArray<DBJoinStep>` | The steps from the base items. - A forward join reads each step, and its items are the items of the last step. - A reverse join reads each step but the last, and matches the ids in the last step's prop (or the base items' ids, with no steps). Read only. |
+| `reverse` | `{ readonly prop: string; readonly array: boolean } \| undefined` | For a reverse join: the identifier prop of `collection` that points at the values, and if it is an array. Read only. |
+| `query` | `Query` | The filters through this join, with the alias taken off each key. Empty if the query has no filters through it. Read only. |

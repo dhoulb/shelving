@@ -3,7 +3,7 @@
 - Kind: type
 - Import: `import { JoinKey } from "shelving/db";`
 
-Key of a join: an identifier prop of a collection, or a dotted path that follows identifiers through more collections, up to 3 steps.
+Path of a forward join: an identifier prop of a collection, or a dotted path that follows identifiers through more collections, up to 3 steps.
 
 ## Signatures
 
@@ -17,7 +17,7 @@ D["length"] extends 3
 
 - [JoinProp](JoinProp.md): Props of a collection that hold an identifier (ID() or FOREIGN()), or an array of identifiers, so a join can follow them.
 - `K`
-- [JoinKey](JoinKey.md): Key of a join: an identifier prop of a collection, or a dotted path that follows identifiers through more collections, up to 3 steps.
+- [JoinKey](JoinKey.md): Path of a forward join: an identifier prop of a collection, or a dotted path that follows identifiers through more collections, up to 3 steps.
 - `_PropTarget`
 
 ## Examples
