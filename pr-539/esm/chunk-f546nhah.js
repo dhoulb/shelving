@@ -1,2 +1,0 @@
-import{io}from"./chunk-g70zfgat.js";function _r(r=Number.MIN_SAFE_INTEGER,e=Number.MAX_SAFE_INTEGER){return Math.round(Math.random()*(e-r)+r)}function Fc(r,e,t){let n;do n=_r(e,t);while(n===r);return n}function pe(r=12){return Array.from({length:r},o).join("")}var m="0123456789abcdefghjkmnpqrstvwxyz";function o(){return tu(m)}function tu(r){return r[_r(0,r.length-1)]}function Vc(r){return io(r[_r(0,r.length-1)])}
-export{_r,Fc,pe,tu,Vc};
