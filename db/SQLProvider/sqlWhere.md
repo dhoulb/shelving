@@ -11,5 +11,5 @@ Define an SQL fragment for a `WHERE` clause, e.g. ` WHERE x = 1 AND y <= 100`.
 ## Signatures
 
 ```ts
-sqlWhere(query: Query<Item>): void
+sqlWhere(query: Query<Item>, more: ImmutableArray<SQLFragment> = []): void
 ```

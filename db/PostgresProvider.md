@@ -15,6 +15,12 @@ It is abstract — a concrete subclass implements `exec()` against a specific Po
 
 Nested keys such as `sub.num` work in filters, orders and updates. The path binds as a `text[]` value and the compared or written value binds as `jsonb`, so nested numbers compare and sort as numbers.
 
+## Joins
+
+`getJoinQuery()` and `getJoinItem()` run as one statement, so they are one round trip however many joins they have. The matching items are a `WITH` query, and each join is a `jsonb` list of the items that they link to.
+
+A filter through a join is an `IN (SELECT ...)`, or `?|` for an array of string ids, which can use the array's GIN index.
+
 ## Vectors
 
 Vectors use the [pgvector](https://github.com/pgvector/pgvector) `vector` type. `PostgresMigrator` makes a `vector(size)` column for each `VectorSchema` prop.

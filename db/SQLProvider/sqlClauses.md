@@ -8,5 +8,5 @@ Define an SQL fragment for the `WHERE`, `ORDER BY` and `LIMIT` clauses of a quer
 ## Signatures
 
 ```ts
-sqlClauses(query: Query<Item>): void
+sqlClauses(query: Query<Item>, filters?: ImmutableArray<SQLFragment>): void
 ```

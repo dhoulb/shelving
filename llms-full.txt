@@ -1335,7 +1335,12 @@ A joined query reads in steps, and each step uses an index:
 
 So the base version is correct everywhere, and fast when the sets are small. `MemoryDBProvider` uses it, so tests and previews give the same results as production.
 
-A provider can override `getJoinQuery()` with a faster way. A SQL provider can run the whole query as one statement, with a `JOIN` for each forward filter and an `EXISTS` for each reverse filter.
+SQL providers have a faster way:
+
+- `PostgresProvider` runs the whole query as one statement: the matching items, and the items of each join. So a joined query is one round trip to the database, however many joins it has.
+- `SQLProvider` (and so `SQLiteProvider`) finds the matching items in one statement, with an `IN (SELECT ...)` for each filtered join. Then it reads the items of each join, the same as the base version.
+
+`ValidationDBProvider` passes the whole join to its source and validates every list that comes back, so it keeps the one statement. Every other wrapper, such as `ConstraintsDBProvider`, uses the base version, so that it checks each step.
 
 ### Databases that can not join
 
@@ -4634,6 +4639,7 @@ See the `shelving/react` module for full usage.
 - [getDBForeignKeys()](db/getDBForeignKeys.md): Get the foreign keys of a collection: each top-level prop that is a FOREIGN() identifier.
 - [getDBJoins()](db/getDBJoins.md): Get the joins of a query, and split its filters into the filters on the base collection and the filters through each join.
 - [getDBLintPlugin()](db/getDBLintPlugin.md): Get a lint plugin whose query-index rule checks each query in the code against the declared indexes, before the code runs.
+- [isJoinFiltered()](db/isJoinFiltered.md): Does a query filter through a join?
 - [replayOperations()](db/replayOperations.md): Replay a list of database operations onto a provider, re-issuing each one in order.
 
 ## Classes
@@ -4721,6 +4727,7 @@ See the `shelving/react` module for full usage.
 - [SQLTableIndex](db/SQLTableIndex.md): Index in a live SQL table that a migrator owns, as read back from the database.
 - [SQLTableForeignKey](db/SQLTableForeignKey.md): Foreign key in a live SQL table that a migrator owns, as read back from the database.
 - [SQLMigration](db/SQLMigration.md): One SQL statement that SQLMigrator.getMigrations() returns.
+- [Joined](db/Joined.md): The items of a joined query, and the items of each join by alias.
 - [MockDBCall](db/MockDBCall.md): Structured log entry recording one operation performed through a MockDBProvider.
 - [DBOperation](db/DBOperation.md): Structured log entry recording a single database operation performed through a RecordingDBProvider.
 - [DBOperations](db/DBOperations.md): Readonly array of DBOperation entries, e.g. the log recorded by a RecordingDBProvider.
@@ -8292,6 +8299,70 @@ transact(callback: (provider: DBProvider<I, T>) => Promise<X>): Promise<X>
 
 ---
 
+# Joined
+
+- Kind: type
+- Import: `import { Joined } from "shelving/db";`
+
+The items of a joined query, and the items of each join by alias.
+
+## Signatures
+
+```ts
+{
+	readonly items: Items<Identifier, Data>;
+	readonly [alias: string]: Items<Identifier, Data>;
+}
+```
+
+## Properties
+
+| Property | Type | Description |
+| --- | --- | --- |
+| `items` | `Items<Identifier, Data>` | Read only. |
+
+## Types
+
+- [Items](util/item/Items.md): An array of item objects.
+- [Identifier](util/item/Identifier.md): Allowed types for the "id" property (identifier) for an item.
+- [Data](util/data/Data.md): Data object — a plain object with string keys and unknown values.
+
+
+---
+
+# isJoinFiltered()
+
+- Kind: function
+- Import: `import { isJoinFiltered } from "shelving/db";`
+
+Does a query filter through a join?
+
+## Signatures
+
+```ts
+isJoinFiltered({ query }: DBJoin): boolean
+```
+
+## Parameters
+
+| Param | Type | Description |
+| --- | --- | --- |
+| `options` | `DBJoin` |  |
+| `.alias` | `string` | The alias of the join, e.g. `"badge"`. Read only. |
+| `.collection` | `Collection<string, Identifier, Data>` | The collection that the join's items come from. Read only. |
+| `.path` | `ImmutableArray<DBJoinStep>` | The steps from the base items. - A forward join reads each step, and its items are the items of the last step. - A reverse join reads each step but the last, and matches the ids in the last step's prop (or the base items' ids, with no steps). Read only. |
+| `.reverse` | `{ readonly prop: string; readonly array: boolean } \| undefined` | For a reverse join: the identifier prop of `collection` that points at the values, and if it is an array. Read only. |
+| `.query` | `Query` | The filters through this join, with the alias taken off each key. Empty if the query has no filters through it. Read only. |
+
+## Returns
+
+| Type | Description |
+| --- | --- |
+| `boolean` |  |
+
+
+---
+
 # DebugDBProvider
 
 - Kind: class
@@ -9030,6 +9101,12 @@ It is abstract — a concrete subclass implements `exec()` against a specific Po
 
 Nested keys such as `sub.num` work in filters, orders and updates. The path binds as a `text[]` value and the compared or written value binds as `jsonb`, so nested numbers compare and sort as numbers.
 
+## Joins
+
+`getJoinQuery()` and `getJoinItem()` run as one statement, so they are one round trip however many joins they have. The matching items are a `WITH` query, and each join is a `jsonb` list of the items that they link to.
+
+A filter through a join is an `IN (SELECT ...)`, or `?|` for an array of string ids, which can use the array's GIN index.
+
 ## Vectors
 
 Vectors use the [pgvector](https://github.com/pgvector/pgvector) `vector` type. `PostgresMigrator` makes a `vector(size)` column for each `VectorSchema` prop.
@@ -9716,7 +9793,7 @@ Define an SQL fragment for the `WHERE`, `ORDER BY` and `LIMIT` clauses of a quer
 ## Signatures
 
 ```ts
-sqlClauses(query: Query<Item>): void
+sqlClauses(query: Query<Item>, filters?: ImmutableArray<SQLFragment>): void
 ```
 
 
@@ -9735,7 +9812,7 @@ Define an SQL fragment for a `WHERE` clause, e.g. ` WHERE x = 1 AND y <= 100`.
 ## Signatures
 
 ```ts
-sqlWhere(query: Query<Item>): void
+sqlWhere(query: Query<Item>, more: ImmutableArray<SQLFragment> = []): void
 ```
 
 
@@ -10008,7 +10085,7 @@ Two-step is the `DBProvider` default, and `ThroughDBProvider` deliberately inher
 
 `DBProvider.upsertItem()` works the same way: its default reads the item, then calls `updateItem()` or `setItem()`, and `ThroughDBProvider` inherits that, so `RecordingDBProvider` records the read and the write it chose. `ValidationDBProvider` and `DebugDBProvider` pass it through to `source`, so an engine's native upsert (SQL `INSERT … ON CONFLICT`, a Firestore precondition write) is kept.
 
-The derived reads (`DBProvider.requireItem()`, `DBProvider.getFirst()`, `DBProvider.requireFirst()`) are inherited the same way, so they route through the wrapper's own `getItem()` / `getQuery()` — e.g. `requireItem()` through a `ValidationDBProvider` returns validated data. Only the core operations delegate directly to `source`.
+The derived reads (`DBProvider.requireItem()`, `DBProvider.getFirst()`, `DBProvider.requireFirst()`) are inherited the same way, so they route through the wrapper's own `getItem()` / `getQuery()` — e.g. `requireItem()` through a `ValidationDBProvider` returns validated data. Joins do too, except that `ValidationDBProvider` passes the whole join to `source` and validates each list, so an engine's one-statement join is kept. Only the core operations delegate directly to `source`.
 
 The per-item writes run concurrently (via `awaitValues()`, which settles every write before rejecting), so a two-step batch over a remote source costs one round-trip of latency rather than one per item — though the order the individual writes complete in (and appear in a `RecordingDBProvider` log) is not guaranteed within the batch. The resolve and the writes are separate steps, so a two-step query write is only atomic when it runs inside `transact()`.
 
@@ -22781,6 +22858,8 @@ await provider.addItem(BASICS_COLLECTION, basic1);
 
 `testSQLMigrator()` checks a `SQLMigrator` against its real database. It checks that the fixture tables need no changes, then makes a table and changes it with three versions of a collection (add, drop and change columns), and checks that the provider can still read and write it.
 
+`testDBJoins()` filters through each kind of join on a provider and on a `MemoryDBProvider`, and compares the results. The provider needs a table for each of `JOIN_COLLECTIONS`.
+
 `testDBDifferential()` runs the same seeded random operations against a provider and against a reference `MemoryDBProvider`, and fails at the first difference in a result, an error, or the stored items. A failure names the seed and lists the operations, so you can run it again. Use `check` to compare more state (for example a provider rebuilt from its backing store), and `wrap` to run each operation in a transaction.
 
 ```ts
@@ -22812,6 +22891,7 @@ expectOrderedItems(results, ["basic1", "basic2", "basic3"]);
 ## Functions
 
 - [testDBDifferential()](test/testDBDifferential.md): Register a differential test that runs the same random operations against a provider and against a reference MemoryDBProvider, and fails at the first difference.
+- [testDBJoins()](test/testDBJoins.md): Register tests that filter through joins on a provider, and check that it gives the same result as MemoryDBProvider.
 - [testDBProvider()](test/testDBProvider.md): Register the universal DBProvider contract test suite against a provider, so every backend proves the same behaviour.
 - [testSQLMigrator()](test/testSQLMigrator.md): Register the SQLMigrator contract test suite against a migrator and its real database.
 - [expectUnorderedItems()](test/expectUnorderedItems.md): Assert that a set of Item objects has exactly the expected .id values, in any order.
@@ -22857,6 +22937,7 @@ expectOrderedItems(results, ["basic1", "basic2", "basic3"]);
 - [person5](test/person5.md): Test person fixture: Terry Times, born 1964-08-01.
 - [people](test/people.md): Ordered array of all five test person fixtures (person1 through person5).
 - [PEOPLE_COLLECTION](test/PEOPLE_COLLECTION.md): Collection of PersonData items keyed by string id, for testing database providers.
+- [JOIN_COLLECTIONS](test/JOIN_COLLECTIONS.md): The collections that testDBJoins() needs a table for.
 - [EXPECT_PROMISELIKE](test/EXPECT_PROMISELIKE.md): Asymmetric matcher that expects an object matching PromiseLike (i.e. has a .then() method).
 
 
@@ -23371,6 +23452,39 @@ testDBDifferential(name: string, createProvider: () => DBProvider<string, Data> 
 ```ts
 testDBDifferential("ValidationDBProvider", () => new ValidationDBProvider(new MemoryDBProvider<string>()));
 ```
+
+
+---
+
+# JOIN_COLLECTIONS
+
+- Kind: constant
+- Import: `import { JOIN_COLLECTIONS } from "shelving/test";`
+
+The collections that `testDBJoins()` needs a table for.
+
+
+---
+
+# testDBJoins()
+
+- Kind: function
+- Import: `import { testDBJoins } from "shelving/test";`
+
+Register tests that filter through joins on a provider, and check that it gives the same result as `MemoryDBProvider`.
+
+## Signatures
+
+```ts
+testDBJoins(name: string, createProvider: () => PromiseLike<DBProvider<Identifier, Data>>): void
+```
+
+## Parameters
+
+| Param | Type | Description |
+| --- | --- | --- |
+| `name` | `string` | Name for the provider, used in the test names. |
+| `createProvider` | `() => PromiseLike<DBProvider<Identifier, Data>>` | Create (or return) the provider to test, with empty tables for `JOIN_COLLECTIONS`. |
 
 
 ---

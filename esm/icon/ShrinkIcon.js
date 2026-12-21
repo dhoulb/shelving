@@ -1,1 +1,1 @@
-import{Sa}from"../chunk-eh5bmhky.js";export{Sa as ShrinkIcon};
+import{Pa}from"../chunk-0ct9zdj2.js";export{Pa as ShrinkIcon};

@@ -155,6 +155,7 @@ See the `shelving/react` module for full usage.
 - [getDBForeignKeys()](db/getDBForeignKeys.md): Get the foreign keys of a collection: each top-level prop that is a FOREIGN() identifier.
 - [getDBJoins()](db/getDBJoins.md): Get the joins of a query, and split its filters into the filters on the base collection and the filters through each join.
 - [getDBLintPlugin()](db/getDBLintPlugin.md): Get a lint plugin whose query-index rule checks each query in the code against the declared indexes, before the code runs.
+- [isJoinFiltered()](db/isJoinFiltered.md): Does a query filter through a join?
 - [replayOperations()](db/replayOperations.md): Replay a list of database operations onto a provider, re-issuing each one in order.
 
 ## Classes
@@ -242,6 +243,7 @@ See the `shelving/react` module for full usage.
 - [SQLTableIndex](db/SQLTableIndex.md): Index in a live SQL table that a migrator owns, as read back from the database.
 - [SQLTableForeignKey](db/SQLTableForeignKey.md): Foreign key in a live SQL table that a migrator owns, as read back from the database.
 - [SQLMigration](db/SQLMigration.md): One SQL statement that SQLMigrator.getMigrations() returns.
+- [Joined](db/Joined.md): The items of a joined query, and the items of each join by alias.
 - [MockDBCall](db/MockDBCall.md): Structured log entry recording one operation performed through a MockDBProvider.
 - [DBOperation](db/DBOperation.md): Structured log entry recording a single database operation performed through a RecordingDBProvider.
 - [DBOperations](db/DBOperations.md): Readonly array of DBOperation entries, e.g. the log recorded by a RecordingDBProvider.

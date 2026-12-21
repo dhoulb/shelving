@@ -43,7 +43,7 @@ Two-step is the `DBProvider` default, and `ThroughDBProvider` deliberately inher
 
 `DBProvider.upsertItem()` works the same way: its default reads the item, then calls `updateItem()` or `setItem()`, and `ThroughDBProvider` inherits that, so `RecordingDBProvider` records the read and the write it chose. `ValidationDBProvider` and `DebugDBProvider` pass it through to `source`, so an engine's native upsert (SQL `INSERT … ON CONFLICT`, a Firestore precondition write) is kept.
 
-The derived reads (`DBProvider.requireItem()`, `DBProvider.getFirst()`, `DBProvider.requireFirst()`) are inherited the same way, so they route through the wrapper's own `getItem()` / `getQuery()` — e.g. `requireItem()` through a `ValidationDBProvider` returns validated data. Only the core operations delegate directly to `source`.
+The derived reads (`DBProvider.requireItem()`, `DBProvider.getFirst()`, `DBProvider.requireFirst()`) are inherited the same way, so they route through the wrapper's own `getItem()` / `getQuery()` — e.g. `requireItem()` through a `ValidationDBProvider` returns validated data. Joins do too, except that `ValidationDBProvider` passes the whole join to `source` and validates each list, so an engine's one-statement join is kept. Only the core operations delegate directly to `source`.
 
 The per-item writes run concurrently (via `awaitValues()`, which settles every write before rejecting), so a two-step batch over a remote source costs one round-trip of latency rather than one per item — though the order the individual writes complete in (and appear in a `RecordingDBProvider` log) is not guaranteed within the batch. The resolve and the writes are separate steps, so a two-step query write is only atomic when it runs inside `transact()`.
 
