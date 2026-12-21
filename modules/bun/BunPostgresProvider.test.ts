@@ -7,7 +7,17 @@ import { ARRAY, DATA, DICTIONARY, NULLABLE, NUMBER, OPTIONAL, STRING, VECTOR } f
 import type { Data } from "shelving/util/data";
 import type { Identifier, Item } from "shelving/util/item";
 import type { Updates } from "shelving/util/update";
-import { basic1, basic2, basic999, BASICS_COLLECTION, testDBDifferential, testDBProvider, testSQLMigrator } from "../test/index.js";
+import {
+	basic1,
+	basic2,
+	basic999,
+	BASICS_COLLECTION,
+	JOIN_COLLECTIONS,
+	testDBDifferential,
+	testDBJoins,
+	testDBProvider,
+	testSQLMigrator,
+} from "../test/index.js";
 
 type _MockQuery = { readonly text: string; readonly values: readonly unknown[]; readonly tx: boolean };
 type _MockIdentifier = { readonly identifier: string };
@@ -187,6 +197,11 @@ if (POSTGRES_URL) {
 
 	testDBProvider("BunPostgresProvider", createProvider, { realtime: false, transactions: true });
 	testDBDifferential("BunPostgresProvider", createProvider, { unorderedArrays: true });
+	testDBJoins("BunPostgresProvider", async () => {
+		const joins = new BunPostgresProvider<Identifier, Data>(sql);
+		await new PostgresMigrator(joins).migrate(...JOIN_COLLECTIONS);
+		return joins;
+	});
 	testSQLMigrator("PostgresMigrator on BunPostgresProvider", options => new PostgresMigrator(provider, options));
 
 	test("BunPostgresProvider: concurrent transactions retry and preserve every increment", async () => {

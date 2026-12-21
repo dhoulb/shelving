@@ -1,16 +1,23 @@
 import { UnsupportedError } from "../../error/UnsupportedError.js";
+import { ArraySchema } from "../../schema/ArraySchema.js";
+import { NumberSchema } from "../../schema/NumberSchema.js";
 import type { Schema } from "../../schema/Schema.js";
 import { VectorSchema } from "../../schema/VectorSchema.js";
 import type { ImmutableArray } from "../../util/array.js";
 import type { Data } from "../../util/data.js";
-import type { Identifier, Item, Items, OptionalItem } from "../../util/item.js";
+import type { Identifier, Item, Items } from "../../util/item.js";
 import type { Query, QueryFilter, QueryNearest } from "../../util/query.js";
 import { getSource } from "../../util/source.js";
 import type { Segments } from "../../util/string.js";
 import { getUpdates, type Update, type Updates } from "../../util/update.js";
 import { getVectorArray, isVectorArray, type VectorArray } from "../../util/vector.js";
 import type { Collection } from "../collection/Collection.js";
+import type { DBJoin } from "../collection/join.js";
+import type { Joined } from "./DBProvider.js";
 import { type SQLFragment, SQLProvider } from "./SQLProvider.js";
+
+/** Name of the matching items in a joined query. No collection has this name. */
+const _ITEMS = "$items";
 
 /**
  * Abstract PostgreSQL provider with JSONB function support for nested keys, array containment, and array mutations.
@@ -22,18 +29,64 @@ import { type SQLFragment, SQLProvider } from "./SQLProvider.js";
  */
 export abstract class PostgresProvider<I extends Identifier = Identifier, T extends Data = Data> extends SQLProvider<I, T> {
 	/** Read vector props back as a `VectorArray`. */
-	override async getItem<II extends I, TT extends T>(collection: Collection<string, II, TT>, id: II): Promise<OptionalItem<II, TT>> {
-		const item = await super.getItem(collection, id);
-		return item && _decodeItem(collection, item);
+	protected override _readItem<II extends I, TT extends T>(collection: Collection<string, II, TT>, row: Item<II, TT>): Item<II, TT> {
+		return _decodeItem(collection, super._readItem(collection, row));
 	}
 
-	/** Read vector props back as a `VectorArray`. */
-	override async getQuery<II extends I, TT extends T>(
-		collection: Collection<string, II, TT>,
-		query?: Query<Item<II, TT>>,
-	): Promise<Items<II, TT>> {
-		const items = await super.getQuery(collection, query);
-		return items.map(item => _decodeItem(collection, item));
+	/** Read the items and the items of each join in one statement, so a joined query is one round trip. */
+	protected override async _getJoined(
+		collection: Collection<string, Identifier, Data>,
+		query: Query,
+		joins: ImmutableArray<DBJoin>,
+	): Promise<Joined> {
+		const table = this.sqlIdentifier(_ITEMS);
+		const lists = joins.map(
+			join => this.sql`(
+				SELECT jsonb_agg(to_jsonb("t")) FROM (
+					SELECT * FROM ${this.sqlIdentifier(join.collection.name)}${this._sqlJoinWhere(collection, join)}
+				) AS "t"
+			) AS ${this.sqlIdentifier(join.alias)}`,
+		);
+		const items = this.sql`(SELECT jsonb_agg(to_jsonb(${table})${this.sqlOrder(query as Query<Item>)}) FROM ${table}) AS "items"`;
+		const rows = await this.exec<{ readonly [alias: string]: Items<Identifier, Data> | null }>`
+			WITH ${table} AS MATERIALIZED (${this._sqlJoinItems(collection, query, joins)})
+			SELECT ${this.sqlConcat([items, ...lists])}
+		`;
+		const read = (from: Collection<string, Identifier, Data>, alias: string) =>
+			(rows[0]?.[alias] ?? []).map(row => this._readItem(from as Collection<string, I, T>, row as Item<I, T>));
+		return { items: read(collection, "items"), ...Object.fromEntries(joins.map(join => [join.alias, read(join.collection, join.alias)])) };
+	}
+
+	/** Get the `WHERE` clause for the items of one join: the items that the matching items link to, and the join's filters. */
+	private _sqlJoinWhere(base: Collection<string, Identifier, Data>, { collection, path, reverse, query }: DBJoin): SQLFragment {
+		const none = this.sql``;
+		let from = base;
+		let ids: SQLFragment | undefined;
+		for (const { prop, collection: target } of path) {
+			ids = ids
+				? this._sqlJoinIds(from, prop, this.sql` WHERE ${this._sqlJoinMatch(from, "id", ids)}`)
+				: this._sqlJoinIds(from, prop, none, _ITEMS);
+			from = target;
+		}
+		const match = this._sqlJoinMatch(collection, reverse?.prop ?? "id", ids ?? this._sqlJoinIds(base, "id", none, _ITEMS));
+		return this.sqlWhere(query as Query<Item>, [match]);
+	}
+
+	/** Match an array of string ids with `?|`, which can use the prop's GIN index. */
+	protected override _sqlJoinMatch(collection: Collection<string, Identifier, Data>, prop: string, ids: SQLFragment): SQLFragment {
+		const schema = collection.props[prop];
+		const array = schema && getSource(ArraySchema, schema);
+		if (!array || getSource(NumberSchema, array.items)) return super._sqlJoinMatch(collection, prop, ids);
+		return this.sql`${this.sqlIdentifier(prop)} ?| ARRAY(${ids})::text[]`;
+	}
+
+	/** Read the items with `jsonb_array_elements_text()`. Cast number ids, so they compare with an integer column and use its index. */
+	protected override _sqlArrayItems(column: SQLFragment, items: Schema<unknown>) {
+		const value = this.sql`"v"."value"`;
+		return {
+			from: this.sql`jsonb_array_elements_text(${column}) AS "v"("value")`,
+			value: getSource(NumberSchema, items) ? this.sql`${value}::bigint` : value,
+		};
 	}
 
 	/** Bind a `VectorArray` as pgvector text, e.g. `'[1,2,3]'::vector`. */

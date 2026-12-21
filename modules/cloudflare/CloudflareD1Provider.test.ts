@@ -1,7 +1,15 @@
 import { afterAll, describe, expect, test } from "bun:test";
 import { CloudflareD1Provider, type D1Database, type D1PreparedStatement, type D1Value } from "shelving/cloudflare";
 import { SQLiteMigrator } from "shelving/db";
-import { BASICS_COLLECTION, PEOPLE_COLLECTION, testDBDifferential, testDBProvider, testSQLMigrator } from "../test/index.js";
+import {
+	BASICS_COLLECTION,
+	JOIN_COLLECTIONS,
+	PEOPLE_COLLECTION,
+	testDBDifferential,
+	testDBJoins,
+	testDBProvider,
+	testSQLMigrator,
+} from "../test/index.js";
 
 type D1Call = {
 	readonly query: string;
@@ -50,9 +58,10 @@ if (process.env.MINIFLARE) {
 	const db = (await miniflare.getD1Database("DB")) as unknown as D1Database; // `as` needed: Miniflare returns its own D1 type.
 	const provider = new CloudflareD1Provider<string>(db);
 	const migrator = new SQLiteMigrator(provider);
-	await migrator.migrate(BASICS_COLLECTION, PEOPLE_COLLECTION);
+	await migrator.migrate(BASICS_COLLECTION, PEOPLE_COLLECTION, ...JOIN_COLLECTIONS);
 
 	testDBProvider("CloudflareD1Provider", () => provider, { realtime: false });
+	testDBJoins("CloudflareD1Provider", async () => new CloudflareD1Provider(db));
 	testDBDifferential("CloudflareD1Provider", () => provider, { runs: 10 }); // Each D1 query in Miniflare takes about 4.5ms, so run fewer sequences than the default 25.
 	testSQLMigrator("SQLiteMigrator on CloudflareD1Provider", options => new SQLiteMigrator(provider, options));
 }

@@ -204,7 +204,12 @@ A joined query reads in steps, and each step uses an index:
 
 So the base version is correct everywhere, and fast when the sets are small. `MemoryDBProvider` uses it, so tests and previews give the same results as production.
 
-A provider can override `getJoinQuery()` with a faster way. A SQL provider can run the whole query as one statement, with a `JOIN` for each forward filter and an `EXISTS` for each reverse filter.
+SQL providers have a faster way:
+
+- `PostgresProvider` runs the whole query as one statement: the matching items, and the items of each join. So a joined query is one round trip to the database, however many joins it has.
+- `SQLProvider` (and so `SQLiteProvider`) finds the matching items in one statement, with an `IN (SELECT ...)` for each filtered join. Then it reads the items of each join, the same as the base version.
+
+A wrapper such as `ValidationDBProvider` or `ConstraintsDBProvider` uses the base version, so that it checks each step. For the fast way, call the SQL provider directly.
 
 ### Databases that can not join
 

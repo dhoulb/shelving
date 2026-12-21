@@ -1,5 +1,6 @@
 import { RequiredError } from "../../error/RequiredError.js";
 import { UnsupportedError } from "../../error/UnsupportedError.js";
+import { ArraySchema } from "../../schema/ArraySchema.js";
 import { NullableSchema } from "../../schema/NullableSchema.js";
 import { NumberSchema } from "../../schema/NumberSchema.js";
 import { OptionalSchema } from "../../schema/OptionalSchema.js";
@@ -23,7 +24,8 @@ import { getSource } from "../../util/source.js";
 import { getUpdates, type Update, updateData, type Updates } from "../../util/update.js";
 import { isVectorArray } from "../../util/vector.js";
 import type { Collection } from "../collection/Collection.js";
-import { DBProvider } from "./DBProvider.js";
+import type { DBJoin } from "../collection/join.js";
+import { DBProvider, isJoinFiltered, type Joined } from "./DBProvider.js";
 
 /**
  * SQL fragment made from template strings plus embedded expressions, ready to be composed into a query.
@@ -104,7 +106,7 @@ export abstract class SQLProvider<I extends Identifier = Identifier, T extends D
 			LIMIT 1
 		`;
 		const row = rows[0];
-		return row && _readItem(collection, row);
+		return row && this._readItem(collection, row);
 	}
 
 	/** Unsupported by SQL providers — always throws `UnsupportedError`. */
@@ -195,7 +197,18 @@ export abstract class SQLProvider<I extends Identifier = Identifier, T extends D
 			SELECT * FROM ${this.sqlIdentifier(collection.name)}
 			${query ? this.sqlClauses(query) : this.sql``}
 		`;
-		return rows.map(row => _readItem(collection, row));
+		return rows.map(row => this._readItem(collection, row));
+	}
+
+	/** Find the items in one statement, with an `IN (SELECT ...)` for each filtered join, so `$limit` applies in the database. Then read the items of each join. */
+	protected override async _getJoined(
+		collection: Collection<string, Identifier, Data>,
+		query: Query,
+		joins: ImmutableArray<DBJoin>,
+	): Promise<Joined> {
+		const rows = await this.exec<Item<Identifier, Data>>`${this._sqlJoinItems(collection, query, joins)}`;
+		const items = rows.map(row => this._readItem(collection as Collection<string, I, T>, row as Item<I, T>));
+		return { items, ...(await this._getJoinLists(items, joins)) };
 	}
 
 	/** Unsupported by SQL providers — always throws `UnsupportedError`. */
@@ -229,6 +242,77 @@ export abstract class SQLProvider<I extends Identifier = Identifier, T extends D
 		query: Query<Item<II, TT>>,
 	): Promise<void> {
 		await this.exec`DELETE FROM ${this.sqlIdentifier(collection.name)}${this.sqlWriteClauses(collection, query)}`;
+	}
+
+	/**
+	 * Read a row as an item: a `NULL` column whose prop is optional and not nullable (e.g. `OPTIONAL(STRING)`) is left out.
+	 * - SQL stores a missing prop as `NULL`, but the prop's schema allows `undefined` and not `null`.
+	 * - Subclasses override it to decode columns that the driver returns in a special format.
+	 */
+	protected _readItem<II extends I, TT extends T>(collection: Collection<string, II, TT>, row: Item<II, TT>): Item<II, TT> {
+		const props: ImmutableArray<[string, Schema<unknown>]> = Object.entries(collection.props);
+		let output: Record<string, unknown> | undefined;
+		for (const [key, schema] of props) {
+			if (row[key] !== null || !getSource(OptionalSchema, schema) || getSource(NullableSchema, schema)) continue;
+			output ??= { ...row };
+			delete output[key];
+		}
+		return (output ?? row) as Item<II, TT>; // `as` needed: the keys are removed at runtime.
+	}
+
+	/** Select the items that match a query and the filters through its joins. */
+	protected _sqlJoinItems(collection: Collection<string, Identifier, Data>, query: Query, joins: ImmutableArray<DBJoin>): SQLFragment {
+		const filters = joins.filter(isJoinFiltered).map(join => this._sqlJoinFilter(collection, join));
+		return this.sql`SELECT * FROM ${this.sqlIdentifier(collection.name)}${this.sqlClauses(query as Query<Item>, filters)}`;
+	}
+
+	/**
+	 * Get the filter on the base items for one join: at least one item of the join matches the join's filters.
+	 * - Works from the join's own collection back to the base, with one nested `IN (SELECT ...)` for each step.
+	 * - Every column belongs to the innermost `SELECT`, so a collection can join itself with no table aliases.
+	 */
+	private _sqlJoinFilter(base: Collection<string, Identifier, Data>, { collection, path, reverse, query }: DBJoin): SQLFragment {
+		let ids = this._sqlJoinIds(collection, reverse?.prop ?? "id", this.sqlWhere(query as Query<Item>));
+		for (const [n, { prop }] of Array.from(path.entries()).toReversed()) {
+			const from = path[n - 1]?.collection ?? base;
+			const filter = this._sqlJoinMatch(from, prop, ids);
+			if (!n) return filter;
+			ids = this._sqlJoinIds(from, "id", this.sql` WHERE ${filter}`);
+		}
+		return this._sqlJoinMatch(base, "id", ids);
+	}
+
+	/** Select the ids that a prop holds in the rows of a collection (or of `table`, with the same columns): one id, or an array of ids, per row. */
+	protected _sqlJoinIds(
+		{ name, props }: Collection<string, Identifier, Data>,
+		prop: string,
+		where: SQLFragment,
+		table: string = name,
+	): SQLFragment {
+		const from = this.sqlIdentifier(table);
+		const column = this.sqlIdentifier(prop);
+		const array = _getArraySchema(props[prop]);
+		if (!array) return this.sql`SELECT ${column} FROM ${from}${where}`;
+		// Filter in a subquery, so the filters can not name a column of the array's items.
+		const items = this._sqlArrayItems(this.sql`"t".${column}`, array.items);
+		return this.sql`SELECT ${items.value} FROM (SELECT ${column} FROM ${from}${where}) AS "t", ${items.from}`;
+	}
+
+	/** Filter the rows of a collection to those where a prop holds at least one of the selected ids. */
+	protected _sqlJoinMatch({ props }: Collection<string, Identifier, Data>, prop: string, ids: SQLFragment): SQLFragment {
+		const column = this.sqlIdentifier(prop);
+		const array = _getArraySchema(props[prop]);
+		if (!array) return this.sql`${column} IN (${ids})`;
+		const { from, value } = this._sqlArrayItems(column, array.items);
+		return this.sql`EXISTS (SELECT 1 FROM ${from} WHERE ${value} IN (${ids}))`;
+	}
+
+	/**
+	 * Get the items of an array column as rows: a `FROM` source, and the expression that reads each item with the type of its schema.
+	 * - The base implementation throws, because standard SQL has no JSON arrays. Subclasses override it.
+	 */
+	protected _sqlArrayItems(_column: SQLFragment, _items: Schema<unknown>): { readonly from: SQLFragment; readonly value: SQLFragment } {
+		throw new UnsupportedError("SQLProvider does not support filters through a join on an array prop");
 	}
 
 	/**
@@ -400,11 +484,12 @@ export abstract class SQLProvider<I extends Identifier = Identifier, T extends D
 	 * Define an SQL fragment for the `WHERE`, `ORDER BY` and `LIMIT` clauses of a query, e.g. ` WHERE x = 1 ORDER BY "name" LIMIT 0, 50`.
 	 *
 	 * @param query The query to translate into clauses.
+	 * @param filters More filters for the `WHERE` clause (see `sqlWhere()`).
 	 * @example this.sqlClauses(query); // WHERE ... ORDER BY ... LIMIT ...
 	 * @see https://shelving.cc/db/SQLProvider/sqlClauses
 	 */
-	sqlClauses(query: Query<Item>) {
-		return this.sql`${this.sqlWhere(query)}${this.sqlOrder(query)}${this.sqlLimit(query)}`;
+	sqlClauses(query: Query<Item>, filters?: ImmutableArray<SQLFragment>) {
+		return this.sql`${this.sqlWhere(query, filters)}${this.sqlOrder(query)}${this.sqlLimit(query)}`;
 	}
 
 	/**
@@ -414,13 +499,14 @@ export abstract class SQLProvider<I extends Identifier = Identifier, T extends D
 	 * - A nearest sort (`key~`) adds a filter that leaves out rows with no vector at `key`, the same as `sortNearestItems()`.
 	 *
 	 * @param query The query whose filters become the `WHERE` clause.
+	 * @param more More filters to add after the query's own, e.g. filters through joins.
 	 * @throws `UnsupportedError` if the query has a nearest sort (`key~`) and the provider can not sort by a vector (see `sqlNearest()`).
 	 * @example this.sqlWhere(query); // WHERE x = 1
 	 * @see https://shelving.cc/db/SQLProvider/sqlWhere
 	 */
-	sqlWhere(query: Query<Item>) {
+	sqlWhere(query: Query<Item>, more: ImmutableArray<SQLFragment> = []) {
 		const nearest = getQueryNearest(query, this.sqlWhere);
-		const filters = getQueryFilters(query).map(filter => this.sqlFilter(filter));
+		const filters = [...getQueryFilters(query).map(filter => this.sqlFilter(filter)), ...more];
 		if (nearest) {
 			this.sqlNearest(nearest); // Throws if the provider can not sort by a vector.
 			filters.push(this.sqlFilter({ key: nearest.key, operator: "not", value: null }));
@@ -526,19 +612,9 @@ function _getRowData(collection: Collection<string, Identifier, Data>, data: Dat
 	return { ...row, ...data };
 }
 
-/**
- * Read a row as an item: a `NULL` column whose prop is optional and not nullable (e.g. `OPTIONAL(STRING)`) is left out.
- * - SQL stores a missing prop as `NULL`, but the prop's schema allows `undefined` and not `null`.
- */
-function _readItem<I extends Identifier, T extends Data>(collection: Collection<string, I, T>, row: Item<I, T>): Item<I, T> {
-	const props: ImmutableArray<[string, Schema<unknown>]> = Object.entries(collection.props);
-	let output: Record<string, unknown> | undefined;
-	for (const [key, schema] of props) {
-		if (row[key] !== null || !getSource(OptionalSchema, schema) || getSource(NullableSchema, schema)) continue;
-		output ??= { ...row };
-		delete output[key];
-	}
-	return (output ?? row) as Item<I, T>; // `as` needed: the keys are removed at runtime.
+/** Get the array schema of a prop, through wrappers, or `undefined` if the prop is not an array (or is the id). */
+function _getArraySchema(schema: Schema<unknown> | undefined): ArraySchema<unknown> | undefined {
+	return schema && getSource(ArraySchema, schema);
 }
 
 function _escapeIdentifier(name: string): string {
