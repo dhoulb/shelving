@@ -16,7 +16,7 @@
 		"miniflare": "^4.20260730.0",
 		"stylelint": "^17.16.0",
 		"stylelint-config-standard": "^40.0.0",
-		"typescript": "7.1.0-beta"
+		"typescript": "^7.1.2"
 	},
 	"peerDependencies": {
 		"@heroicons/react": ">=2.0.0"
