@@ -303,21 +303,7 @@ export abstract class DBProvider<I extends Identifier = Identifier, T extends Da
 		query: JoinQuery<C, J>,
 	): Promise<JoinItems<C, J>> {
 		const { query: base, joins } = getDBJoins(collection, query.$join, query as Query, this.getJoinQuery);
-		const filtered = joins.filter(join => Object.keys(join.query).length);
-		const typed = collection as Collection<string, I, T>;
-		if (!filtered.length) {
-			const items = await this.getQuery(typed, base as Query<Item<I, T>>);
-			return { items, ...(await this._getJoinLists(items, joins, new Map())) } as unknown as JoinItems<C, J>; // `as` needed: the result type follows the joins.
-		}
-		const { $limit, ...unlimited } = base;
-		const all = await this.getQuery(typed, unlimited as Query<Item<I, T>>);
-		const links = await Promise.all(filtered.map(join => this._getJoinLinks(all, join, new Map())));
-		const items = limitArray(
-			all.filter(item => links.every(link => link.get(item)?.length)),
-			$limit ?? Number.POSITIVE_INFINITY,
-		);
-		const known = new Map(filtered.map((join, n) => [join, links[n] as Map<Data, Items<Identifier, Data>>]));
-		return { items, ...(await this._getJoinLists(items, joins, known)) } as unknown as JoinItems<C, J>; // `as` needed: the result type follows the joins.
+		return (await this._getJoined(collection, base, joins)) as unknown as JoinItems<C, J>; // `as` needed: the result type follows the joins.
 	}
 
 	/**
@@ -339,15 +325,41 @@ export abstract class DBProvider<I extends Identifier = Identifier, T extends Da
 		joins: J & NoInfer<CheckedJoins<J>>,
 	): Promise<JoinItem<C, J>> {
 		const { joins: list } = getDBJoins(collection, joins, {}, this.getJoinItem);
-		const item = await this.getItem(collection as Collection<string, I, T>, id as I);
-		return { item, ...(await this._getJoinLists(item ? [item] : [], list, new Map())) } as unknown as JoinItem<C, J>; // `as` needed: the result type follows the joins.
+		const { items, ...lists } = await this._getJoined(collection, { id, $limit: 1 }, list);
+		return { item: items[0], ...lists } as unknown as JoinItem<C, J>; // `as` needed: the result type follows the joins.
+	}
+
+	/**
+	 * Get the items that match a query and its joins, and the items of each join by alias.
+	 * - The base version reads step by step. A provider that can join overrides it, e.g. to run one SQL statement.
+	 */
+	protected async _getJoined(
+		collection: Collection<string, Identifier, Data>,
+		query: Query,
+		joins: ImmutableArray<DBJoin>,
+	): Promise<Joined> {
+		const typed = collection as Collection<string, I, T>;
+		const filtered = joins.filter(isJoinFiltered);
+		if (!filtered.length) {
+			const items = await this.getQuery(typed, query as Query<Item<I, T>>);
+			return { items, ...(await this._getJoinLists(items, joins)) };
+		}
+		const { $limit, ...unlimited } = query;
+		const all = await this.getQuery(typed, unlimited as Query<Item<I, T>>);
+		const links = await Promise.all(filtered.map(join => this._getJoinLinks(all, join, new Map())));
+		const items = limitArray(
+			all.filter(item => links.every(link => link.get(item)?.length)),
+			$limit ?? Number.POSITIVE_INFINITY,
+		);
+		const known = new Map(filtered.map((join, n) => [join, links[n] as Map<Data, Items<Identifier, Data>>]));
+		return { items, ...(await this._getJoinLists(items, joins, known)) };
 	}
 
 	/** Get the list of items of each join for some base items, by alias, using links that are already known. */
-	private async _getJoinLists(
+	protected async _getJoinLists(
 		items: Items<Identifier, Data>,
 		joins: ImmutableArray<DBJoin>,
-		known: Map<DBJoin, Map<Data, Items<Identifier, Data>>>,
+		known: Map<DBJoin, Map<Data, Items<Identifier, Data>>> = new Map(),
 	): Promise<{ [alias: string]: Items<Identifier, Data> }> {
 		const steps = new Map<string, Promise<Map<Identifier, Item<Identifier, Data>>>>();
 		const lists = await Promise.all(
@@ -476,6 +488,14 @@ export abstract class DBProvider<I extends Identifier = Identifier, T extends Da
 			// Empty by default.
 		);
 	}
+}
+
+/** The items of a joined query, and the items of each join by alias. */
+export type Joined = { readonly items: Items<Identifier, Data>; readonly [alias: string]: Items<Identifier, Data> };
+
+/** Does a query filter through a join? */
+export function isJoinFiltered({ query }: DBJoin): boolean {
+	return Object.keys(query).length > 0;
 }
 
 /** Get the unique ids that a prop holds in some rows: one id, or an array of ids, per row. */
