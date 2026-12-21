@@ -1,7 +1,17 @@
 import { describe, expect, test } from "bun:test";
 import { SQL } from "bun";
 import { BunPostgresProvider } from "shelving/bun";
-import { COLLECTION, Collection, FOREIGN, INTEGER_ID, MemoryDBProvider, PostgresMigrator, SELF, STRING_ID } from "shelving/db";
+import {
+	COLLECTION,
+	Collection,
+	FOREIGN,
+	INTEGER_ID,
+	MemoryDBProvider,
+	PostgresMigrator,
+	SELF,
+	STRING_ID,
+	ValidationDBProvider,
+} from "shelving/db";
 import { UnsupportedError } from "shelving/error";
 import { ARRAY, DATA, DICTIONARY, NULLABLE, NUMBER, OPTIONAL, STRING, VECTOR } from "shelving/schema";
 import type { Data } from "shelving/util/data";
@@ -197,11 +207,15 @@ if (POSTGRES_URL) {
 
 	testDBProvider("BunPostgresProvider", createProvider, { realtime: false, transactions: true });
 	testDBDifferential("BunPostgresProvider", createProvider, { unorderedArrays: true });
-	testDBJoins("BunPostgresProvider", async () => {
+	const createJoinProvider = async () => {
+		// Drop the tables, so each suite starts with empty tables and number ids from 1.
+		for (const { name } of JOIN_COLLECTIONS) await sql`DROP TABLE IF EXISTS ${sql(name)}`;
 		const joins = new BunPostgresProvider<Identifier, Data>(sql);
 		await new PostgresMigrator(joins).migrate(...JOIN_COLLECTIONS);
 		return joins;
-	});
+	};
+	testDBJoins("BunPostgresProvider", createJoinProvider);
+	testDBJoins("ValidationDBProvider on BunPostgresProvider", async () => new ValidationDBProvider(await createJoinProvider()));
 	testSQLMigrator("PostgresMigrator on BunPostgresProvider", options => new PostgresMigrator(provider, options));
 
 	test("BunPostgresProvider: concurrent transactions retry and preserve every increment", async () => {

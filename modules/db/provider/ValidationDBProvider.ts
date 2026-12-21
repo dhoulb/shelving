@@ -1,5 +1,5 @@
 import { ValueError } from "../../error/ValueError.js";
-import type { MutableArray } from "../../util/array.js";
+import type { ImmutableArray, MutableArray } from "../../util/array.js";
 import type { Data } from "../../util/data.js";
 import { getNamedMessage } from "../../util/error.js";
 import type { AnyCaller } from "../../util/function.js";
@@ -7,6 +7,8 @@ import type { Identifier, Item, Items, ItemsSequence, OptionalItem, OptionalItem
 import type { Query } from "../../util/query.js";
 import type { Updates } from "../../util/update.js";
 import type { Collection } from "../collection/Collection.js";
+import type { DBJoin } from "../collection/join.js";
+import type { Joined } from "./DBProvider.js";
 import { ThroughDBProvider } from "./ThroughDBProvider.js";
 
 /**
@@ -77,6 +79,22 @@ export class ValidationDBProvider<I extends Identifier, T extends Data> extends 
 		query?: Query<Item<II, TT>>,
 	): Promise<Items<II, TT>> {
 		return _validateItems(collection, await super.getQuery(collection, _validateQuery(collection, query, this.getQuery)), this.getQuery);
+	}
+
+	/**
+	 * Validate the query and the filters of each join before reading, and every list of items after; throws `ValueError` if one fails its collection schema.
+	 * - Passthrough, not step by step: the source gets the whole join, so it can still run it as one SQL statement.
+	 */
+	protected override async _getJoined(
+		collection: Collection<string, Identifier, Data>,
+		query: Query,
+		joins: ImmutableArray<DBJoin>,
+	): Promise<Joined> {
+		const valid = joins.map(join => ({ ...join, query: _validateQuery(join.collection, join.query, this.getJoinQuery) }));
+		// Bracket access, because `source` is another class and the method is protected.
+		const joined = await this.source["_getJoined"](collection, _validateQuery(collection, query, this.getJoinQuery), valid);
+		const lists = joins.map(join => [join.alias, _validateItems(join.collection, joined[join.alias] ?? [], this.getJoinQuery)] as const);
+		return { items: _validateItems(collection, joined.items, this.getJoinQuery), ...Object.fromEntries(lists) };
 	}
 
 	/** Validate the query before reading and each emitted result; throws `ValueError` if either fails the collection schema. */
