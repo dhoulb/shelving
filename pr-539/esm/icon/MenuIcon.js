@@ -1,1 +1,1 @@
-import{ga}from"../chunk-240k20pc.js";export{ga as MenuIcon};
+import{Pa}from"../chunk-g7mwy9mp.js";export{Pa as MenuIcon};
