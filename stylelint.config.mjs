@@ -9,6 +9,8 @@ export default {
 		"no-descending-specificity": null,
 		// CSS modules: `:global(.tint)` keeps a class name unhashed.
 		"selector-pseudo-class-no-unknown": [true, { ignorePseudoClasses: ["global"] }],
+		// View Transitions use `:only-child` to fix a weird Safari quirk.
+		"selector-no-unmatchable": null,
 	},
 	ignoreFiles: ["**/node_modules/**", "**/.dist/**"],
 };
