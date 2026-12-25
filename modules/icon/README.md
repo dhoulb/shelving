@@ -46,6 +46,7 @@ export function CloseIcon(props: SVGProps<SVGSVGElement>) {
 | `CloseIcon`   | Heroicons `XMarkIcon`               | `<Dialog>`, `<SidebarLayout>`, `<Scroll onPull>`                    |
 | `AddIcon`     | Heroicons `PlusIcon`                | `<ArrayInput>`, `<DictionaryInput>`                                 |
 | `RemoveIcon`  | Heroicons `XMarkIcon`               | `<ArrayInput>`, `<DictionaryInput>`, `<ImageInput>`                 |
+| `CopyIcon`    | Heroicons `DocumentDuplicateIcon`   | `<CopyInput>`                                                       |
 | `MenuIcon`    | Heroicons `Bars3Icon`               | `<SidebarLayout>`                                                   |
 | `UpIcon`      | Heroicons `ChevronUpIcon`           | `<Details>`                                                         |
 | `DownIcon`    | Heroicons `ChevronDownIcon`         | `<Scroll onPull>`                                                   |
