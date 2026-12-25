@@ -16,7 +16,7 @@ The reactive brain behind every form. `FormStore` extends `DataStore` from `shel
 - It holds the current (possibly partial and invalid) field values plus a `messages` dictionary — error strings keyed by field name, with a top-level `""` key for form-wide messages.
 - `validated` is a getter that runs the schema and returns fully-typed data or throws a string on failure.
 - `publish(name, value)` validates a single field, writes the result, and stores any per-field error (it persists the raw value even when invalid, so nothing is lost on the way to submit).
-- `submit(callback)` validates the whole form and, if valid, runs the callback.
+- `submit(callback)` validates the whole form and, if valid, runs the callback. It returns `false` if validation fails, or if the callback throws or returns `false` (for an async callback, a promise for the same).
 - Assigning a string to `reason` splits it into per-field messages (using the `"fieldName: message"` line format from `shelving/schema`) instead of recording a global failure; any non-string reason is surfaced as-is.
 - You rarely construct `FormStore` directly — `<Form>` does it for you — but you can grab it from context with `requireForm()` when you need it.
 
