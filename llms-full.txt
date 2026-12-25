@@ -50,6 +50,7 @@ See [Releases](https://github.com/dhoulb/shelving/releases) on GitHub.
 - [shelving/firebase](firebase.md): FirestoreProvider — a Cloud Firestore DBProvider that talks directly to the Firestore REST API using fetch.
 - [shelving/icon/AddIcon](icon/AddIcon.md)
 - [shelving/icon/CloseIcon](icon/CloseIcon.md)
+- [shelving/icon/CopyIcon](icon/CopyIcon.md)
 - [shelving/icon/DownIcon](icon/DownIcon.md)
 - [shelving/icon/ErrorIcon](icon/ErrorIcon.md)
 - [shelving/icon/ExpandIcon](icon/ExpandIcon.md)
@@ -12758,6 +12759,30 @@ Icon to close something, e.g. the close button on `<Dialog>` and `<SidebarLayout
 
 ---
 
+# shelving/icon/CopyIcon
+
+- Kind: module
+- Import: `import { … } from "shelving/icon/CopyIcon";`
+
+## Constants
+
+- [CopyIcon](icon/CopyIcon/CopyIcon.md): Icon to copy something to the clipboard, e.g. the copy button on <CopyInput>.
+
+
+---
+
+# CopyIcon
+
+- Kind: constant
+- Import: `import { CopyIcon } from "shelving/icon/CopyIcon";`
+
+Icon to copy something to the clipboard, e.g. the copy button on `<CopyInput>`.
+- Default is the Heroicons `DocumentDuplicateIcon`.
+- Swap it for your own icon with a `paths` entry for `shelving/icon/CopyIcon` in your `tsconfig.json`. See `README.md` in this folder.
+
+
+---
+
 # shelving/icon/DownIcon
 
 - Kind: module
@@ -23860,6 +23885,7 @@ The components below are listed in the index following this page; this is the sh
 - [ButtonInput](ui/ButtonInput.md): Return either a <button> or an <a href=""> styled as an input, based on whether an onClick or href prop is provided.
 - [CheckboxInput](ui/CheckboxInput.md): Checkbox input bound to a boolean value, rendered as a labelled <input type="checkbox">.
 - [ChoiceRadioInputs](ui/ChoiceRadioInputs.md): Output a list of <RadioInput> elements for each item in a set of ChoiceOptions in { key: title } format.
+- [CopyInput](ui/CopyInput.md): Read-only text input with a button that copies its value to the clipboard.
 - [DataInput](ui/DataInput.md): Composite input that edits a data object by rendering a SchemaInput for each property schema.
 - [DateInput](ui/DateInput.md): Date, time, or datetime input that accepts a PossibleDate and emits an ISO string value.
 - [DictionaryInput](ui/DictionaryInput.md): Repeating input that edits a dictionary, with an editable key and schema-validated value per entry.
@@ -24130,6 +24156,7 @@ The components below are listed in the index following this page; this is the sh
 - [ButtonInputProps](ui/ButtonInputProps.md): Props for ButtonInput, a clickable element styled to match form inputs.
 - [CheckboxProps](ui/CheckboxProps.md): Props for CheckboxInput, a boolean-valued checkbox input.
 - [ChoiceRadioInputsProps](ui/ChoiceRadioInputsProps.md): Props for ChoiceRadioInputs, which renders a radio for each entry in a ChoiceOptions set.
+- [CopyInputProps](ui/CopyInputProps.md): Props for CopyInput, a read-only text input with a copy button.
 - [DataInputProps](ui/DataInputProps.md): Props for DataInput, a composite input that edits an object of schema-validated sub-fields.
 - [DateInputProps](ui/DateInputProps.md): Props for DateInput, a date/time <input> that emits an ISO string value.
 - [DictionaryInputProps](ui/DictionaryInputProps.md): Props for DictionaryInput, a repeating input that edits a dictionary of schema-validated items.
@@ -34195,6 +34222,93 @@ ChoiceRadioInputs(props: ChoiceRadioInputsProps<T>): ReactElement
 | Type | Description |
 | --- | --- |
 | `ReactElement` | Element rendering one radio per option plus an optional empty placeholder radio. |
+
+
+---
+
+# CopyInputProps
+
+- Kind: interface
+- Import: `import { CopyInputProps } from "shelving/ui";`
+- Extends: `InputVariants`
+
+Props for `CopyInput`, a read-only text input with a copy button.
+
+## Signatures
+
+```ts
+{
+	name: string;
+	title?: string | undefined;
+	value: string;
+}
+```
+
+## Properties
+
+| Property | Type | Description |
+| --- | --- | --- |
+| `name` | `string` | The `name=""` prop of the input. |
+| `title` | `string \| undefined` | What the value is, in lower case, for example "invite link". Names the input and the button ("Copy invite link") for screen readers. Optional. |
+| `value` | `string` | The text to show and copy. |
+
+
+---
+
+# CopyInput
+
+- Kind: component
+- Import: `import { CopyInput } from "shelving/ui";`
+
+Read-only text input with a button that copies its value to the clipboard.
+- Focus selects the whole value, so a person can also copy it by hand.
+
+A read-only text input with a copy button. Use it for a value that people take somewhere else, such as an invite link or a server address.
+
+**Things to know:**
+
+- The button copies `value` to the clipboard, then shows a "Copied" notice. If the browser blocks the copy, it shows an error notice.
+- Focus selects the whole value, so a person can also copy it by hand.
+- The value is one line. Long text is cut off, but the button copies all of it.
+- Put it in a `<Field>` to give it a visible title.
+- Set `title` to what the value is, in lower case, such as "invite link". It names the input and the button ("Copy invite link") for screen readers.
+- For a value that people only read, use `<OutputInput>`.
+
+## Usage
+
+```tsx live
+import { CopyInput, Field } from "shelving/ui";
+
+<Field title="Invite by link">
+	<CopyInput name="link" title="invite link" value="https://example.com/join/ac_1042" />
+</Field>
+```
+
+## Styling
+
+`CopyInput` has no hooks of its own. The input uses the shared input styles (see `getInputClass()` for the `--input-*` hooks), and the button is a `<Button>` that draws `CopyIcon`.
+
+
+## Signatures
+
+```ts
+CopyInput({ name, title, value, ...props }: CopyInputProps): ReactElement
+```
+
+## Parameters
+
+| Param | Type | Description |
+| --- | --- | --- |
+| `props` | `CopyInputProps` |  |
+| `.name` | `string` | The `name=""` prop of the input. |
+| `.title` | `string \| undefined` | What the value is, in lower case, for example "invite link". Names the input and the button ("Copy invite link") for screen readers. Optional. |
+| `.value` | `string` | The text to show and copy. |
+
+## Returns
+
+| Type | Description |
+| --- | --- |
+| `ReactElement` | A `<Row>` with a read-only `<input>` and a copy `<Button>`. |
 
 
 ---

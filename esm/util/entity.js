@@ -1,1 +1,1 @@
-import{Nl,Ho,kl}from"../chunk-ysp4tfx7.js";export{Nl as EMPTY_ENTITY,Ho as getEntity,kl as requireEntity};
+import{il,qo,sl}from"../chunk-h8v4y7da.js";export{il as EMPTY_ENTITY,qo as getEntity,sl as requireEntity};

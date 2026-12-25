@@ -50,6 +50,7 @@ See [Releases](https://github.com/dhoulb/shelving/releases) on GitHub.
 - [shelving/firebase](firebase.md): FirestoreProvider — a Cloud Firestore DBProvider that talks directly to the Firestore REST API using fetch.
 - [shelving/icon/AddIcon](icon/AddIcon.md)
 - [shelving/icon/CloseIcon](icon/CloseIcon.md)
+- [shelving/icon/CopyIcon](icon/CopyIcon.md)
 - [shelving/icon/DownIcon](icon/DownIcon.md)
 - [shelving/icon/ErrorIcon](icon/ErrorIcon.md)
 - [shelving/icon/ExpandIcon](icon/ExpandIcon.md)

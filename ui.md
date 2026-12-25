@@ -166,6 +166,7 @@ The components below are listed in the index following this page; this is the sh
 - [ButtonInput](ui/ButtonInput.md): Return either a <button> or an <a href=""> styled as an input, based on whether an onClick or href prop is provided.
 - [CheckboxInput](ui/CheckboxInput.md): Checkbox input bound to a boolean value, rendered as a labelled <input type="checkbox">.
 - [ChoiceRadioInputs](ui/ChoiceRadioInputs.md): Output a list of <RadioInput> elements for each item in a set of ChoiceOptions in { key: title } format.
+- [CopyInput](ui/CopyInput.md): Read-only text input with a button that copies its value to the clipboard.
 - [DataInput](ui/DataInput.md): Composite input that edits a data object by rendering a SchemaInput for each property schema.
 - [DateInput](ui/DateInput.md): Date, time, or datetime input that accepts a PossibleDate and emits an ISO string value.
 - [DictionaryInput](ui/DictionaryInput.md): Repeating input that edits a dictionary, with an editable key and schema-validated value per entry.
@@ -436,6 +437,7 @@ The components below are listed in the index following this page; this is the sh
 - [ButtonInputProps](ui/ButtonInputProps.md): Props for ButtonInput, a clickable element styled to match form inputs.
 - [CheckboxProps](ui/CheckboxProps.md): Props for CheckboxInput, a boolean-valued checkbox input.
 - [ChoiceRadioInputsProps](ui/ChoiceRadioInputsProps.md): Props for ChoiceRadioInputs, which renders a radio for each entry in a ChoiceOptions set.
+- [CopyInputProps](ui/CopyInputProps.md): Props for CopyInput, a read-only text input with a copy button.
 - [DataInputProps](ui/DataInputProps.md): Props for DataInput, a composite input that edits an object of schema-validated sub-fields.
 - [DateInputProps](ui/DateInputProps.md): Props for DateInput, a date/time <input> that emits an ISO string value.
 - [DictionaryInputProps](ui/DictionaryInputProps.md): Props for DictionaryInput, a repeating input that edits a dictionary of schema-validated items.
