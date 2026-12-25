@@ -26,8 +26,9 @@ A clickable styled as a button. Renders an `<a href="">` when given `href`, or a
 - `selected` makes a group of buttons, such as tabs. `selected={true}` sets `aria-pressed` (or `aria-current` on a link) and keeps the button's normal look. `selected={false}` also drops the fill until hover or focus, like `plain`, so the selected button stands out. Leave it `undefined` for a button that is not in a group.
 - Selected wins over `plain` and `outline`: a selected `plain` or `outline` button keeps the default fill (also on hover and focus). So a `plain` button with `selected` works as a toggle that shows when it is on.
 - `small` tightens the padding.
+- `xsmall` also tightens the left and right padding, so it is the same on every side. Use it for a dense row of icons or counts, such as reactions. It has its own hooks for the text size and icon size, so a theme can make it even smaller.
 - A button with an icon has less side padding: halfway between `--button-padding` and `--button-indent`. An icon has empty space inside its own box, so a full indent makes the button look too wide. CSS cannot see if the icon is before or after the text, so both sides change.
-- `square` makes the button as wide as it is tall, with no left and right padding, so an icon or one character sits in the centre. It does not shrink in a `<Row>`. It works with `small`.
+- `square` makes the button as wide as it is tall, with no left and right padding, so an icon or one character sits in the centre. It does not shrink in a `<Row>`. It works with `small` and `xsmall`.
 - `round` is like `square`, but with fully round corners, so the button is a circle.
 - It takes the block variants, like any block: `space` sets its outer margin (`space="none"` removes it), `padding` and `indent` set its inner padding, and `width` sizes it. A `padding` variant sets the padding but not the minimum height, which `--button-padding` sets.
 - `getButtonClass(variants)` returns the same `className` the component composes — use it to style a non-`<button>` element as a button when `Button` itself doesn't fit.
@@ -177,6 +178,7 @@ const click = () => {};
 			<th>Look</th>
 			<th>Normal</th>
 			<th>Small</th>
+			<th>Extra small</th>
 			<th>Selected</th>
 			<th>Not selected</th>
 			<th>Disabled</th>
@@ -193,6 +195,11 @@ const click = () => {};
 				</td>
 				<td>
 					<Button {...look} color="primary" space="none" onClick={click} small>
+						Save
+					</Button>
+				</td>
+				<td>
+					<Button {...look} color="primary" space="none" onClick={click} xsmall>
 						Save
 					</Button>
 				</td>
@@ -275,6 +282,12 @@ const click = () => {};
 			<AddIcon />
 		</Button>
 		<Button onClick={click} small>
+			<AddIcon /> Add
+		</Button>
+		<Button onClick={click} xsmall square title="Add">
+			<AddIcon />
+		</Button>
+		<Button onClick={click} xsmall>
 			<AddIcon /> Add
 		</Button>
 	</Row>
@@ -394,7 +407,7 @@ A hook whose default reads another hook (for example `--button-active-background
 
 `--button-padding` sets the top and bottom padding, and `--button-indent` the left and right. Each takes one length, not a shorthand.
 
-Every button is at least as tall as a button with an icon, so buttons line up whether they have an icon or not, and at every text size. The minimum height is `--button-icon-size` plus two `--button-padding` plus two `--button-stroke`. It is calculated in the rule from those hooks, so it stays correct when a theme or a smaller scope changes them. It has no hook of its own: change the parts instead. The `small` variant uses `--button-small-padding` in the same formula. Inputs use the same formula, so an input and a button sit at the same height by default.
+Every button is at least as tall as a button with an icon, so buttons line up whether they have an icon or not, and at every text size. The minimum height is `--button-icon-size` plus two `--button-padding` plus two `--button-stroke`. It is calculated in the rule from those hooks, so it stays correct when a theme or a smaller scope changes them. It has no hook of its own: change the parts instead. The `small` variant uses `--button-small-padding` in the same formula, and `xsmall` uses `--button-xsmall-padding` and `--button-xsmall-icon-size`. Inputs use the same formula, so an input and a button sit at the same height by default.
 
 The `--button-*` colour hooks without a look in their name paint the default look. `solid` has its own `--button-solid-*` colour hooks.
 
@@ -418,9 +431,14 @@ Backgrounds paint to the button's true edge: `background-origin` is set to `bord
 | `--button-indent`                  | Left and right padding (one length)                      | `calc(var(--space-normal) * 1.25)` (20px)        |
 | `--button-small-padding`           | Top and bottom padding when `small` (one length)         | `var(--space-xxsmall)` (4px)                     |
 | `--button-small-indent`            | Left and right padding when `small` (one length)         | `var(--space-small)` (12px)                      |
+| `--button-xsmall-padding`          | Top and bottom padding when `xsmall` (one length)        | `var(--space-xxsmall)` (4px)                     |
+| `--button-xsmall-indent`           | Left and right padding when `xsmall` (one length)        | `var(--button-xsmall-padding)` (4px)             |
+| `--button-xsmall-size`             | Font size when `xsmall`                                  | `var(--button-size)` (16px)                      |
+| `--button-xsmall-icon-size`        | Icon size when `xsmall`                                  | `var(--button-icon-size)` (24px)                 |
 | `--button-icon-size`               | Icon size, and the base of the minimum height            | `var(--size-icon)` (24px)                        |
 | `--button-gap`                     | Gap between icon and label                               | `var(--space-small)` (12px)                      |
 | `--button-small-gap`               | Gap between icon and label when `small`                  | `var(--space-xxsmall)` (4px)                     |
+| `--button-xsmall-gap`              | Gap between icon and label when `xsmall`                 | `var(--space-xxsmall)` (4px)                     |
 | `--button-space`                   | Outer block margin                                       | `var(--space-small)` (12px)                      |
 | `--button-font`                    | Font family                                              | `var(--font-body)`                               |
 | `--button-weight`                  | Font weight                                              | `var(--weight-normal)` (400)                     |
