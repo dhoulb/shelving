@@ -64,6 +64,14 @@
 		.grid.grid > * {
 			margin-trim: block;
 		}
+
+		/* Safari does not trim an end margin that passes through a child from deeper down, so a `<Prose>` that ends the content trims its own, up to two levels deep. `:where()` lets a full trim on the same `<Prose>` win. */
+		:where(
+			.grid > * > .prose:nth-last-child(1 of :not([style*="display: none"])),
+			.grid > * > :nth-last-child(1 of :not([style*="display: none"])) > .prose:nth-last-child(1 of :not([style*="display: none"]))
+		) {
+			margin-trim: block-end;
+		}
 	}
 
 	/* Fallback until every browser has `margin-trim`: the same selectors as `.trim` in `Trim.module.css`, one level down. */
