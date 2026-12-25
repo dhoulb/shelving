@@ -12,6 +12,7 @@ A wrapping provider that validates every result, then writes the collection item
 - `Collection.queryItems` also marks its query as loaded (see `MemoryTable.setQueryTime()`), so a `QueryStore` for exactly that query shows its items, or shows that it has none, without loading. The query matches by `JSON.stringify()`, so build it in one shared function for the server and the client.
 - For a query with no `$limit`, the result is the whole answer, so `Collection.queryItems` also invalidates each item in memory that matches the query but is not in the result (see `MemoryTable.invalidateItem()`). The item may still exist (it can have changed so it no longer matches), so it is not deleted. An `ItemStore` that reads it goes back to loading, so the app loads it again. A query with a `$limit` invalidates nothing, because an item can be missing only because it moved out of the window.
 - **Do not trust the `query` in a `Collection.queryItems` result.** It is only checked to be an object.
+- A `GET` or `HEAD` result never overwrites, deletes or invalidates an item that changed in the database after the request was sent. For example, a person adds a reply while the page still loads: the older answer does not take the reply off the count. Results that arrive out of order are safe for the same reason. The result of any other method always writes.
 - Writes happen synchronously before `call()` resolves, so no store sees half of a result.
 - It extends `ValidationAPIProvider`, so it only writes validated items.
 

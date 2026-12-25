@@ -158,16 +158,16 @@ export class StorageTable<I extends Identifier, T extends Data> extends MemoryTa
 	}
 
 	/** Persist to storage first — a failure (e.g. `QuotaExceededError`) throws before memory changes, keeping the two consistent. */
-	override setItem(id: I, data: Item<I, T> | T): void {
+	override setItem(id: I, data: Item<I, T> | T, time?: number): void {
 		const item = getItem(id, data);
 		if (this._data.get(id) !== item) this._storage.setItem(this._key(id), JSON.stringify(item));
-		super.setItem(id, item);
+		super.setItem(id, item, time);
 	}
 
 	/** Remove from storage first, keeping storage and memory consistent. */
-	override deleteItem(id: I): void {
+	override deleteItem(id: I, time?: number): void {
 		if (this._data.has(id)) this._storage.removeItem(this._key(id));
-		super.deleteItem(id);
+		super.deleteItem(id, time);
 	}
 
 	// Override to also remove an invalidated item from storage, so it does not come back from storage on the next load.

@@ -1,5 +1,5 @@
-import { describe, expect, test } from "bun:test";
-import { GET, HydratingAPIProvider, MockEndpointAPIProvider } from "shelving/api";
+import { afterEach, describe, expect, setSystemTime, test } from "bun:test";
+import { GET, HydratingAPIProvider, MockEndpointAPIProvider, POST } from "shelving/api";
 import { COLLECTION, MemoryDBProvider } from "shelving/db";
 import { ARRAY, DATA, NULLABLE, STRING } from "shelving/schema";
 
@@ -118,5 +118,88 @@ describe("HydratingAPIProvider", () => {
 			await api.call(FIND_USERS, { name });
 			expect(await db.getQuery(USERS, { name, $order: "id" })).toEqual(await server.getQuery(USERS, { name, $order: "id" }));
 		}
+	});
+
+	describe("a result that is older than a change", () => {
+		const SAVE_USER = POST("/user/{id}", DATA({ id: STRING }), USERS.item);
+		const FIND_DAVES = GET("/dave", DATA({}), USERS.queryItems);
+		const changed = { id: "dave", name: "Changed" };
+
+		/** An API whose calls wait, in order, for `answers.shift()?.(value)`. */
+		function _setupSlow() {
+			const db = new MemoryDBProvider<string>();
+			const answers: ((value: unknown) => void)[] = [];
+			const wait = () => new Promise<never>(resolve => answers.push(resolve as (value: unknown) => void));
+			const handlers = [GET_USER.handler(wait), LIST_USERS.handler(wait), FIND_DAVES.handler(wait), SAVE_USER.handler(wait)];
+			const api = new HydratingAPIProvider(new MockEndpointAPIProvider(handlers, undefined), db);
+			/** Wait for the calls to reach the server, then move the clock on. */
+			const tick = async (time: number) => {
+				await Bun.sleep(0);
+				setSystemTime(time);
+			};
+			setSystemTime(1000);
+			return { api, users: db.getTable(USERS), answers, tick };
+		}
+
+		afterEach(() => void setSystemTime());
+
+		test("a read does not overwrite the change", async () => {
+			const { api, users, answers, tick } = _setupSlow();
+			users.setItem("dave", dave);
+			const calls = [api.call(GET_USER, { id: "dave" }), api.call(LIST_USERS, {})];
+			await tick(2000);
+			users.updateItem("dave", { name: "Changed" });
+			answers.shift()?.(dave);
+			answers.shift()?.([dave, ada]);
+			await Promise.all(calls);
+			expect(users.getItem("dave")).toEqual(changed);
+			expect(users.getItem("ada")).toEqual(ada); // Not changed, so it still comes in.
+		});
+		test("a read does not bring back an item deleted since, or delete one added since", async () => {
+			const { api, users, answers, tick } = _setupSlow();
+			users.setItem("dave", dave);
+			const calls = [api.call(GET_USER, { id: "dave" }), api.call(GET_USER, { id: "ada" })];
+			await tick(2000);
+			users.deleteItem("dave");
+			users.setItem("ada", ada);
+			answers.shift()?.(dave);
+			answers.shift()?.(null);
+			await Promise.all(calls);
+			expect(users.getItem("dave")).toBe(undefined);
+			expect(users.getItem("ada")).toEqual(ada);
+		});
+		test("a query does not invalidate an item added since", async () => {
+			const { api, users, answers, tick } = _setupSlow();
+			const call = api.call(FIND_DAVES, {});
+			await tick(2000);
+			users.setItem("dave", dave);
+			answers.shift()?.({ query: { name: "Dave" }, items: [] });
+			await call;
+			expect(users.getItem("dave")).toEqual(dave);
+		});
+		test("the read that was sent last wins, in any order of arrival", async () => {
+			for (const reverse of [false, true]) {
+				const { api, users, answers, tick } = _setupSlow();
+				const first = api.call(GET_USER, { id: "dave" });
+				await tick(2000);
+				const second = api.call(GET_USER, { id: "dave" });
+				await tick(3000);
+				const settle = [
+					async () => (answers[0]?.(dave), await first), //
+					async () => (answers[1]?.(changed), await second),
+				];
+				for (const each of reverse ? settle.toReversed() : settle) await each();
+				expect(users.getItem("dave")).toEqual(changed);
+			}
+		});
+		test("a command always writes its result", async () => {
+			const { api, users, answers, tick } = _setupSlow();
+			const call = api.call(SAVE_USER, { id: "dave" });
+			await tick(2000);
+			users.setItem("dave", dave);
+			answers.shift()?.(changed);
+			await call;
+			expect(users.getItem("dave")).toEqual(changed);
+		});
 	});
 });

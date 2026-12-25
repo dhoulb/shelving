@@ -273,6 +273,7 @@ export class MemoryTable<I extends Identifier, T extends Data> implements AsyncD
 
 	/**
 	 * Get the time an item was last set or deleted in this table, or `undefined` if it never was.
+	 * - An item from a `HydratingAPIProvider` read has the time the request was sent.
 	 * - Use it to tell an item that does not exist (a time and no item) from an item that has not loaded yet (no time).
 	 *
 	 * @param id Identifier of the item.
@@ -323,13 +324,14 @@ export class MemoryTable<I extends Identifier, T extends Data> implements AsyncD
 	 *
 	 * @param id Identifier of the item to set.
 	 * @param data Full item, or data to combine with `id` into an item.
+	 * @param time The time the data is from, in milliseconds.
 	 * @example table.setItem(123, { name: "Dave" });
 	 * @see https://shelving.cc/db/MemoryTable/setItem
 	 */
-	setItem(id: I, data: Item<I, T> | T): void {
+	setItem(id: I, data: Item<I, T> | T, time: number = Date.now()): void {
 		const item = getItem(id, data);
 		const loaded = this._times.has(id);
-		this._times.set(id, Date.now());
+		this._times.set(id, time);
 		if (this._data.get(id) !== item) {
 			this._data.set(id, item);
 			this._next.resolve(false);
@@ -388,12 +390,13 @@ export class MemoryTable<I extends Identifier, T extends Data> implements AsyncD
 	 * - Only resolves `next` when an item was actually removed, or the item had no time.
 	 *
 	 * @param id Identifier of the item to delete.
+	 * @param time The time the item was known to be missing, in milliseconds.
 	 * @example table.deleteItem(123);
 	 * @see https://shelving.cc/db/MemoryTable/deleteItem
 	 */
-	deleteItem(id: I): void {
+	deleteItem(id: I, time: number = Date.now()): void {
 		const loaded = this._times.has(id);
-		this._times.set(id, Date.now());
+		this._times.set(id, time);
 		if (this._data.has(id)) {
 			this._data.delete(id);
 			this._next.resolve(false);
