@@ -34249,7 +34249,7 @@ Props for `CopyInput`, a read-only text input with a copy button.
 | Property | Type | Description |
 | --- | --- | --- |
 | `name` | `string` | The `name=""` prop of the input. |
-| `title` | `string \| undefined` | What the value is, in lower case, for example "invite link". Names the input and the button ("Copy invite link") for screen readers. Optional. |
+| `title` | `string \| undefined` | What the value is, in lower case, for example "invite link". Names the input and the button ("Copy invite link") for screen readers, and starts the notice ("Invite link copied"). Optional. |
 | `value` | `string` | The text to show and copy. |
 
 
@@ -34267,11 +34267,11 @@ A read-only text input with a copy button. Use it for a value that people take s
 
 **Things to know:**
 
-- The button copies `value` to the clipboard, then shows a "Copied" notice. If the browser blocks the copy, it shows an error notice.
+- The button copies `value` to the clipboard, then shows a notice. If the browser blocks the copy, it shows an error notice.
 - Focus selects the whole value, so a person can also copy it by hand.
 - The value is one line. Long text is cut off, but the button copies all of it.
 - Put it in a `<Field>` to give it a visible title.
-- Set `title` to what the value is, in lower case, such as "invite link". It names the input and the button ("Copy invite link") for screen readers.
+- Set `title` to what the value is, in lower case, such as "invite link". It names the input and the button ("Copy invite link") for screen readers, and starts the notice ("Invite link copied"). With no `title`, the notice is "Copied".
 - For a value that people only read, use `<OutputInput>`.
 
 ## Usage
@@ -34301,7 +34301,7 @@ CopyInput({ name, title, value, ...props }: CopyInputProps): ReactElement
 | --- | --- | --- |
 | `props` | `CopyInputProps` |  |
 | `.name` | `string` | The `name=""` prop of the input. |
-| `.title` | `string \| undefined` | What the value is, in lower case, for example "invite link". Names the input and the button ("Copy invite link") for screen readers. Optional. |
+| `.title` | `string \| undefined` | What the value is, in lower case, for example "invite link". Names the input and the button ("Copy invite link") for screen readers, and starts the notice ("Invite link copied"). Optional. |
 | `.value` | `string` | The text to show and copy. |
 
 ## Returns
