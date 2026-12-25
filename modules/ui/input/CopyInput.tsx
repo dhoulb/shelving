@@ -13,7 +13,7 @@ import { getInputClass, type InputVariants } from "./Input.js";
 export interface CopyInputProps extends InputVariants, ClassProps {
 	/** The `name=""` prop of the input. */
 	name: string;
-	/** What the value is, in lower case, for example "invite link". Names the input and the button ("Copy invite link") for screen readers. */
+	/** What the value is, in lower case, for example "invite link". Names the input and the button ("Copy invite link") for screen readers, and starts the notice ("Invite link copied"). */
 	title?: string | undefined;
 	/** The text to show and copy. */
 	value: string;
@@ -44,7 +44,7 @@ export function CopyInput({ name, title, value, ...props }: CopyInputProps): Rea
 				title={title ? `Copy ${title}` : "Copy"}
 				onClick={async () => {
 					await navigator.clipboard.writeText(value);
-					return "Copied";
+					return title ? `${title.charAt(0).toUpperCase()}${title.slice(1)} copied` : "Copied";
 				}}
 			>
 				<CopyIcon />

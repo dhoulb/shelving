@@ -32,5 +32,7 @@ describe("CopyInput", () => {
 		const { onClick } = _getButtonProps({ name: "link", value: "https://x.com/a" });
 		expect(await (onClick as () => Promise<string>)()).toBe("Copied");
 		expect(writeText).toHaveBeenCalledWith("https://x.com/a");
+		const { onClick: onTitledClick } = _getButtonProps({ name: "link", title: "invite link", value: "https://x.com/a" });
+		expect(await (onTitledClick as () => Promise<string>)()).toBe("Invite link copied");
 	});
 });
