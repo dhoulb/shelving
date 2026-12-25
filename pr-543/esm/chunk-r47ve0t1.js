@@ -1,2 +1,0 @@
-import{ye,it,st}from"./chunk-2qyaytec.js";import{a}from"./chunk-m9s6aena.js";import{Xt,Rt}from"./chunk-jyc1dy3h.js";class Ar extends Rt{payload;constructor(o,r,i,s=0){let t=new Xt(o),y=i&&(async(e)=>{if(s>0)await st(ye(s),it(e));let n=t.loading?await st(t.next,it(e)):t.value;return i(n,e)});super(r,y),this.payload=t,p(this)}async[Symbol.asyncDispose](){await a(this.payload,super[Symbol.asyncDispose]())}}async function p(o){for await(let r of o.payload.next)o.invalidate(),o.refresh()}
-export{Ar};
