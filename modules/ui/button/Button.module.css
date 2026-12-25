@@ -34,6 +34,11 @@
 		--button-small-gap: var(--space-xxsmall);
 		--button-small-padding: var(--space-xxsmall);
 		--button-small-indent: var(--space-small);
+		--button-xsmall-gap: var(--space-xxsmall);
+		--button-xsmall-padding: var(--space-xxsmall);
+		--button-xsmall-indent: var(--button-xsmall-padding);
+		--button-xsmall-size: var(--button-size);
+		--button-xsmall-icon-size: var(--button-icon-size);
 		--button-plain-hover-border: var(--button-hover-border);
 		--button-plain-active-border: var(--button-plain-hover-border);
 		--button-plain-border: transparent;
@@ -136,12 +141,24 @@
 			min-block-size: calc(var(--button-icon-size) + 2 * var(--button-small-padding) + 2 * var(--button-stroke));
 		}
 
+		&.xsmall {
+			gap: var(--button-xsmall-gap);
+			padding-block: var(--button-xsmall-padding);
+			padding-inline: var(--button-xsmall-indent);
+			min-block-size: calc(var(--button-xsmall-icon-size) + 2 * var(--button-xsmall-padding) + 2 * var(--button-stroke));
+			font-size: var(--button-xsmall-size);
+		}
+
 		/* A button with an icon has less side padding. An icon has empty space inside its own box, so a full indent makes the button look too wide. CSS cannot see if the icon is before or after the text, so both sides change. */
 		&:has(> [data-slot="icon"]):not(.square, .round) {
 			padding-inline: calc((var(--button-padding) + var(--button-indent)) / 2);
 
 			&.small {
 				padding-inline: calc((var(--button-small-padding) + var(--button-small-indent)) / 2);
+			}
+
+			&.xsmall {
+				padding-inline: calc((var(--button-xsmall-padding) + var(--button-xsmall-indent)) / 2);
 			}
 		}
 
@@ -155,6 +172,10 @@
 			&.small {
 				inline-size: calc(var(--button-icon-size) + 2 * var(--button-small-padding) + 2 * var(--button-stroke));
 			}
+
+			&.xsmall {
+				inline-size: calc(var(--button-xsmall-icon-size) + 2 * var(--button-xsmall-padding) + 2 * var(--button-stroke));
+			}
 		}
 
 		/* Round: a square button with fully round corners, so it is a circle. */
@@ -165,6 +186,10 @@
 		/* Icons follow `--button-icon-size`, which also sets the minimum height. */
 		> [data-slot="icon"] {
 			font-size: var(--button-icon-size);
+		}
+
+		&.xsmall > [data-slot="icon"] {
+			font-size: var(--button-xsmall-icon-size);
 		}
 
 		&.full {
