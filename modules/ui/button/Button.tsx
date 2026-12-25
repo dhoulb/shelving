@@ -29,6 +29,8 @@ export interface ButtonVariants extends BlockVariants, FlexVariants, StatusVaria
 	selected?: boolean | undefined;
 	/** Make the button appear smaller. */
 	small?: boolean | undefined;
+	/** Make the button as small as its content: the same tight padding on every side. Its text and icon can have their own size. */
+	xsmall?: boolean | undefined;
 	/** Make the button square: as wide as it is tall, with no inline padding. Use it for an icon or a single character. */
 	square?: boolean | undefined;
 	/** Make the button round: like `square`, but with fully round corners, so it is a circle. */
