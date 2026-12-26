@@ -45,6 +45,7 @@ class FakeNavigation {
 		return this.list[this.index] as FakeEntry;
 	}
 	updateCurrentEntry({ state }: { state: unknown }): void {
+		if (!this.currentEntry) throw new DOMException("The object is in an invalid state.", "InvalidStateError");
 		this.currentEntry.state = state;
 	}
 	addEventListener(type: string, listener: Listener): void {
@@ -56,8 +57,16 @@ class FakeNavigation {
 	fire(type: string, e: Record<string, unknown>): void {
 		for (const l of this.listeners.get(type) ?? []) l(e);
 	}
+	/** Go back to an entry that the browser has but the API does not know: Safari then has no `currentEntry`, and fires only `popstate`. */
+	lose(url: string): void {
+		this.index = -1;
+		fakeWindow.location.href = url;
+		for (const l of popListeners) l();
+	}
 	push(url: string): void {
 		const from = this.currentEntry;
+		// Safari changes the URL but not the API's entries after it has lost the current one.
+		if (!from) return;
 		this.fire("navigate", { info: undefined, hasUAVisualTransition: false });
 		this.index++;
 		this.list = [...this.list.slice(0, this.index), new FakeEntry(new URL(url, from.url).href, `k${++this.count}`, this.index, undefined)];
@@ -65,6 +74,7 @@ class FakeNavigation {
 	}
 	replace(url: string): void {
 		const from = this.currentEntry;
+		if (!from) return;
 		this.list[this.index] = new FakeEntry(new URL(url, from.url).href, from.key, this.index, undefined);
 		this.fire("currententrychange", { navigationType: "replace", from });
 	}
@@ -85,19 +95,23 @@ const ORIGIN = "https://app.test";
 const STACKS = ["/home", "/discover", "/profile"] as const;
 const globals = globalThis as { navigation?: unknown; window?: unknown };
 let fake: FakeNavigation;
+let fakeWindow: { location: { href: string } };
+const popListeners = new Set<() => void>();
 
 /** Open the app at `path`, in `stack` (by default the stack whose root is `path`, else `/`). */
 function setup(path = "/home", stack: string | null = (STACKS as readonly string[]).includes(path) ? path : null): TestSequence {
 	fake = new FakeNavigation(`${ORIGIN}${path}`);
 	globals.navigation = fake;
+	popListeners.clear();
+	fakeWindow = { location: { href: `${ORIGIN}${path}` } };
 	globals.window = {
-		location: { href: `${ORIGIN}${path}` },
+		location: fakeWindow.location,
 		history: {
 			pushState: (_s: unknown, _t: string, url: string) => fake.push(url),
 			replaceState: (_s: unknown, _t: string, url: string) => fake.replace(url),
 		},
-		addEventListener: () => undefined,
-		removeEventListener: () => undefined,
+		addEventListener: (type: string, listener: () => void) => void (type === "popstate" && popListeners.add(listener)),
+		removeEventListener: (_type: string, listener: () => void) => void popListeners.delete(listener),
 	};
 	const nav = new TestSequence(`${ORIGIN}${path}`, `${ORIGIN}/`, stack as `/${string}` | null, undefined, ...STACKS);
 	nav.listen();
@@ -632,6 +646,48 @@ describe("NavigationSequence", () => {
 			nav.back("/home");
 			fake.go(-1);
 			expect(nav.last?.direction ?? null).toBe("forward");
+		});
+	});
+
+	describe("when the browser loses its current entry", () => {
+		test("shows the page the browser went back to", () => {
+			const nav = setup("/discover");
+			nav.forward("/discover/new");
+			fake.lose(`${ORIGIN}/discover`);
+			expect(nav.url.pathname).toBe("/discover");
+			expect(nav.last).toEqual({ url: nav.url, stack: "/discover", ordinal: undefined, direction: undefined, redirects: 0 });
+		});
+
+		test("still moves to other pages", () => {
+			const nav = setup("/discover");
+			nav.forward("/discover/new");
+			fake.lose(`${ORIGIN}/discover`);
+			nav.forward("/home");
+			expect(nav.last?.url.pathname).toBe("/home");
+			nav.back("/profile");
+			expect(nav.last?.url.pathname).toBe("/profile");
+			nav.replace("/profile/edit");
+			expect(nav.last?.url.pathname).toBe("/profile/edit");
+			nav.redirect("/home/post/1");
+			expect(nav.last?.url.pathname).toBe("/home/post/1");
+		});
+
+		test("selects the stack whose root it opens", () => {
+			const nav = setup("/discover");
+			fake.lose(`${ORIGIN}/discover/new`);
+			expect(nav.stack).toBe("/discover");
+			nav.forward("/home");
+			expect(nav.stack).toBe("/home");
+			nav.forward("/home/post/1");
+			expect(nav.stack).toBe("/home");
+		});
+
+		test("ignores `popstate` while the browser has a current entry", () => {
+			const nav = setup();
+			nav.forward("/home/post/1");
+			const { last } = nav;
+			for (const l of popListeners) l();
+			expect(nav.last).toBe(last);
 		});
 	});
 
