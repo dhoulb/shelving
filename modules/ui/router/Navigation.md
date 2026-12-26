@@ -22,11 +22,9 @@ Give it `stacks` for an app with a tab bar. Each stack is one tab with its own h
 
 ### Browser support
 
-Stacks and slides use the browser [Navigation API](https://developer.mozilla.org/en-US/docs/Web/API/Navigation_API). Without it (older browsers, a server render, or a sandboxed frame), `<Navigation>` falls back to plain navigation:
+Stacks use `history.state`, which every browser has. So tabs, back buttons and `<RouteCache>` work the same everywhere, and come back after a reload.
 
-- Links still go through the app with no page reload, and the browser back button works.
-- There are no stacks, no slides and no `<RouteCache>`. Each page mounts fresh.
-- `<StackButton>` is a plain link to its stack's root. `<BackButton>` is a plain link to its `href`.
+Slides need [view transitions](https://developer.mozilla.org/en-US/docs/Web/API/View_Transition_API). A browser without them shows each page at once. An older browser that does not say if it animated its own back and forward (`hasUAVisualTransition`) shows those pages at once too, so nothing slides twice.
 
 ## Usage
 
@@ -91,12 +89,12 @@ The app opens in the `stack` you set on `<Navigation>` (or on the surrounding `<
 
 ### Tabs start again after a session change or a long break
 
-The stacks are read from the browser history, which outlives a log out and a reload. So each history entry saves the `scope` and the time it was last on screen, and the stacks use only the entries that fit:
+The stacks are saved in the browser history, which outlives a log out and a reload. So each history entry also saves the `scope` and the time it was last on screen:
 
 - **Another scope.** After a log out, or a log in as another account, each tab opens at its root. It never opens a page (or a `?q=` search) the account before saw. Remount the app on a session change (a `key` on `<App>`), so `<Navigation>` gets the new scope.
-- **A long break.** After the app is away (hidden or closed) longer than `expires` (one hour by default), each tab opens at its root. The page on screen stays as it is.
+- **A long break.** After the app is away (hidden or closed) longer than `expires` (one hour by default), each other tab opens at its root. The current tab stays as it is.
 - **A reload** within that time, or iOS dropping the page from memory, keeps the tabs.
-- The browser's own back button can still go to an older entry. That page opens with fresh data, outside its old stack.
+- The browser's own back button can still go to an older entry. That page opens with fresh data, in the current stack.
 
 `scope` is required whenever you pass `stacks`, so an app with tabs cannot forget it.
 
