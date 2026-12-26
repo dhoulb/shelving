@@ -5,7 +5,7 @@
 
 Back button for the current stack.
 - Goes back to the page before this one in the current stack, wherever you came from.
-- Goes to `href` when the stack has no page before this one: the app was opened at this page, or the browser has no Navigation API.
+- Goes to `href` when the stack has no page before this one: for example, a floating page that the app was opened at.
 - Renders nothing when the stack has no page before this one and there is no `href` (for example, at the root of a stack).
 - It is a plain link with `className="back"`, so it slides back, and it works in a server render and with a middle-click.
 
@@ -19,7 +19,7 @@ The back button for a page header. It goes back to the page before this one in t
 - It is a plain link with `className="back"`. `<Navigation>` turns a click into `NavigationSequence.back()`, so the page slides back. A middle-click opens the link in a new browser tab.
 - Its default content is a `<LeftIcon>` and its default `title` is "Back". Pass `children` and `title` to change them.
 - It takes the usual `<Button>` props, except `onClick`.
-- Without the browser Navigation API, and in a server render, it links to `href`.
+- In a server render it links to `href`.
 - In a server-rendered app, the render that hydrates also links to `href`, so it matches the server HTML. Then it renders again and links to the page before this one.
 
 ## Usage
