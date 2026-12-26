@@ -61,8 +61,9 @@
 		--button-plain-hover-background: var(--button-hover-background);
 		--button-plain-active-background: var(--button-plain-hover-background);
 		--button-outline-border: var(--tint-80);
-		--button-selected-background: var(--button-background);
-		--button-selected-text: var(--button-text);
+		--button-selected-border: var(--tint-50);
+		--button-selected-background: var(--tint-80);
+		--button-selected-text: var(--tint-00);
 	}
 }
 
@@ -236,14 +237,15 @@
 			}
 		}
 
-		/* Selected wins over plain and outline: a selected button keeps a fill (the default fill), also on hover and focus, so a toggle shows that it is on. */
-		&.selected:is(.plain, .outline) {
+		/* Selected has one look, also on hover and focus, so it never looks like a button that is only hovered or focused. Solid keeps its own strong fill. */
+		&.selected:not(.solid) {
 			&,
 			&:enabled:hover,
 			&:any-link:hover,
 			&:focus,
 			&:enabled:active,
 			&:any-link:active {
+				border-color: var(--button-selected-border);
 				background: var(--button-selected-background);
 				color: var(--button-selected-text);
 			}
@@ -275,7 +277,7 @@
 			background: var(--button-unselected-background);
 		}
 
-		&.outline:not(:enabled:hover, :any-link:hover, :enabled:active, :any-link:active, :focus) {
+		&.outline:not(.selected, :enabled:hover, :any-link:hover, :enabled:active, :any-link:active, :focus) {
 			border-color: var(--button-outline-border);
 		}
 	}
