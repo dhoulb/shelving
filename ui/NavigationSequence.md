@@ -15,6 +15,7 @@ Sequence of navigation events that drives browser history and keeps a stack of p
 - With a `scope`, it uses only the history entries saved with the same scope. Entries from another scope (for example another account, before a log out) are never part of a stack.
 - After the app is away (hidden or closed) for longer than `expires`, the stacks start again: each tab opens at its root, and the page on screen stays as it is.
 - Without the Navigation API (older browsers and server renders) there are no stacks: `stack` stays the starting stack, `history()` is empty, and `stack` arguments are ignored.
+- Safari can lose its current entry after a swipe-back. From then on it works as if there is no Navigation API, so every link and swipe still moves. Then `stack` changes when you open the root of another stack.
 - Owned by `<Navigation>`. Read it with `requireNavigation()`.
 
 The sequence of navigation events that drives browser history and keeps one stack of pages for each tab. It is not a store: it holds no "current page" for the UI. Each change of page publishes one `NavigationEvent`, and `<Navigation>` keeps the page it shows in its own state. `<Navigation>` owns it. Read it with `requireNavigation()`, and do not make your own.
@@ -33,6 +34,7 @@ The sequence of navigation events that drives browser history and keeps one stac
 - Events sent in the same microtask merge: only the last one is shown.
 - All URLs resolve against the sequence's `base`. Each method also takes a full same-origin URL.
 - Without the browser Navigation API there is no stack history: `stack` stays the starting stack, `history()` returns `[]`, `ordinal` is `undefined`, and every `stack` argument is ignored. `forward()` and `back()` push a history entry, and `replace()` replaces it.
+- Safari can lose its current history entry after a swipe-back (`navigation.currentEntry` is `null`). From then on the sequence works as if there is no Navigation API, until the page loads again: links, back buttons and swipes still move, but with no slides and no stack history. `stack` changes when you open the root of another stack.
 
 ## Methods
 
