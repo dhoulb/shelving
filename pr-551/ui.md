@@ -219,6 +219,7 @@ The components below are listed in the index following this page; this is the sh
 - [Page](ui/Page.md): Wrap a single page (or screen) within an app, applying its meta and head tags.
 - [BackButton](ui/BackButton.md): Back button for the current stack.
 - [BackSwipe](ui/BackSwipe.md): Swipe from the left edge of the screen to go back one page in the current stack, by scrubbing the normal back slide.
+- [ForwardSwipe](ui/ForwardSwipe.md): Swipe from the right edge of the screen to return to the page you just left by going back, by scrubbing the normal forward slide.
 - [Navigation](ui/Navigation.md): Top-level navigation provider, with one stack of pages for each tab.
 - [RouteCache](ui/RouteCache.md): Keep-alive page cache for the pages in the navigation stacks, which also slides the pages when they change.
 - [Router](ui/Router.md): Match the current URL against routes and render the matched element.
@@ -279,6 +280,7 @@ The components below are listed in the index following this page; this is the sh
 - [setMetaDepth()](ui/setMetaDepth.md): Save the depth of a page's meta: one more than its parent's.
 - [getMetaDepth()](ui/getMetaDepth.md): Get how many <Page> elements a meta is nested in (0 outside any <Page>).
 - [requireNavigation()](ui/requireNavigation.md): Read the current NavigationSequence from context, throwing if used outside <Navigation>.
+- [useNavigationSwipe()](ui/useNavigationSwipe.md): Swipe from the edge of the screen to move one page in the current stack, by scrubbing its normal slide (NavigationSequence.preview()).
 - [getBlockClass()](ui/getBlockClass.md): Get the combined className string for a block from its styling variants.
 - [getColorClass()](ui/getColorClass.md): CSS class that applies color tinting to an element.
 - [getDurationClass()](ui/getDurationClass.md): Get the transition-duration class for a component from its duration variant prop.
@@ -494,8 +496,9 @@ The components below are listed in the index following this page; this is the sh
 - [PageProps](ui/PageProps.md): Props for <Page> — per-page Meta (title, description, etc.) plus the page children.
 - [BackButtonProps](ui/BackButtonProps.md): Props for <BackButton>: an optional href to go back to when the stack has no page before this one, plus the usual Button props except onClick.
 - [NavigationProps](ui/NavigationProps.md): Props for <Navigation>: the initial Meta (url, root and stack), the stacks, and optional children.
-- [NavigationEntryState](ui/NavigationEntryState.md): State that NavigationSequence saves on each browser history entry.
+- [NavigationEntryState](ui/NavigationEntryState.md): State that NavigationSequence saves in history.state on each browser history entry.
 - [NavigationEvent](ui/NavigationEvent.md): One change of page, published by NavigationSequence.
+- [NavigationPreview](ui/NavigationPreview.md): A page shown before the browser history moves to it, from NavigationSequence.preview(). End it with commit() or cancel().
 - [RouteCacheProps](ui/RouteCacheProps.md): Props for <RouteCache>: the maxCached size and the content children to keep alive for each page in the stacks.
 - [RouterProps](ui/RouterProps.md): Props for <Router> — the routes to match against plus an optional fallback.
 - [StackButtonProps](ui/StackButtonProps.md): Props for <StackButton>: the stack it opens, plus the usual Button props except href and onClick.

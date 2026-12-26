@@ -1078,7 +1078,7 @@ If every file in that list is in the right place, the client and server share on
 
 ### Tab stacks in `<Navigation>`
 
-`<Navigation>` now keeps one stack of pages for each tab, like a phone app. It uses the browser [Navigation API](https://developer.mozilla.org/en-US/docs/Web/API/Navigation_API). Some names and props changed. To upgrade an app:
+`<Navigation>` now keeps one stack of pages for each tab, like a phone app. It keeps them in `history.state`, so they come back after a reload. Some names and props changed. To upgrade an app:
 
 1. **Rename `redirect()` to `replace()`.** Change each `nav.redirect(url)` to `nav.replace(url)`. It does the same thing: it changes the URL of the current page with no new history entry and no slide.
 2. **Change the `back` prop to a class.** The `back` prop on `<Button>` and `<Link>` is removed, and so is the `data-back` attribute. Change `<Button href="/profile" back>` to `<Button href="/profile" className="back">`. For a page-header back button, use `<BackButton href="/profile"/>` (see step 6).
@@ -1092,7 +1092,7 @@ If every file in that list is in the right place, the client and server share on
    - `<BackButton href="/home"/>` goes back to the page before this one in the current tab, or to `href` when there is none.
 7. **Move the page transition outside `<RouteCache>`.** Put `<HorizontalTransition>` (or any page `<Transition>`) around the `<RouteCache>`, not inside it around each page. Safari (iOS 18) loses the exit animation when each page has its own `<ViewTransition>`.
 8. **Check pages that change URL for the same component.** `<RouteCache>` now keys each page by its stack and depth, not by its path. A replace from `/post/1` to `/post/2` keeps the same component mounted with its state. If the page must reset, wrap its content in an element with `key={id}`.
-9. **Know the fallback.** Without the Navigation API (older browsers), links still work with no page reload, but there are no stacks, no slides and no page cache. `<StackButton>` and `<BackButton>` become plain links.
+9. **Know the fallback.** In a browser with no view transitions, pages change with no slide. Everything else works the same.
 
 What changes for users:
 
@@ -23938,6 +23938,7 @@ The components below are listed in the index following this page; this is the sh
 - [Page](ui/Page.md): Wrap a single page (or screen) within an app, applying its meta and head tags.
 - [BackButton](ui/BackButton.md): Back button for the current stack.
 - [BackSwipe](ui/BackSwipe.md): Swipe from the left edge of the screen to go back one page in the current stack, by scrubbing the normal back slide.
+- [ForwardSwipe](ui/ForwardSwipe.md): Swipe from the right edge of the screen to return to the page you just left by going back, by scrubbing the normal forward slide.
 - [Navigation](ui/Navigation.md): Top-level navigation provider, with one stack of pages for each tab.
 - [RouteCache](ui/RouteCache.md): Keep-alive page cache for the pages in the navigation stacks, which also slides the pages when they change.
 - [Router](ui/Router.md): Match the current URL against routes and render the matched element.
@@ -23998,6 +23999,7 @@ The components below are listed in the index following this page; this is the sh
 - [setMetaDepth()](ui/setMetaDepth.md): Save the depth of a page's meta: one more than its parent's.
 - [getMetaDepth()](ui/getMetaDepth.md): Get how many <Page> elements a meta is nested in (0 outside any <Page>).
 - [requireNavigation()](ui/requireNavigation.md): Read the current NavigationSequence from context, throwing if used outside <Navigation>.
+- [useNavigationSwipe()](ui/useNavigationSwipe.md): Swipe from the edge of the screen to move one page in the current stack, by scrubbing its normal slide (NavigationSequence.preview()).
 - [getBlockClass()](ui/getBlockClass.md): Get the combined className string for a block from its styling variants.
 - [getColorClass()](ui/getColorClass.md): CSS class that applies color tinting to an element.
 - [getDurationClass()](ui/getDurationClass.md): Get the transition-duration class for a component from its duration variant prop.
@@ -24213,8 +24215,9 @@ The components below are listed in the index following this page; this is the sh
 - [PageProps](ui/PageProps.md): Props for <Page> — per-page Meta (title, description, etc.) plus the page children.
 - [BackButtonProps](ui/BackButtonProps.md): Props for <BackButton>: an optional href to go back to when the stack has no page before this one, plus the usual Button props except onClick.
 - [NavigationProps](ui/NavigationProps.md): Props for <Navigation>: the initial Meta (url, root and stack), the stacks, and optional children.
-- [NavigationEntryState](ui/NavigationEntryState.md): State that NavigationSequence saves on each browser history entry.
+- [NavigationEntryState](ui/NavigationEntryState.md): State that NavigationSequence saves in history.state on each browser history entry.
 - [NavigationEvent](ui/NavigationEvent.md): One change of page, published by NavigationSequence.
+- [NavigationPreview](ui/NavigationPreview.md): A page shown before the browser history moves to it, from NavigationSequence.preview(). End it with commit() or cancel().
 - [RouteCacheProps](ui/RouteCacheProps.md): Props for <RouteCache>: the maxCached size and the content children to keep alive for each page in the stacks.
 - [RouterProps](ui/RouterProps.md): Props for <Router> — the routes to match against plus an optional fallback.
 - [StackButtonProps](ui/StackButtonProps.md): Props for <StackButton>: the stack it opens, plus the usual Button props except href and onClick.
@@ -25883,7 +25886,7 @@ Props for `Image` — an `src`, optional `alt` text, plus space and width varian
 - Import: `import { Image } from "shelving/ui";`
 
 Image block — renders an `<img>` with space and width variants applied.
-- It loads `lazy`, and fades in once when it loads. An image that is already loaded when it mounts shows at once.
+- It loads `lazy`, and fades in once when it loads. An image that is already loaded when it mounts, or when its page shows again, shows at once.
 - It never holds a transition (such as a page change): React waits only for an eager `<img>` with no `onLoad`.
 - The load state is the `data-loaded` attribute (none, `fade`, then `done`), set on the element directly, so a load never re-renders.
 
@@ -25892,7 +25895,7 @@ An image block. Renders an `<img>` with square corners and a block margin. Use i
 **Things to know:**
 
 - Always set `alt` to describe the image for screen readers. Set `alt=""` for an image that is only decoration.
-- It loads lazily, and fades in once when it loads. An image that is already loaded when it mounts (for example, from the cache) shows at once with no fade.
+- It loads lazily, and fades in once when it loads. An image that is already loaded when it mounts (for example, from the cache), or when its page shows again, shows at once with no fade.
 - It never holds a page transition. React waits only for an eager `<img>` with no `onLoad`.
 - The load state is on the `data-loaded` attribute: none, then `fade`, then `done`. It is set on the element directly, so a load never renders the component again.
 - With scripts off, the image shows at once.
@@ -27545,7 +27548,7 @@ A clickable styled as a button. Renders an `<a href="">` when given `href`, or a
 - On hover, `plain` and `outline` take the same fill as a hovered default button.
 - `color=` / `status=` move the tint anchor, so they set the colour of every look. A colourless button stays a neutral grey.
 - `selected` makes a group of buttons, such as tabs. `selected={true}` sets `aria-pressed` (or `aria-current` on a link) and gives the button the selected look: a darker fill, a border and black text. `selected={false}` drops the fill until hover or focus, like `plain`. Leave it `undefined` for a button that is not in a group.
-- The selected look is the same for the default, `plain` and `outline` looks, also on hover and focus. It is darker than the hover fill, so a selected button never looks like one that is only hovered or focused. So a button with `selected` also works as a toggle. A `solid` button keeps its own strong fill.
+- The selected look is the same for the default, `plain` and `outline` looks, and its fill is one step darker on hover and focus. Both are darker than the normal hover fill, so a selected button never looks like one that is only hovered or focused. So a button with `selected` also works as a toggle. A `solid` button keeps its own strong fill.
 - `small` tightens the padding.
 - `xsmall` also tightens the left and right padding, so it is the same on every side. Use it for a dense row of icons or counts, such as reactions. It has its own hooks for the text size and icon size, so a theme can make it even smaller.
 - A button with an icon has less side padding: halfway between `--button-padding` and `--button-indent`. An icon has empty space inside its own box, so a full indent makes the button look too wide. CSS cannot see if the icon is before or after the text, so both sides change.
@@ -27920,7 +27923,7 @@ import { getButtonClass } from "shelving/ui";
 
 `Button` paints from the [tint ladder](/ui/TINT_CLASS). Apply `color=` / `status=` (on the button or an ancestor scope) to recolour the whole button, or use a per-property hook for one change.
 
-`Button.module.css` declares every hook below in `@layer defaults`, so the rules read them with no fallback. Override a hook at `:root`. Override a **tint hook** at `:root, .tint`: these hooks read the ladder, so the module declares them again in every tint scope, and an override at `:root` alone does not reach a button inside a tint scope. The tint hooks are `--button-background`, `--button-text`, `--button-hover-background`, `--button-active-background`, the `--button-solid-*` colour hooks (including `--button-solid-border`), `--button-plain-text`, `--button-plain-hover-background`, `--button-plain-active-background`, `--button-outline-border`, `--button-selected-border`, `--button-selected-background` and `--button-selected-text`. Use `:root, .tint` also for any override whose value reads the ladder.
+`Button.module.css` declares every hook below in `@layer defaults`, so the rules read them with no fallback. Override a hook at `:root`. Override a **tint hook** at `:root, .tint`: these hooks read the ladder, so the module declares them again in every tint scope, and an override at `:root` alone does not reach a button inside a tint scope. The tint hooks are `--button-background`, `--button-text`, `--button-hover-background`, `--button-active-background`, the `--button-solid-*` colour hooks (including `--button-solid-border`), `--button-plain-text`, `--button-plain-hover-background`, `--button-plain-active-background`, `--button-outline-border`, `--button-selected-border`, `--button-selected-background`, `--button-selected-hover-background` and `--button-selected-text`. Use `:root, .tint` also for any override whose value reads the ladder.
 
 Each `--button-*-border` hook takes a colour, not a shorthand. `--button-stroke` sets the width of every border, so the style is always `solid`. For a dashed border or another one-off, use an app class (see the example above).
 
@@ -27984,13 +27987,14 @@ Backgrounds paint to the button's true edge: `background-origin` is set to `bord
 | `--button-unselected-background`   | Resting fill when `selected={false}`                     | `transparent`                                    |
 | `--button-selected-border`         | Border colour when selected (not `solid`)                | `var(--tint-50)`                                 |
 | `--button-selected-background`     | Fill when selected (not `solid`)                         | `var(--tint-80)`                                 |
+| `--button-selected-hover-background` | Fill on hover / focus when selected (not `solid`)        | `var(--tint-75)`                                 |
 | `--button-selected-text`           | Label colour when selected (not `solid`)                 | `var(--tint-00)` (black)                         |
 | `--button-plain-hover-background`  | Fill on hover / focus when `plain` or `outline`          | `var(--button-hover-background)`                 |
 | `--button-plain-hover-border`      | Border colour on hover / focus when `plain` or `outline` | `var(--button-hover-border)`                     |
 | `--button-plain-active-background` | Fill while pressed when `plain` or `outline`             | `var(--button-plain-hover-background)`           |
 | `--button-plain-active-border`     | Border colour while pressed when `plain` or `outline`    | `var(--button-plain-hover-border)`               |
 
-**Global tokens it reads:** the tint ladder `--tint-00` / `--tint-50` / `--tint-55` / `--tint-80` / `--tint-85` / `--tint-90` / `--tint-100`, plus `--size-icon`, `--space-normal`, `--space-small`, `--space-xxsmall`, `--radius-xsmall`, `--stroke-normal`, `--stroke-focus`, `--color-focus`, `--font-body`, `--weight-normal`, `--size-normal`, `--leading-auto`, and `--duration-fast`.
+**Global tokens it reads:** the tint ladder `--tint-00` / `--tint-50` / `--tint-55` / `--tint-75` / `--tint-80` / `--tint-85` / `--tint-90` / `--tint-100`, plus `--size-icon`, `--space-normal`, `--space-small`, `--space-xxsmall`, `--radius-xsmall`, `--stroke-normal`, `--stroke-focus`, `--color-focus`, `--font-body`, `--weight-normal`, `--size-normal`, `--leading-auto`, and `--duration-fast`.
 
 ```css
 /* Theme: pill-shaped buttons, with roomier inline padding. */
@@ -39795,7 +39799,7 @@ setMetaDepth(meta: Meta, parent: Meta): void
 | `.root` | `ImmutableURL \| undefined` | Base URL for the app (used to resolve `url` and set as `<base>` tag in `<Head>`). Read only. Optional. |
 | `.url` | `ImmutableURL \| undefined` | URL of the current page (used as the initial URL for routing, and as the page's canonical URL in `<Head>`). Read only. Optional. |
 | `.stack` | `AbsolutePath \| null \| undefined` | Root path of the current stack (for example `"/home"`). Set it above `<Navigation>` to choose the stack the app opens in. `<Navigation>` publishes the live stack, which is `null` for a floating page. Read only. Optional. |
-| `.ordinal` | `number \| undefined` | Position of the current page in its stack, where `0` is the root. `<Navigation>` publishes it, and `<RouteCache>` and `<Router>` key each page by its stack and ordinal. `undefined` without the Navigation API. Read only. Optional. |
+| `.ordinal` | `number \| undefined` | Position of the current page in its stack, where `0` is the root. `<Navigation>` publishes it, and `<RouteCache>` and `<Router>` key each page by its stack and ordinal. `undefined` in a server render. Read only. Optional. |
 | `.redirects` | `number \| undefined` | Count of redirects so far (`NavigationSequence.redirect()`). `<Navigation>` publishes it, and `<RouteCache>` mounts the current page again when it changes. Read only. Optional. |
 | `.app` | `string \| undefined` | Title of the entire application. Read only. Optional. |
 | `.title` | `string \| undefined` | Title of the current page (set as `<title>` in `<Head>` Read only. Optional. |
@@ -39812,7 +39816,7 @@ setMetaDepth(meta: Meta, parent: Meta): void
 | `.root` | `ImmutableURL \| undefined` | Base URL for the app (used to resolve `url` and set as `<base>` tag in `<Head>`). Read only. Optional. |
 | `.url` | `ImmutableURL \| undefined` | URL of the current page (used as the initial URL for routing, and as the page's canonical URL in `<Head>`). Read only. Optional. |
 | `.stack` | `AbsolutePath \| null \| undefined` | Root path of the current stack (for example `"/home"`). Set it above `<Navigation>` to choose the stack the app opens in. `<Navigation>` publishes the live stack, which is `null` for a floating page. Read only. Optional. |
-| `.ordinal` | `number \| undefined` | Position of the current page in its stack, where `0` is the root. `<Navigation>` publishes it, and `<RouteCache>` and `<Router>` key each page by its stack and ordinal. `undefined` without the Navigation API. Read only. Optional. |
+| `.ordinal` | `number \| undefined` | Position of the current page in its stack, where `0` is the root. `<Navigation>` publishes it, and `<RouteCache>` and `<Router>` key each page by its stack and ordinal. `undefined` in a server render. Read only. Optional. |
 | `.redirects` | `number \| undefined` | Count of redirects so far (`NavigationSequence.redirect()`). `<Navigation>` publishes it, and `<RouteCache>` mounts the current page again when it changes. Read only. Optional. |
 | `.app` | `string \| undefined` | Title of the entire application. Read only. Optional. |
 | `.title` | `string \| undefined` | Title of the current page (set as `<title>` in `<Head>` Read only. Optional. |
@@ -39850,7 +39854,7 @@ getMetaDepth(meta: Meta): number
 | `.root` | `ImmutableURL \| undefined` | Base URL for the app (used to resolve `url` and set as `<base>` tag in `<Head>`). Read only. Optional. |
 | `.url` | `ImmutableURL \| undefined` | URL of the current page (used as the initial URL for routing, and as the page's canonical URL in `<Head>`). Read only. Optional. |
 | `.stack` | `AbsolutePath \| null \| undefined` | Root path of the current stack (for example `"/home"`). Set it above `<Navigation>` to choose the stack the app opens in. `<Navigation>` publishes the live stack, which is `null` for a floating page. Read only. Optional. |
-| `.ordinal` | `number \| undefined` | Position of the current page in its stack, where `0` is the root. `<Navigation>` publishes it, and `<RouteCache>` and `<Router>` key each page by its stack and ordinal. `undefined` without the Navigation API. Read only. Optional. |
+| `.ordinal` | `number \| undefined` | Position of the current page in its stack, where `0` is the root. `<Navigation>` publishes it, and `<RouteCache>` and `<Router>` key each page by its stack and ordinal. `undefined` in a server render. Read only. Optional. |
 | `.redirects` | `number \| undefined` | Count of redirects so far (`NavigationSequence.redirect()`). `<Navigation>` publishes it, and `<RouteCache>` mounts the current page again when it changes. Read only. Optional. |
 | `.app` | `string \| undefined` | Title of the entire application. Read only. Optional. |
 | `.title` | `string \| undefined` | Title of the current page (set as `<title>` in `<Head>` Read only. Optional. |
@@ -40121,7 +40125,7 @@ Props for `<BackButton>`: an optional `href` to go back to when the stack has no
 
 Back button for the current stack.
 - Goes back to the page before this one in the current stack, wherever you came from.
-- Goes to `href` when the stack has no page before this one: the app was opened at this page, or the browser has no Navigation API.
+- Goes to `href` when the stack has no page before this one: for example, a floating page that the app was opened at.
 - Renders nothing when the stack has no page before this one and there is no `href` (for example, at the root of a stack).
 - It is a plain link with `className="back"`, so it slides back, and it works in a server render and with a middle-click.
 
@@ -40135,7 +40139,7 @@ The back button for a page header. It goes back to the page before this one in t
 - It is a plain link with `className="back"`. `<Navigation>` turns a click into `NavigationSequence.back()`, so the page slides back. A middle-click opens the link in a new browser tab.
 - Its default content is a `<LeftIcon>` and its default `title` is "Back". Pass `children` and `title` to change them.
 - It takes the usual `<Button>` props, except `onClick`.
-- Without the browser Navigation API, and in a server render, it links to `href`.
+- In a server render it links to `href`.
 - In a server-rendered app, the render that hydrates also links to `href`, so it matches the server HTML. Then it renders again and links to the page before this one.
 
 ## Usage
@@ -40211,8 +40215,7 @@ BackButton({ href, className, title = "Back", children = <LeftIcon />, ...props 
 Swipe from the left edge of the screen to go back one page in the current stack, by scrubbing the normal back slide.
 
 - It renders nothing. Put it inside `<Navigation>`, next to the pages.
-- When the swipe starts, it lowers the on-screen keyboard (`waitForKeyboard()`), then publishes the page below as a `"back"` event with `NavigationSequence.publish()`. History does not change. `<Navigation>` shows that page in a back transition, and `useSwipe()` scrubs it.
-- On release it plays the slide to the end and calls `NavigationSequence.back()`, which publishes the same page again (skipped, so no second slide). Or it plays the slide back and publishes the page it started on again. A cancelled swipe never changes the URL.
+- It shows the page behind with `NavigationSequence.preview()`, and `useSwipe()` scrubs the slide. The URL changes only when the swipe completes.
 - On the bottom page of a stack, or on a floating page, it does nothing, so it never goes back into another tab.
 - It ignores touches in a `<nav>` and in dialogs.
 
@@ -40221,12 +40224,12 @@ Swipe from the left edge of the screen to go back one page in the current stack,
 **Things to know:**
 
 - It renders nothing. Put it inside `<Navigation>`, next to the pages.
-- It is built on `useSwipe()`. When the swipe starts, it publishes the page below as a `"back"` event with `NavigationSequence.publish()`. History does not change yet. `<Navigation>` shows that page in a back transition, with every transition the layout has, and the finger scrubs it.
-- On release past about a third, or after a flick, the slide ends and it calls `NavigationSequence.back()`. That publishes the same page again, which `<Navigation>` skips, so there is no second slide.
-- A swipe that goes back plays the slide back and publishes the page it started on again. The URL never changes.
+- It is built on `useSwipe()` and `NavigationSequence.preview()`. When the swipe starts, `<Navigation>` shows the page behind in a back transition, and the finger scrubs it. The URL does not change yet.
+- On release past about a third, or after a flick, the slide ends and the history goes back. The page already shows, so there is no second slide.
+- A swipe that you do not finish plays the slide back. The URL never changes.
 - On the bottom page of a stack, or on a floating page, it does nothing, so it never goes back into another tab.
 - It ignores touches in a `<nav>` and in dialogs.
-- Browsers and web apps on iOS have their own edge swipe. Render `BackSwipe` only where the app owns the gesture, for example in a native wrapper.
+- Browsers and web apps on iOS have their own edge swipe. Render `<BackSwipe>` only where the app owns the gesture, for example in a native wrapper. Add `<ForwardSwipe>` for the other edge.
 
 ## Usage
 
@@ -40246,6 +40249,58 @@ import { BackSwipe, Navigation, RouteCache, Router } from "shelving/ui";
 
 ```ts
 BackSwipe(): null
+```
+
+## Returns
+
+| Type | Description |
+| --- | --- |
+| `null` |  |
+
+
+---
+
+# ForwardSwipe
+
+- Kind: component
+- Import: `import { ForwardSwipe } from "shelving/ui";`
+
+Swipe from the right edge of the screen to return to the page you just left by going back, by scrubbing the normal forward slide.
+
+- It renders nothing. Put it inside `<Navigation>`, next to `<BackSwipe>`.
+- `<RouteCache>` keeps that page, so it shows as you left it, with anything you typed.
+- It works only while the page is in memory. After a reload, or after a move to another page, it does nothing.
+- It ignores touches in a `<nav>` and in dialogs.
+
+Swipe from the right edge of the screen to return to the page you just left by going back, by scrubbing the normal forward slide with the finger. It is the mirror of `<BackSwipe>`.
+
+**Things to know:**
+
+- It renders nothing. Put it inside `<Navigation>`, next to `<BackSwipe>`.
+- `<RouteCache>` keeps the page just ahead, so it shows as you left it, with anything you typed.
+- It goes one page forward only. The page ahead is in memory only: after a reload, or after you open another page or tab, the swipe does nothing.
+- It ignores touches in a `<nav>` and in dialogs.
+- Render it only where the app owns the gesture, for example in an iPhone app. On Android, a swipe from each edge means back, so do not render it there.
+
+## Usage
+
+```tsx
+import { BackSwipe, ForwardSwipe, Navigation, RouteCache, Router } from "shelving/ui";
+
+<Navigation>
+	<BackSwipe />
+	<ForwardSwipe />
+	<RouteCache>
+		<Router routes={ROUTES} />
+	</RouteCache>
+</Navigation>;
+```
+
+
+## Signatures
+
+```ts
+ForwardSwipe(): null
 ```
 
 ## Returns
@@ -40282,8 +40337,8 @@ Props for `<Navigation>`: the initial `Meta` (url, root and stack), the `stacks`
 | --- | --- | --- |
 | `stacks` | `readonly AbsolutePath[] \| undefined` | Root path of each stack, in tab order, for an app with a tab bar (for example `["/home", "/discover", "/profile"]`). - Each stack keeps its own pages, so each tab remembers where you left it, and a back button goes back within its tab. - A page outside these stacks is floating: its stack is `null`, and no tab is selected. - With no stacks, every page floats. Read only. Optional. |
 | `stack` | `AbsolutePath \| null \| undefined` | Stack of the page the app opens at (for example `"/home"`), like `url` and `root`. - Read from this prop, else from the surrounding `<Meta>`, else `null` (floating). - Used only when the opening history entry has no saved stack. A reload keeps the stack it had. Read only. Optional. |
-| `scope` | `string \| undefined` | Scope saved on each history entry (`NavigationSequence.scope`), for example the signed-in account's id, or `undefined` for none. - Required with `stacks`, so an app with tabs cannot forget it. - The stacks use only the history entries with the same scope. So after a log out, or a log in as another account, each tab starts again at its root, and never opens a page the old account saw. - The browser keeps its history, so its own back button can still go to an older entry. Read only. Optional. |
-| `expires` | `number \| undefined` | How long the app can be away (hidden or closed), in ms, before each tab starts again at its root (`NavigationSequence.expires`). Read only. Defaults to `HOUR`. |
+| `scope` | `string \| undefined` | Scope saved on each history entry (`NavigationSequence.scope`), for example the signed-in account's id, or `undefined` for none. - Required with `stacks`, so an app with tabs cannot forget it. - The stacks use only the state saved with the same scope. So after a log out, or a log in as another account, each tab starts again at its root, and never opens a page the old account saw. - The browser keeps its history, so its own back button can still go to an older entry. Read only. Optional. |
+| `expires` | `number \| undefined` | How long the app can be away (hidden or closed), in ms, before each other tab starts again at its root (`NavigationSequence.expires`). Read only. Defaults to `HOUR`. |
 
 
 ---
@@ -40301,8 +40356,8 @@ Top-level navigation provider, with one stack of pages for each tab.
 - Each move lowers the on-screen keyboard before it changes the history: see `NavigationSequence.forward()`.
 - Takes each `NavigationEvent` with `useSequenceTransition()`. A move is set inside a transition with its `"forward"` or `"back"` type, so `<RouteCache>` slides the pages. A replace has no transition. An event for the page already shown is skipped.
 - A move waits until the new page is ready (React holds a transition while the page suspends), so the old page stays until the new one slides in. While it waits, a thin progress bar shows at the top of the screen, below the notch. A move that is ready within a moment shows no bar.
-- Each tab starts again at its root after a session change (`scope`), or after the app is away longer than `expires`.
-- Uses the browser Navigation API. Without it (older browsers, server renders) there are no stacks and no transitions.
+- Each tab starts again at its root after a session change (`scope`). After the app is away longer than `expires`, each tab except the current one does too.
+- Uses `history.state`, so the stacks work in every browser and come back after a reload. A browser with no view transitions shows each page with no slide.
 
 Exactly one `<Navigation>` per app. Nested routers share its sequence.
 
@@ -40328,11 +40383,9 @@ Give it `stacks` for an app with a tab bar. Each stack is one tab with its own h
 
 ### Browser support
 
-Stacks and slides use the browser [Navigation API](https://developer.mozilla.org/en-US/docs/Web/API/Navigation_API). Without it (older browsers, a server render, or a sandboxed frame), `<Navigation>` falls back to plain navigation:
+Stacks use `history.state`, which every browser has. So tabs, back buttons and `<RouteCache>` work the same everywhere, and come back after a reload.
 
-- Links still go through the app with no page reload, and the browser back button works.
-- There are no stacks, no slides and no `<RouteCache>`. Each page mounts fresh.
-- `<StackButton>` is a plain link to its stack's root. `<BackButton>` is a plain link to its `href`.
+Slides need [view transitions](https://developer.mozilla.org/en-US/docs/Web/API/View_Transition_API). A browser without them shows each page at once. An older browser that does not say if it animated its own back and forward (`hasUAVisualTransition`) shows those pages at once too, so nothing slides twice.
 
 ## Usage
 
@@ -40397,12 +40450,12 @@ The app opens in the `stack` you set on `<Navigation>` (or on the surrounding `<
 
 ### Tabs start again after a session change or a long break
 
-The stacks are read from the browser history, which outlives a log out and a reload. So each history entry saves the `scope` and the time it was last on screen, and the stacks use only the entries that fit:
+The stacks are saved in the browser history, which outlives a log out and a reload. So each history entry also saves the `scope` and the time it was last on screen:
 
 - **Another scope.** After a log out, or a log in as another account, each tab opens at its root. It never opens a page (or a `?q=` search) the account before saw. Remount the app on a session change (a `key` on `<App>`), so `<Navigation>` gets the new scope.
-- **A long break.** After the app is away (hidden or closed) longer than `expires` (one hour by default), each tab opens at its root. The page on screen stays as it is.
+- **A long break.** After the app is away (hidden or closed) longer than `expires` (one hour by default), each other tab opens at its root. The current tab stays as it is.
 - **A reload** within that time, or iOS dropping the page from memory, keeps the tabs.
-- The browser's own back button can still go to an older entry. That page opens with fresh data, outside its old stack.
+- The browser's own back button can still go to an older entry. That page opens with fresh data, in the current stack.
 
 `scope` is required whenever you pass `stacks`, so an app with tabs cannot forget it.
 
@@ -40527,16 +40580,19 @@ requireNavigation(): NavigationSequence
 - Kind: interface
 - Import: `import { NavigationEntryState } from "shelving/ui";`
 
-State that `NavigationSequence` saves on each browser history entry.
+State that `NavigationSequence` saves in `history.state` on each browser history entry.
+- Each entry holds every stack as it was at that entry. So wherever the browser lands, the entry says which pages are below it, and a reload brings every stack back.
 
 ## Signatures
 
 ```ts
 {
 	readonly stack: AbsolutePath | null;
-	readonly ordinal: number;
+	readonly stacks: { readonly [stack: string]: readonly AbsolutePath[] };
+	readonly position: number;
+	readonly below: boolean;
 	readonly scope?: string | undefined;
-	readonly time?: number | undefined;
+	readonly time: number;
 }
 ```
 
@@ -40545,9 +40601,11 @@ State that `NavigationSequence` saves on each browser history entry.
 | Property | Type | Description |
 | --- | --- | --- |
 | `stack` | `AbsolutePath \| null` | Root path of the stack this page is in, or `null` for a floating page. Read only. |
-| `ordinal` | `number` | Position of this page in its stack, where `0` is the root. Read only. |
+| `stacks` | `{ readonly [stack: string]: readonly AbsolutePath[] }` | Pages in each stack, root first, by the root path of the stack (`""` for the floating stack). - Each page is a path relative to the app root, with its `?query`. Its ordinal is its place in the array. - This page is the last one in its own stack. Read only. |
+| `position` | `number` | Place of this entry in the browser history. A lower position is further back. Read only. |
+| `below` | `boolean` | Is the entry just before this one the page below this one in its stack? Then a back button can go back in the browser history. Read only. |
 | `scope` | `string \| undefined` | Scope of the sequence that saved this entry (`NavigationSequence.scope`), or `undefined` for none. Read only. Optional. |
-| `time` | `number \| undefined` | When this entry was last saved or last on screen, in ms since the epoch. Read only. Optional. |
+| `time` | `number` | When this entry was last saved, in ms since the epoch. It is saved again each time the app is hidden or closed. Read only. |
 
 
 ---
@@ -40595,9 +40653,35 @@ One change of page, published by `NavigationSequence`.
 | --- | --- | --- |
 | `url` | `ImmutableURL` | URL of the page. Read only. |
 | `stack` | `AbsolutePath \| null` | Root path of the stack the page is in, or `null` for a floating page. Read only. |
-| `ordinal` | `number \| undefined` | Position of the page in its stack, where `0` is the root, or `undefined` without the Navigation API. Read only. |
+| `ordinal` | `number \| undefined` | Position of the page in its stack, where `0` is the root, or `undefined` in a server render. Read only. |
 | `direction` | `NavigationDirection \| undefined` | Direction of the move, or `undefined` for a replace or a change with no slide. Read only. Optional. |
 | `redirects` | `number \| undefined` | Count of redirects so far (`NavigationSequence.redirect()`). When it changes, `<RouteCache>` mounts the current page again. Read only. Optional. |
+
+
+---
+
+# NavigationPreview
+
+- Kind: interface
+- Import: `import { NavigationPreview } from "shelving/ui";`
+
+A page shown before the browser history moves to it, from `NavigationSequence.preview()`. End it with `commit()` or `cancel()`.
+
+## Signatures
+
+```ts
+{
+	readonly commit: () => void;
+	readonly cancel: () => Promise<void>;
+}
+```
+
+## Properties
+
+| Property | Type | Description |
+| --- | --- | --- |
+| `commit` | `() => void` | Move the browser history to the page shown. Read only. |
+| `cancel` | `() => Promise<void>` | Show the page from before the preview again. The promise resolves when `<Navigation>` has committed it. Read only. |
 
 
 ---
@@ -40611,15 +40695,13 @@ One change of page, published by `NavigationSequence`.
 Sequence of navigation events that drives browser history and keeps a stack of pages for each tab.
 
 - It is not a store: it holds no "current page" for the UI. Each change of page (a move, a replace, or the browser back and forward buttons) publishes one `NavigationEvent`, and `<Navigation>` keeps the page it shows in its own state.
-- `url`, `stack` and `ordinal` say where the browser history is now. The page on screen can differ for a moment, for example during a swipe-back preview. To read the page on screen, read `Meta`.
-- `publish()` sends an event by hand, for example to show the page below during a swipe-back.
-- With the browser Navigation API, each history entry saves a `NavigationEntryState`, and each stack is read from `navigation.entries()` when it is needed. Nothing else is kept.
+- `url`, `stack` and `ordinal` say where the browser history is now. The page on screen can differ for a moment, for example during a swipe preview. To read the page on screen, read `Meta`.
+- Each history entry saves a `NavigationEntryState` in `history.state`, with every stack as it was at that entry. So the stacks come back after a reload, also when iOS drops the page from memory.
 - A page outside the listed stacks is floating: its stack is `null`. The floating stack has no root page and no tab.
 - In a listed stack, ordinal `0` is always the stack's root path.
-- With a `scope`, it uses only the history entries saved with the same scope. Entries from another scope (for example another account, before a log out) are never part of a stack.
-- After the app is away (hidden or closed) for longer than `expires`, the stacks start again: each tab opens at its root, and the page on screen stays as it is.
-- Without the Navigation API (older browsers and server renders) there are no stacks: `stack` stays the starting stack, `history()` is empty, and `stack` arguments are ignored.
-- Safari can lose its current entry after a swipe-back. From then on it works as if there is no Navigation API, so every link and swipe still moves. Then `stack` changes when you open the root of another stack.
+- With a `scope`, it uses only the state saved with the same scope. The stacks of another scope (for example another account, before a log out) are never used.
+- After the app is away (hidden or closed) for longer than `expires`, each other tab starts again at its root. The current stack stays as it is.
+- A server render has no stacks: `ordinal` is `undefined` and `history()` is empty.
 - Owned by `<Navigation>`. Read it with `requireNavigation()`.
 
 The sequence of navigation events that drives browser history and keeps one stack of pages for each tab. It is not a store: it holds no "current page" for the UI. Each change of page publishes one `NavigationEvent`, and `<Navigation>` keeps the page it shows in its own state. `<Navigation>` owns it. Read it with `requireNavigation()`, and do not make your own.
@@ -40634,23 +40716,23 @@ The sequence of navigation events that drives browser history and keeps one stac
 - A page that is not in a listed stack is **floating**: its stack is `null`. See [Floating pages](#floating-pages).
 - In a listed stack, ordinal `0` is always the stack's root path. A deeper page always has the root below it.
 - `NavigationSequence.history()` returns the pages in the current stack (or a given stack), root first.
-- `NavigationSequence.publish()` sends an event by hand, for example to show the page below during a swipe-back. It returns a promise that resolves when `<Navigation>` has committed the event.
+- `NavigationSequence.preview()` shows the page behind (or the page just ahead) before the history moves, for a swipe. End it with `commit()` or `cancel()`.
 - Events sent in the same microtask merge: only the last one is shown.
 - All URLs resolve against the sequence's `base`. Each method also takes a full same-origin URL.
-- Without the browser Navigation API there is no stack history: `stack` stays the starting stack, `history()` returns `[]`, `ordinal` is `undefined`, and every `stack` argument is ignored. `forward()` and `back()` push a history entry, and `replace()` replaces it.
-- Safari can lose its current history entry after a swipe-back (`navigation.currentEntry` is `null`). From then on the sequence works as if there is no Navigation API, until the page loads again: links, back buttons and swipes still move, but with no slides and no stack history. `stack` changes when you open the root of another stack.
+- The stacks come back after a reload, also when iOS drops the page from memory.
+- In a server render there are no stacks: `history()` returns `[]` and `ordinal` is `undefined`.
 
 ## Methods
 
 | Method                  | What it does                                                                                                                                                                                                                                                                                                                | Slide                                 |
 | ----------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------- |
 | `forward(href, stack?)` | Opens `href` as a new page on top of the stack. If `href` is the top page of another stack, it switches to that stack (a tab switch). If `href` is the current URL, it is a replace.                                                                                                                                        | Forward. Across stacks, by tab order. |
-| `back(href, stack?)`    | Goes back to `href`. If `href` is in the stack, the stack goes back to it, and the pages above it leave the stack. If `href` is the root of the stack, the stack goes to its root. Otherwise `href` takes the place of the top page of the stack. If the browser refuses the Navigation API back, it uses `history.back()`. | Back                                  |
+| `back(href, stack?)`    | Goes back to `href`. If `href` is in the stack, the stack goes back to it, and the pages above it leave the stack. If `href` is the root of the stack, the stack goes to its root. Otherwise `href` takes the place of the top page of the stack. If the browser does not move, it pushes `href` instead. | Back                                  |
 | `replace(href, stack?)` | Changes the URL of the current page. The stack, the ordinal and the mounted page stay the same. No new history entry. With another `stack`, the page moves into that stack: at its root if `href` is the root, else on top of its pages.                                                                                    | None                                  |
 | `redirect(href)`        | Opens `href` as a new page in place of the current one: same place in the stack, no new history entry, so back skips the old page. The new page mounts fresh and slides in. Use it after a form makes or deletes something.                                                                                                 | Forward                               |
 | `history(stack?)`       | Returns the pages in `stack`, root first.                                                                                                                                                                                                                                                                                   | —                                     |
 | `current()`             | Returns where the browser history is now, as an event with no direction.                                                                                                                                                                                                                                                    | —                                     |
-| `publish(event)`        | Sends an event by hand. Resolves when `<Navigation>` has committed it.                                                                                                                                                                                                                                                      | The event's `direction`               |
+| `preview(direction)` | Shows the page `"back"` or `"forward"` in the stack, with its slide, and does not change the URL. Returns a `NavigationPreview` to `commit()` or `cancel()`, or `undefined` when there is no page that way. | The `direction` |
 
 `stack` defaults to the current stack. Pass `null` to name the floating stack.
 
@@ -40661,12 +40743,12 @@ A page changes stack only when you say so: with a `<StackButton>`, or with a `st
 - The floating stack is outside every tab. It has no root page and no `<StackButton>`, so no stack button is selected on a floating page.
 - Links from a floating page push deeper in the floating stack, even a link to a stack root.
 - To leave the floating stack, tap a `<StackButton>`, or name the stack. To move a page back into it, pass `null` as the `stack`.
-- `<RouteCache>` gives floating pages no protection: they are dropped like any other page past `maxCached`.
+- `<RouteCache>` drops floating pages like any other older page past `maxCached`, once you leave the floating stack.
 - With no `stacks`, every page floats.
 
 ## Opening the app
 
-- To select a tab when the app starts, set `stack` on `<Navigation>`. The app decides which stack the opening URL belongs to. After a reload, each history entry keeps the stack it had.
+- To select a tab when the app starts, set `stack` on `<Navigation>`. The app decides which stack the opening URL belongs to. After a reload, each history entry keeps the stacks it had.
 - A deep page the app opens at, in a listed stack, starts at ordinal 1, so the stack root is its parent. A `<StackButton>` or a back gesture then goes to the root. A stack root starts at ordinal 0.
 - A `stack` that is not in `stacks` is ignored: the page floats.
 
@@ -40679,9 +40761,11 @@ nav.replace("/home", "/home");
 
 ## How stacks work
 
-The sequence saves a small state on each browser history entry: the `stack` the page is in, and its `ordinal` in that stack (`0` is the root). See `NavigationEntryState`. To read a stack, the sequence walks back through the browser history from the current entry. It takes the newest entry in that stack, then the newest earlier entry with a lower ordinal, and so on down to ordinal `0`.
+The sequence saves a small state in `history.state` on each browser history entry: the pages in every stack, as they were at that entry, and the `stack` that the entry is in. See `NavigationEntryState`. The place of a page in its stack is its `ordinal` (`0` is the root).
 
-Why ordinal? A browser history entry cannot be changed or removed. So when you go back in one stack while another stack's pages are after it in the history, the sequence cannot go back in the browser. It pushes a new entry for the page you went back to, at that page's ordinal. The pages that were above it now have a higher ordinal than the newest entry, so they are no longer in the stack.
+Each move reads the lists of the current entry, changes them, and saves them on the new entry. So wherever the browser lands (a swipe, its back button), that entry says which pages are below it. The other stacks stay as they are now. After a reload, the entry brings every stack back.
+
+When you go back in one stack while another stack's pages are after it in the history, the sequence cannot go back in the browser. It pushes a new entry for the page you went back to, and takes the pages above it out of the stack.
 
 For example, with tabs `/home` and `/profile`:
 
@@ -40695,7 +40779,13 @@ For example, with tabs `/home` and `/profile`:
 
 When the page you go back to is the entry just before the current one, `back()` goes back in the browser history and pushes nothing.
 
-The browser back and forward buttons walk the history entries one at a time, as usual. Each entry knows its stack and ordinal, so the stacks are always right and the slide goes the right way.
+The browser back and forward buttons walk the history entries one at a time, as usual. Each entry holds the pages of its own stack, so the stacks are always right and the slide goes the right way.
+
+### Limits
+
+- **Lost state.** Safari can lose `history.state` when it opens again with an old tab. Then the page on screen starts a new list, with its root below it.
+- **The page ahead** (the page you just left by going back) is in memory only. After a reload, `preview("forward")` finds nothing. The browser's own forward button still works.
+- **Many changes.** Safari refuses more than 100 history changes in 10 seconds. Do not call `replace()` on each key press.
 
 ## Usage
 
@@ -40719,20 +40809,13 @@ function TabTitle() {
 }
 ```
 
-Show the page below during a swipe-back. React runs the back transition, and the swipe scrubs it:
+Show the page behind before you go back to it. `<BackSwipe>` does this for you:
 
 ```tsx
 const nav = requireNavigation();
-const { stack = null, ordinal } = requireMetaURL();
-const parent = ordinal ? nav.history(stack)[ordinal - 1] : undefined;
-if (parent) {
-	// Start the swipe: show the page below with the back transition.
-	await nav.publish({ url: requireURL(parent, nav.base), stack, ordinal: ordinal - 1, direction: "back" });
-	// Release: go back for real. It publishes the same page, so it is skipped.
-	nav.back(parent);
-	// Or cancel: show the old page again, with no transition.
-	// await nav.publish({ ...from, direction: undefined });
-}
+const preview = nav.preview("back"); // Slides to the page behind. The URL does not change.
+preview?.commit(); // Go back for real. The page already shows, so there is no second slide.
+// Or: await preview?.cancel(); // Show the old page again.
 ```
 
 List the pages in a stack (for example, for breadcrumbs):
@@ -40781,8 +40864,8 @@ new NavigationSequence(url: PossibleURL = typeof window === "undefined" ? "/" : 
 | --- | --- | --- |
 | `stacks` | `readonly AbsolutePath[]` | Root path of each stack, in tab order. With none, every page floats. Read only. |
 | `base` | `ImmutableURL \| undefined` | Base URL of the app, used to resolve relative URLs and to work out paths. Read only. |
-| `scope` | `string \| undefined` | Scope saved on each history entry, or `undefined` for none. - Only entries with the same scope are part of a stack. Entries from another scope are ignored, as if they had no saved state. - For example, give the signed-in account, so a tab never opens a page that the account before a log out saw. Read only. |
-| `expires` | `unknown` | How long the app can be away (hidden or closed), in ms, before the stacks start again. Set it to `Infinity` to keep the stacks forever. - It is read when the app opens (`listen()`) and each time it comes back into view. Defaults to `HOUR`. |
+| `scope` | `string \| undefined` | Scope saved on each history entry, or `undefined` for none. - State saved with another scope is ignored, as if the entry had none. - For example, give the signed-in account, so a tab never opens a page that the account before a log out saw. Read only. |
+| `expires` | `unknown` | How long the app can be away (hidden or closed), in ms, before each other tab starts again at its root. Set it to `Infinity` to keep the stacks forever. - It is read when the app opens (`listen()`) and each time it comes back into view. Defaults to `HOUR`. |
 | `url` | `ImmutableURL` | URL the browser history is on now. Read only. |
 | `stack` | `AbsolutePath \| null` | Root path of the stack the browser history is on now, or `null` for a floating page. Read only. |
 | `path` | `AbsolutePath \| undefined` | Path of the current URL relative to the app root (without its `?query`), or `undefined` if the URL is outside the app. Read only. |
@@ -40790,14 +40873,14 @@ new NavigationSequence(url: PossibleURL = typeof window === "undefined" ? "/" : 
 ## Methods
 
 - [NavigationSequence.current()](ui/NavigationSequence/current.md): Where the browser history is now, as an event with no direction.
-- [NavigationSequence.publish()](ui/NavigationSequence/publish.md): Publish an event by hand, without changing history.
-- [NavigationSequence.committed()](ui/NavigationSequence/committed.md): Tell waiting publish() calls that <Navigation> has committed a page.
+- [NavigationSequence.committed()](ui/NavigationSequence/committed.md): Tell a waiting preview that <Navigation> has committed a page.
 - [NavigationSequence.listen()](ui/NavigationSequence/listen.md): Start listening to the browser (back, forward and swipe).
-- [NavigationSequence.history()](ui/NavigationSequence/history.md): Get the pages in a stack, root first, or every page in every stack.
+- [NavigationSequence.history()](ui/NavigationSequence/history.md): Get the pages in a stack, root first.
 - [NavigationSequence.forward()](ui/NavigationSequence/forward.md): Go forward to a URL, as a link does.
 - [NavigationSequence.back()](ui/NavigationSequence/back.md): Go back to a URL, as a back button does.
 - [NavigationSequence.replace()](ui/NavigationSequence/replace.md): Replace the current URL, with no transition.
 - [NavigationSequence.redirect()](ui/NavigationSequence/redirect.md): Go to a new page in place of the current one: it slides forward, and the current history entry changes to the new URL.
+- [NavigationSequence.preview()](ui/NavigationSequence/preview.md): Show the page behind (or ahead of) the current one, before the browser history moves. For example, a swipe shows the page below and scrubs its slide.
 
 
 ---
@@ -40819,30 +40902,12 @@ current(): NavigationEvent
 
 ---
 
-# NavigationSequence.publish()
-
-- Kind: method
-- Member of: `NavigationSequence`
-
-Publish an event by hand, without changing history.
-- For example, a swipe-back publishes the page below with `direction: "back"`, so React runs its back transition, and the swipe scrubs it.
-- Then the real `back()` publishes the same page again, which `<Navigation>` skips, or the swipe publishes the current page again to cancel.
-
-## Signatures
-
-```ts
-publish(event: NavigationEvent): Promise<void>
-```
-
-
----
-
 # NavigationSequence.committed()
 
 - Kind: method
 - Member of: `NavigationSequence`
 
-Tell waiting `publish()` calls that `<Navigation>` has committed a page.
+Tell a waiting preview that `<Navigation>` has committed a page.
 - `<Navigation>` calls it after each commit.
 
 ## Signatures
@@ -40860,8 +40925,8 @@ committed(): void
 - Member of: `NavigationSequence`
 
 Start listening to the browser (back, forward and swipe).
-- Saves the current stack and ordinal on the current history entry, if it has none (or has one from another scope).
-- Starts the stacks again when the current entry was last on screen longer than `expires` ago, and again each time the app comes back into view after longer than that.
+- Saves the state of the entry the app opened at.
+- Starts each other tab again at its root when the entry was last saved longer than `expires` ago, and again each time the app comes back into view after longer than that.
 - `<Navigation>` calls it once, when it mounts.
 
 ## Signatures
@@ -40878,16 +40943,14 @@ listen(): () => void
 - Kind: method
 - Member of: `NavigationSequence`
 
-Get the pages in a stack, root first, or every page in every stack.
-- Read from the browser history entries up to the current one.
-- A listed stack whose root entry is not in the history (a deep link, or the browser keeps a limited history) still starts with its root.
+Get the pages in a stack, root first.
 - The floating stack (`null`) has no root, so it starts with its oldest page.
-- Without the Navigation API this is always empty.
+- A stack that was never opened, and every stack in a server render, is empty.
 
 ## Signatures
 
 ```ts
-history(stack: AbsolutePath | null = this._stack): AbsolutePath[]
+history(stack: AbsolutePath | null = this._state.stack): readonly AbsolutePath[]
 ```
 
 
@@ -40899,7 +40962,7 @@ history(stack: AbsolutePath | null = this._stack): AbsolutePath[]
 - Member of: `NavigationSequence`
 
 Go forward to a URL, as a link does.
-- The URL is the top page of `stack`: switch to that stack, at the same ordinal. This is a tab switch.
+- The URL is the top page of another `stack`: switch to that stack, at the same ordinal. This is a tab switch.
 - Else push the URL onto `stack`, one level deeper than its top page.
 - The URL you are already on: replace it instead.
 - A change of stack slides by tab order. Else it slides forward.
@@ -40908,7 +40971,7 @@ Go forward to a URL, as a link does.
 ## Signatures
 
 ```ts
-forward(possible: PossibleURL, stack: AbsolutePath | null = this._stack): void
+forward(possible: PossibleURL, stack: AbsolutePath | null = this._state.stack): void
 ```
 
 
@@ -40924,13 +40987,13 @@ Go back to a URL, as a back button does.
 - The URL is the root of `stack`: push it at ordinal 0.
 - Else push the URL in place of the top page of `stack`.
 - It works when the app was opened at the current page, so a back button always has somewhere to go.
-- If the browser refuses to go back with the Navigation API, it uses `history.back()`.
+- If the browser does not move (for example it has dropped its oldest entries), it pushes the URL instead.
 - Lowers the on-screen keyboard first (see `_afterKeyboard()`).
 
 ## Signatures
 
 ```ts
-back(possible: PossibleURL, stack: AbsolutePath | null = this._stack): void
+back(possible: PossibleURL, stack: AbsolutePath | null = this._state.stack): void
 ```
 
 
@@ -40945,11 +41008,12 @@ Replace the current URL, with no transition.
 - The page stays in the same stack, at the same ordinal, so a cached page stays mounted.
 - Use it for a page that knows its canonical URL, or for in-page tabs.
 - Pass a `stack` to move the page into that stack: at its root if the URL is the root, else on top of its pages. For example, a login page calls `replace("/home", "/home")`.
+- During a preview (`preview()`) it changes the URL of the page shown. The browser history changes only after `commit()`.
 
 ## Signatures
 
 ```ts
-replace(possible: PossibleURL, stack: AbsolutePath | null = this._stack): void
+replace(possible: PossibleURL, stack: AbsolutePath | null = this._state.stack): void
 ```
 
 
@@ -40964,12 +41028,30 @@ Go to a new page in place of the current one: it slides forward, and the current
 - Use it after a form makes or deletes something, so back skips the form (for example `/squads/new` to the new squad).
 - The new page takes the place of the old one in the stack, but mounts fresh, so `<RouteCache>` slides it in. Back goes to the page before the old one.
 - Use `replace()` instead for the same page at another URL (a canonical URL, an in-page tab), so the page stays mounted.
-- Without the Navigation API it is the same as `replace()`.
 
 ## Signatures
 
 ```ts
 redirect(possible: PossibleURL): void
+```
+
+
+---
+
+# NavigationSequence.preview()
+
+- Kind: method
+- Member of: `NavigationSequence`
+
+Show the page behind (or ahead of) the current one, before the browser history moves. For example, a swipe shows the page below and scrubs its slide.
+- `"back"` is the page before this one in the stack. `"forward"` is the page just left by going back, while it is in memory.
+- It publishes the page with that `direction`, so React runs the slide. The URL does not change until `commit()`.
+- Any other move ends the preview.
+
+## Signatures
+
+```ts
+preview(direction: NavigationDirection): NavigationPreview | undefined
 ```
 
 
@@ -40995,7 +41077,7 @@ Props for `<RouteCache>`: the `maxCached` size and the content `children` to kee
 
 | Property | Type | Description |
 | --- | --- | --- |
-| `maxCached` | `number \| undefined` | Number of pages to keep mounted (but hidden), so the whole state of each one (scroll position, toggles, searches, form input, focus) is still there when you come back to it. - The root page and the last page you saw in each listed stack are never dropped, even past the limit, so a tab always shows the page you left and always has its root below. - Floating pages get no such protection. - Keep it at `2` or more, so a swipe-back can show the page below and still keep the page you are leaving. - Set to `0` (or less) to turn the cache off and unmount each page as you leave it. Read only. Defaults to `10`. |
+| `maxCached` | `number \| undefined` | Number of pages to keep mounted (but hidden), so the whole state of each one (scroll position, toggles, searches, form input, focus) is still there when you come back to it. - The current page, the page on each side of it, and the last page you saw in each listed stack are never dropped, even past the limit. - Set to `0` (or less) to turn the cache off and unmount each page as you leave it. Read only. Defaults to `10`. |
 | `children` | `ReactNode` | The content to render for the current page and keep alive (hidden) for the other pages in the stacks. Read only. |
 
 
@@ -41014,12 +41096,12 @@ Keep-alive page cache for the pages in the navigation stacks, which also slides 
 - Keeps each page mounted but hidden (with React's `<Activity>`), so going back to a page, or switching back to a tab, shows it exactly as you left it.
 - Each page is keyed by the `stack` and `ordinal` in `Meta`, not by its URL. So `NavigationSequence.replace()` (a canonical URL, an in-page tab) keeps the same page mounted, and the same URL open in two tabs is two separate pages.
 - When you arrive at a cached position from another page with a different URL (back to the stack, then forward to another page), the old page there is dropped and a new one mounts, at the top. Only a URL change on the page you are already on (a replace) keeps it.
-- It knows nothing about history. It only drops pages when it has more than `maxCached`: first the pages deeper than the current page in its stack (pages you went back from), then the least recently used. So after a back, a forward shows the page as you left it, and a cancelled swipe-back still has the page it started from.
-- The root page and the last page you saw in each listed stack are never dropped. Floating pages (stack `null`) get no such protection.
-- When the current page is deeper than its stack's root and the root page is not cached (for example after a deep link), the root page is rendered hidden, so a swipe-back can show it.
+- When you arrive at a page, it also renders the page behind it (hidden), if that page is not kept already. So a swipe or a back button never waits for the page to build. A hidden page loads its data, but runs no effects until it shows.
+- It never drops the current page, the page behind it, the page just ahead of it (the one you left by going back), or the last page you saw in each listed stack. So an accidental back never loses what you typed.
+- Past `maxCached` it drops older pages: first the page the most steps back in its own stack, then the one you saw longest ago.
 - Each kept page is frozen under its own `<MetaContext>`, so the same `children` element renders a different page for each URL, and a hidden page never re-renders for another page's URL.
 - `<Activity mode="hidden">` keeps a hidden page's state but unmounts its effects, so its subscriptions and timers pause and resume as it is hidden and shown.
-- With no `ordinal` in `Meta` (older browsers, server renders), or with `maxCached` of `0`, it renders the current page directly with no cache.
+- With no `ordinal` in `Meta` (a server render), or with `maxCached` of `0`, it renders the current page directly with no cache.
 
 A keep-alive cache for the pages in the navigation stacks. Put it in a layout's content slot, around a `<Scroll vertical cover>` box. It keeps each page in the stacks mounted but hidden (with React's [`<Activity>`](https://react.dev/reference/react/Activity)), so when you go back to a page, or switch back to a tab, the page is exactly as you left it: scroll position, toggles, searches, form input and focus.
 
@@ -41028,11 +41110,9 @@ Layouts do not include a cache. The app composes it, so it can also choose the t
 **Things to know:**
 
 - Each page is keyed by the `stack` and `ordinal` in `Meta`, not by its URL. See `NavigationSequence` for how stacks work.
-- It knows nothing about history. It drops pages only when it has more than `maxCached`: first the pages deeper than the current page in its stack (pages you went back from), then the least recently used.
-- So after a back, the forward button shows the page as you left it, while the cache has room.
-- The current page, the root page of each listed stack, and the last page you saw in each listed stack are never dropped. So each tab always shows the page you left, and always has its root below. Floating pages get no such protection.
-- Keep `maxCached` at `2` or more, so a swipe-back can show the page below and still keep the page you are leaving.
-- When the current page is deeper than its stack's root and the root page is not cached (for example after a deep link), the cache renders the root page hidden, so a swipe-back can show it. A hidden page runs no effects until it is shown.
+- **The page behind is ready.** When you arrive at a page, the cache also renders the page behind it, hidden, if it is not kept already (for example after a reload, or on a deep link). So a swipe or a back button never waits. A hidden page loads its data, but runs no effects until it shows.
+- **Pages it never drops:** the current page, the page behind it, the page just ahead of it (the one you left by going back), and the last page you saw in each listed stack. So an accidental back never loses what you typed.
+- **Pages it drops first:** past `maxCached`, the page the most steps back in its own stack, then the page you saw longest ago. A page more than two steps ahead is always dropped.
 - `NavigationSequence.replace()` and `className="replace"` links keep the same page mounted. A replace to another URL for the same component (for example from `/post/1` to `/post/2`) keeps its state. To reset the state, wrap the page content in an element with a `key`, for example `<Fragment key={id}>`.
 - `NavigationSequence.redirect()` (a new page in place of the current one, for example after a form makes something) drops the old page, and the new page mounts fresh and slides in.
 - The same URL open in two stacks is two separate pages.
@@ -41046,7 +41126,7 @@ Layouts do not include a cache. The app composes it, so it can also choose the t
 - **No `<Suspense>` at the root of a page.** Keep `<PageLoader>` **above** the cache. A page change waits in its transition until the new page is ready, and `<Navigation>` shows a progress bar while it waits. A `<Suspense>` at the root of a page shows its fallback instead, so the page slides in as a spinner and changes again when it loads. Inner `<Loader>` boundaries for parts of a page are fine.
 - The scroll box goes **inside** the cache, so each kept page has its own scroll box and keeps its own scroll position. A scroll box outside the cache is shared by every page, so pages lose their scroll.
 - Keep the layout **outside** the cache. Chrome in the layout (a sidebar, a tab bar) then has one copy, keeps its own state, and plays its own CSS transitions. Chrome inside the cache gets one copy per kept page.
-- With no `ordinal` in `Meta` (no browser Navigation API, or a server render), or with `maxCached={0}`, there is no cache: the current page renders directly and unmounts when you leave it.
+- With no `ordinal` in `Meta` (a server render), or with `maxCached={0}`, there is no cache: the current page renders directly and unmounts when you leave it.
 
 ## Usage
 
@@ -41111,7 +41191,7 @@ RouteCache({ maxCached = 10, children }: RouteCacheProps): ReactNode
 | Param | Type | Description |
 | --- | --- | --- |
 | `props` | `RouteCacheProps` |  |
-| `.maxCached` | `number \| undefined` | Number of pages to keep mounted (but hidden), so the whole state of each one (scroll position, toggles, searches, form input, focus) is still there when you come back to it. - The root page and the last page you saw in each listed stack are never dropped, even past the limit, so a tab always shows the page you left and always has its root below. - Floating pages get no such protection. - Keep it at `2` or more, so a swipe-back can show the page below and still keep the page you are leaving. - Set to `0` (or less) to turn the cache off and unmount each page as you leave it. Read only. Defaults to `10`. |
+| `.maxCached` | `number \| undefined` | Number of pages to keep mounted (but hidden), so the whole state of each one (scroll position, toggles, searches, form input, focus) is still there when you come back to it. - The current page, the page on each side of it, and the last page you saw in each listed stack are never dropped, even past the limit. - Set to `0` (or less) to turn the cache off and unmount each page as you leave it. Read only. Defaults to `10`. |
 | `.children` | `ReactNode` | The content to render for the current page and keep alive (hidden) for the other pages in the stacks. Read only. |
 
 ## Returns
@@ -41160,7 +41240,7 @@ Match the current URL against `routes` and render the matched element.
 - When `base` is set, the effective path is the URL after stripping the base prefix.
 - Nest by putting another `<Router>` inside a route's value; pass `base="/section"` (or wrap in `<Meta>`) to scope.
 - Route `{placeholders}` are passed as props to function/component route values along with merged URL `?query` params. They are not published into context — descendants of a `ReactElement`-valued route can't see them automatically.
-- Inside `<Navigation>` with the Navigation API, each page in a stack is a new page: a link mounts a new page, and `NavigationSequence.replace()` keeps the same page mounted (it re-renders with the new URL).
+- Inside `<Navigation>`, each page in a stack is a new page: a link mounts a new page, and `NavigationSequence.replace()` keeps the same page mounted (it re-renders with the new URL).
 - A replace that matches a route with another component mounts that component fresh, and throws the old page away. So the URLs of one page (for example `/squad/{squad}` and `/{username}`) must use the same component. To go to another page in place of this one, use `NavigationSequence.redirect()`.
 - Elsewhere, each path is a new page, so a component route remounts when the path changes.
 - Returns `null` when there's no URL in context or the URL is outside the base.
@@ -41481,7 +41561,7 @@ Button for one stack in a tab bar.
 - Tap the current stack's button: go back to its root path.
 - Tap it again on the root path: scroll the page to the top (`scrollToTop()`).
 - It is selected while its stack is the current stack.
-- Without the browser Navigation API (and in a server render, and while it hydrates) it is a plain link to the stack's root.
+- In a server render, and while it hydrates, it is a plain link to the stack's root.
 
 A button for one stack in a tab bar. It acts like a tab button in a phone app.
 
@@ -41493,7 +41573,7 @@ A button for one stack in a tab bar. It acts like a tab button in a phone app.
 - It is selected (`aria-current`) while its stack is the current stack. On a floating page (for example a deep link or a login page), no stack button is selected.
 - `stack` must be one of the `stacks` on `<Navigation>`.
 - It takes the usual `<Button>` props, except `href`, `onClick` and `selected`.
-- Without the browser Navigation API, and in a server render, it is a plain link to the stack's root. It is selected while its stack is the starting stack.
+- In a server render it is a plain link to the stack's root. It is selected while its stack is the starting stack.
 - In a server-rendered app, the render that hydrates is also a link, so it matches the server HTML. Then it renders again as a button.
 
 ## Usage
@@ -41541,6 +41621,28 @@ StackButton({ stack, ...props }: StackButtonProps): ReactElement
 | Type | Description |
 | --- | --- |
 | `ReactElement` |  |
+
+
+---
+
+# useNavigationSwipe()
+
+- Kind: function
+- Import: `import { useNavigationSwipe } from "shelving/ui";`
+
+Swipe from the edge of the screen to move one page in the current stack, by scrubbing its normal slide (`NavigationSequence.preview()`).
+
+## Signatures
+
+```ts
+useNavigationSwipe(direction: NavigationDirection): void
+```
+
+## Parameters
+
+| Param | Type | Description |
+| --- | --- | --- |
+| `direction` | `NavigationDirection` |  |
 
 
 ---
@@ -46591,7 +46693,7 @@ Combined meta data for a website page — title, URLs, description, CSP, tags, l
 | `root` | `ImmutableURL \| undefined` | Base URL for the app (used to resolve `url` and set as `<base>` tag in `<Head>`). Read only. Optional. |
 | `url` | `ImmutableURL \| undefined` | URL of the current page (used as the initial URL for routing, and as the page's canonical URL in `<Head>`). Read only. Optional. |
 | `stack` | `AbsolutePath \| null \| undefined` | Root path of the current stack (for example `"/home"`). Set it above `<Navigation>` to choose the stack the app opens in. `<Navigation>` publishes the live stack, which is `null` for a floating page. Read only. Optional. |
-| `ordinal` | `number \| undefined` | Position of the current page in its stack, where `0` is the root. `<Navigation>` publishes it, and `<RouteCache>` and `<Router>` key each page by its stack and ordinal. `undefined` without the Navigation API. Read only. Optional. |
+| `ordinal` | `number \| undefined` | Position of the current page in its stack, where `0` is the root. `<Navigation>` publishes it, and `<RouteCache>` and `<Router>` key each page by its stack and ordinal. `undefined` in a server render. Read only. Optional. |
 | `redirects` | `number \| undefined` | Count of redirects so far (`NavigationSequence.redirect()`). `<Navigation>` publishes it, and `<RouteCache>` mounts the current page again when it changes. Read only. Optional. |
 | `app` | `string \| undefined` | Title of the entire application. Read only. Optional. |
 | `title` | `string \| undefined` | Title of the current page (set as `<title>` in `<Head>` Read only. Optional. |
@@ -46739,7 +46841,7 @@ mergeMeta(meta1: Meta, meta2: PossibleMeta, caller: AnyCaller = mergeMeta): Meta
 | `.root` | `ImmutableURL \| undefined` | Base URL for the app (used to resolve `url` and set as `<base>` tag in `<Head>`). Read only. Optional. |
 | `.url` | `ImmutableURL \| undefined` | URL of the current page (used as the initial URL for routing, and as the page's canonical URL in `<Head>`). Read only. Optional. |
 | `.stack` | `AbsolutePath \| null \| undefined` | Root path of the current stack (for example `"/home"`). Set it above `<Navigation>` to choose the stack the app opens in. `<Navigation>` publishes the live stack, which is `null` for a floating page. Read only. Optional. |
-| `.ordinal` | `number \| undefined` | Position of the current page in its stack, where `0` is the root. `<Navigation>` publishes it, and `<RouteCache>` and `<Router>` key each page by its stack and ordinal. `undefined` without the Navigation API. Read only. Optional. |
+| `.ordinal` | `number \| undefined` | Position of the current page in its stack, where `0` is the root. `<Navigation>` publishes it, and `<RouteCache>` and `<Router>` key each page by its stack and ordinal. `undefined` in a server render. Read only. Optional. |
 | `.redirects` | `number \| undefined` | Count of redirects so far (`NavigationSequence.redirect()`). `<Navigation>` publishes it, and `<RouteCache>` mounts the current page again when it changes. Read only. Optional. |
 | `.app` | `string \| undefined` | Title of the entire application. Read only. Optional. |
 | `.title` | `string \| undefined` | Title of the current page (set as `<title>` in `<Head>` Read only. Optional. |
