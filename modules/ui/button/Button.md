@@ -12,7 +12,7 @@ A clickable styled as a button. Renders an `<a href="">` when given `href`, or a
   - **`outline`** — like `plain`, but with a border until hover or focus.
 - On hover, `plain` and `outline` take the same fill as a hovered default button.
 - `color=` / `status=` move the tint anchor, so they set the colour of every look. A colourless button stays a neutral grey.
-- `selected` makes a group of buttons, such as tabs. `selected={true}` sets `aria-pressed` (or `aria-current` on a link) and gives the button the selected look: a darker fill, a border and black text. `selected={false}` drops the fill until hover or focus, like `plain`. Leave it `undefined` for a button that is not in a group.
+- `selected` makes a group of buttons, such as tabs. `selected={true}` sets `aria-pressed` (or `aria-current` on a link) and gives the button the selected look: a fill two steps darker than the default. `selected={false}` drops the fill until hover or focus, like `plain`. Leave it `undefined` for a button that is not in a group.
 - The selected look is the same for the default, `plain` and `outline` looks, and its fill is one step darker on hover and focus. Both are darker than the normal hover fill, so a selected button never looks like one that is only hovered or focused. So a button with `selected` also works as a toggle. A `solid` button keeps its own strong fill.
 - `small` tightens the padding.
 - `xsmall` also tightens the left and right padding, so it is the same on every side. Use it for a dense row of icons or counts, such as reactions. It has its own hooks for the text size and icon size, so a theme can make it even smaller.
@@ -388,7 +388,7 @@ import { getButtonClass } from "shelving/ui";
 
 `Button` paints from the [tint ladder](/ui/TINT_CLASS). Apply `color=` / `status=` (on the button or an ancestor scope) to recolour the whole button, or use a per-property hook for one change.
 
-`Button.module.css` declares every hook below in `@layer defaults`, so the rules read them with no fallback. Override a hook at `:root`. Override a **tint hook** at `:root, .tint`: these hooks read the ladder, so the module declares them again in every tint scope, and an override at `:root` alone does not reach a button inside a tint scope. The tint hooks are `--button-background`, `--button-text`, `--button-hover-background`, `--button-active-background`, the `--button-solid-*` colour hooks (including `--button-solid-border`), `--button-plain-text`, `--button-plain-hover-background`, `--button-plain-active-background`, `--button-outline-border`, `--button-selected-border`, `--button-selected-background`, `--button-selected-hover-background` and `--button-selected-text`. Use `:root, .tint` also for any override whose value reads the ladder.
+`Button.module.css` declares every hook below in `@layer defaults`, so the rules read them with no fallback. Override a hook at `:root`. Override a **tint hook** at `:root, .tint`: these hooks read the ladder, so the module declares them again in every tint scope, and an override at `:root` alone does not reach a button inside a tint scope. The tint hooks are `--button-background`, `--button-text`, `--button-hover-background`, `--button-active-background`, the `--button-solid-*` colour hooks (including `--button-solid-border`), `--button-plain-text`, `--button-plain-hover-background`, `--button-plain-active-background`, `--button-outline-border`, `--button-selected-background`, `--button-selected-hover-background` and `--button-selected-text`. Use `:root, .tint` also for any override whose value reads the ladder.
 
 Each `--button-*-border` hook takes a colour, not a shorthand. `--button-stroke` sets the width of every border, so the style is always `solid`. For a dashed border or another one-off, use an app class (see the example above).
 
@@ -450,16 +450,15 @@ Backgrounds paint to the button's true edge: `background-origin` is set to `bord
 | `--button-plain-border`            | Resting border colour when `plain`                       | `transparent`                                    |
 | `--button-outline-border`          | Resting border colour when `outline`                     | `var(--tint-80)`                                 |
 | `--button-unselected-background`   | Resting fill when `selected={false}`                     | `transparent`                                    |
-| `--button-selected-border`         | Border colour when selected (not `solid`)                | `var(--tint-50)`                                 |
 | `--button-selected-background`     | Fill when selected (not `solid`)                         | `var(--tint-80)`                                 |
 | `--button-selected-hover-background` | Fill on hover / focus when selected (not `solid`)        | `var(--tint-75)`                                 |
-| `--button-selected-text`           | Label colour when selected (not `solid`)                 | `var(--tint-00)` (black)                         |
+| `--button-selected-text`           | Label colour when selected (not `solid`)                 | `var(--button-text)` (`var(--tint-50)`)          |
 | `--button-plain-hover-background`  | Fill on hover / focus when `plain` or `outline`          | `var(--button-hover-background)`                 |
 | `--button-plain-hover-border`      | Border colour on hover / focus when `plain` or `outline` | `var(--button-hover-border)`                     |
 | `--button-plain-active-background` | Fill while pressed when `plain` or `outline`             | `var(--button-plain-hover-background)`           |
 | `--button-plain-active-border`     | Border colour while pressed when `plain` or `outline`    | `var(--button-plain-hover-border)`               |
 
-**Global tokens it reads:** the tint ladder `--tint-00` / `--tint-50` / `--tint-55` / `--tint-75` / `--tint-80` / `--tint-85` / `--tint-90` / `--tint-100`, plus `--size-icon`, `--space-normal`, `--space-small`, `--space-xxsmall`, `--radius-xsmall`, `--stroke-normal`, `--stroke-focus`, `--color-focus`, `--font-body`, `--weight-normal`, `--size-normal`, `--leading-auto`, and `--duration-fast`.
+**Global tokens it reads:** the tint ladder `--tint-50` / `--tint-55` / `--tint-75` / `--tint-80` / `--tint-85` / `--tint-90` / `--tint-100`, plus `--size-icon`, `--space-normal`, `--space-small`, `--space-xxsmall`, `--radius-xsmall`, `--stroke-normal`, `--stroke-focus`, `--color-focus`, `--font-body`, `--weight-normal`, `--size-normal`, `--leading-auto`, and `--duration-fast`.
 
 ```css
 /* Theme: pill-shaped buttons, with roomier inline padding. */

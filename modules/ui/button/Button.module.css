@@ -61,10 +61,9 @@
 		--button-plain-hover-background: var(--button-hover-background);
 		--button-plain-active-background: var(--button-plain-hover-background);
 		--button-outline-border: var(--tint-80);
-		--button-selected-border: var(--tint-50);
 		--button-selected-background: var(--tint-80);
 		--button-selected-hover-background: var(--tint-75);
-		--button-selected-text: var(--tint-00);
+		--button-selected-text: var(--button-text);
 	}
 }
 
@@ -246,7 +245,6 @@
 			&:focus,
 			&:enabled:active,
 			&:any-link:active {
-				border-color: var(--button-selected-border);
 				background: var(--button-selected-background);
 				color: var(--button-selected-text);
 			}

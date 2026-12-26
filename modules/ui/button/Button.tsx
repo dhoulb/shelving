@@ -21,8 +21,8 @@ export interface ButtonVariants extends BlockVariants, FlexVariants, StatusVaria
 	outline?: boolean | undefined;
 	/**
 	 * Whether the button is the selected one in a group, such as a set of tabs.
-	 * - `true` sets `aria-pressed` (or `aria-current` on a link) and gives the button the selected look: a darker fill, a border and
-	 *   black text. A `solid` button keeps its own look.
+	 * - `true` sets `aria-pressed` (or `aria-current` on a link) and gives the button the selected look: a fill darker than hover.
+	 *   A `solid` button keeps its own look.
 	 * - `false` also drops the fill until hover or focus, so the selected button stands out.
 	 * - `undefined` (the default) means the button is not part of a group.
 	 */
@@ -67,7 +67,7 @@ export interface ButtonProps extends ButtonVariants, ClickableProps, ClassProps 
  * - Content-width by default (never grows); it won't shrink below its label. Pass `full` to fill the available width.
  * - Light by default (a pale fill with dark text). Use `solid` for the main action, or `plain` / `outline` to de-emphasise.
  * - `color=` / `status=` set the colour of every look.
- * - Pass `selected` to make a group of buttons (such as tabs): the selected one gets a darker fill and a border, the others drop their fill.
+ * - Pass `selected` to make a group of buttons (such as tabs): the selected one gets a darker fill, the others drop their fill.
  *   It also works as a toggle, on its own or in a row, with any look but `solid`.
  * - Accepts all `ButtonVariants` styling props plus the `ClickableProps` (`onClick`, `href`, `disabled`, etc.).
  *
