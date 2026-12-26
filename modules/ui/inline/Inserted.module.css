@@ -1,21 +1,37 @@
 @import url("../style/layers.css");
 @import url("../style/Color.module.css");
-@import url("../style/Stroke.module.css");
+@import url("../style/Radius.module.css");
+@import url("../style/Space.module.css");
+@import url("../style/Tint.module.css");
 @import url("../style/Typography.module.css");
 
 @layer defaults {
 	/* Every hook the rules below read. Override any of them at `:root`. */
 	:root {
-		--inserted-color: var(--color-green);
-		--inserted-decoration: underline var(--stroke-normal);
-		--inserted-weight: var(--weight-strong);
+		--inserted-indent: var(--space-xxsmall);
+		--inserted-radius: var(--radius-xxsmall);
+		--inserted-background: color-mix(in oklch, var(--color-green), white 60%); /* The same mix as `--tint-80`. */
+		--inserted-decoration: none;
+		--inserted-weight: inherit;
+	}
+
+	/* Hooks that read the tint ladder. They resolve again in every tint scope, so override them at `:root, .tint`. */
+	:root,
+	:global(.tint) {
+		--inserted-color: var(--tint-00);
 	}
 }
 
 @layer components {
 	.inserted,
 	.prose ins {
+		/* Box */
+		padding-inline: var(--inserted-indent);
+		border-radius: var(--inserted-radius);
+		box-decoration-break: clone; /* Text that wraps keeps its indent and corners on each line. */
+
 		/* Style */
+		background-color: var(--inserted-background);
 		color: var(--inserted-color);
 		text-decoration: var(--inserted-decoration);
 
