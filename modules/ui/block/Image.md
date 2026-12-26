@@ -5,7 +5,7 @@ An image block. Renders an `<img>` with square corners and a block margin. Use i
 **Things to know:**
 
 - Always set `alt` to describe the image for screen readers. Set `alt=""` for an image that is only decoration.
-- It loads lazily, and fades in once when it loads. An image that is already loaded when it mounts (for example, from the cache) shows at once with no fade.
+- It loads lazily, and fades in once when it loads. An image that has loaded before (on another page, or from the cache) shows at once with no fade, and with `decoding="sync"`, so it does not flicker in Safari when its page mounts again.
 - It never holds a page transition. React waits only for an eager `<img>` with no `onLoad`.
 - The load state is on the `data-loaded` attribute: none, then `fade`, then `done`. It is set on the element directly, so a load never renders the component again.
 - With scripts off, the image shows at once.

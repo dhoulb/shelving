@@ -8,6 +8,9 @@ import IMAGE_CSS from "./Image.module.css";
 
 const IMAGE_CLASS = getModuleClass(IMAGE_CSS, "image");
 
+/** The `src` of each image that has loaded since the app opened, so it never fades in again. */
+const _LOADED = new Set<string>();
+
 /**
  * Props for `Image` — an `src`, optional `alt` text, plus space and width variants.
  *
@@ -20,7 +23,7 @@ export interface ImageProps extends SpaceVariants, WidthVariants, ClassProps {
 
 /**
  * Image block — renders an `<img>` with space and width variants applied.
- * - It loads `lazy`, and fades in once when it loads. An image that is already loaded when it mounts shows at once.
+ * - It loads `lazy`, and fades in once when it loads. An image that has loaded before shows at once, also on a page that mounts again.
  * - It never holds a transition (such as a page change): React waits only for an eager `<img>` with no `onLoad`.
  * - The load state is the `data-loaded` attribute (none, `fade`, then `done`), set on the element directly, so a load never re-renders.
  *
@@ -46,13 +49,17 @@ export function Image({ src, alt, className, ...props }: ImageProps): ReactEleme
 	);
 }
 
-/** Show an image that loaded before it mounted (from the cache, or before hydration) at once, with no fade. */
+/** Show an image that has loaded before (on another page, from the cache, or before hydration) at once, with no fade. */
 function _refImage(img: HTMLImageElement | null): void {
-	if (img?.complete && !img.dataset.loaded) img.dataset.loaded = "done";
+	if (!img || img.dataset.loaded || !(img.complete || _LOADED.has(img.src))) return;
+	// WebKit decodes the first paint of each new `<img>` in the background, also from its cache, so the image is blank for a moment.
+	img.decoding = "sync";
+	img.dataset.loaded = "done";
 }
 
 /** Fade the image in when it loads. */
 function _onImageLoad({ currentTarget }: SyntheticEvent<HTMLImageElement>): void {
+	_LOADED.add(currentTarget.src);
 	if (!currentTarget.dataset.loaded) currentTarget.dataset.loaded = "fade";
 }
 
