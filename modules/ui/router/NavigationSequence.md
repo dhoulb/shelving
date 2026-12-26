@@ -16,6 +16,7 @@ The sequence of navigation events that drives browser history and keeps one stac
 - Events sent in the same microtask merge: only the last one is shown.
 - All URLs resolve against the sequence's `base`. Each method also takes a full same-origin URL.
 - Without the browser Navigation API there is no stack history: `stack` stays the starting stack, `history()` returns `[]`, `ordinal` is `undefined`, and every `stack` argument is ignored. `forward()` and `back()` push a history entry, and `replace()` replaces it.
+- Safari can lose its current history entry after a swipe-back (`navigation.currentEntry` is `null`). From then on the sequence works as if there is no Navigation API, until the page loads again: links, back buttons and swipes still move, but with no slides and no stack history. `stack` changes when you open the root of another stack.
 
 ## Methods
 

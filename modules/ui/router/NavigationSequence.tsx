@@ -75,6 +75,7 @@ type _Navigation = Pick<
  * - With a `scope`, it uses only the history entries saved with the same scope. Entries from another scope (for example another account, before a log out) are never part of a stack.
  * - After the app is away (hidden or closed) for longer than `expires`, the stacks start again: each tab opens at its root, and the page on screen stays as it is.
  * - Without the Navigation API (older browsers and server renders) there are no stacks: `stack` stays the starting stack, `history()` is empty, and `stack` arguments are ignored.
+ * - Safari can lose its current entry after a swipe-back. From then on it works as if there is no Navigation API, so every link and swipe still moves. Then `stack` changes when you open the root of another stack.
  * - Owned by `<Navigation>`. Read it with `requireNavigation()`.
  *
  * @see https://shelving.cc/ui/NavigationSequence
@@ -98,8 +99,8 @@ export class NavigationSequence extends DeferredSequence<NavigationEvent> {
 	/** Callbacks waiting for `<Navigation>` to commit the next event. */
 	private _waiting: (() => void)[] = [];
 
-	/** The browser Navigation API, or `undefined` when it is not available. */
-	private readonly _navigation: _Navigation | undefined;
+	/** The browser Navigation API when this was made, or `undefined` when it was not available. Read `_navigation` instead. */
+	private readonly _api: _Navigation | undefined;
 	/** Transition sent with the next navigation, and whether the browser animates it. */
 	private _info: NavigationDirection | null | undefined = undefined;
 	/** `true` while the store changes history itself, so it ignores the events that causes. */
@@ -144,8 +145,16 @@ export class NavigationSequence extends DeferredSequence<NavigationEvent> {
 		this.stacks = stacks;
 		this.scope = scope;
 		this._start = stack !== null && stacks.includes(stack) ? stack : null;
-		this._navigation = _getNavigation();
+		this._api = _getNavigation();
 		this._stack = this._navigation ? this._getState(this._navigation.currentEntry).stack : this._start;
+	}
+
+	/**
+	 * The browser Navigation API, or `undefined` when it is not available, or has lost its current entry.
+	 * - Safari loses it when a swipe goes back to an entry that is not in `navigation.entries()`. Then it publishes no more changes, and `updateCurrentEntry()` throws `InvalidStateError`.
+	 */
+	private get _navigation(): _Navigation | undefined {
+		return this._api?.currentEntry ? this._api : undefined;
 	}
 
 	/**
@@ -271,14 +280,20 @@ export class NavigationSequence extends DeferredSequence<NavigationEvent> {
 			this._info = undefined;
 			this._change(entry.url, info === undefined ? this._getDirection(e) : info, this._getState(entry).stack);
 		};
+		// Only `popstate` says that history moved after Safari has lost its current entry.
+		const onPopState = () => {
+			if (!this._navigation) this._change(window.location.href, null);
+		};
 		navigation.addEventListener("navigate", onNavigate);
 		navigation.addEventListener("currententrychange", onChange);
 		window.addEventListener("visibilitychange", onVisibilityChange, true);
+		window.addEventListener("popstate", onPopState);
 		window.addEventListener("pagehide", onPageHide);
 		return () => {
 			navigation.removeEventListener("navigate", onNavigate);
 			navigation.removeEventListener("currententrychange", onChange);
 			window.removeEventListener("visibilitychange", onVisibilityChange, true);
+			window.removeEventListener("popstate", onPopState);
 			window.removeEventListener("pagehide", onPageHide);
 		};
 	}
@@ -481,6 +496,7 @@ export class NavigationSequence extends DeferredSequence<NavigationEvent> {
 	private _change(url: PossibleURL, direction: NavigationDirection | null, stack?: AbsolutePath | null): void {
 		this._url = requireURL(url, this.base, this._change);
 		if (stack !== undefined) this._stack = stack;
+		else if (this._api && !this._navigation) this._stack = this.stacks.find(s => s === this.path) ?? this._stack;
 		this.resolve({ ...this.current(), direction: direction ?? undefined });
 	}
 
