@@ -7,7 +7,7 @@ import { waitForKeyboard } from "../util/keyboard.js";
 
 /**
  * State that `NavigationSequence` saves in `history.state` on each browser history entry.
- * - Each entry holds every stack as it was at that entry. So wherever the browser lands (a swipe, a reload), the entry brings its own stacks with it.
+ * - Each entry holds every stack as it was at that entry. So wherever the browser lands, the entry says which pages are below it, and a reload brings every stack back.
  *
  * @see https://shelving.cc/ui/NavigationEntryState
  */
@@ -68,9 +68,6 @@ export interface NavigationPreview {
 	/** Show the page from before the preview again. The promise resolves when `<Navigation>` has committed it. */
 	readonly cancel: () => Promise<void>;
 }
-
-/** Pages that stay in a stack's list, as well as its root. Safari keeps 100 history entries. */
-const _MAX_PAGES = 100;
 
 /** How long to wait for `history.back()` to move, in ms, before the page below is pushed instead. */
 const _BACK_TIMEOUT = 500;
@@ -248,7 +245,6 @@ export class NavigationSequence extends DeferredSequence<NavigationEvent> {
 	 * Get the pages in a stack, root first.
 	 * - The floating stack (`null`) has no root, so it starts with its oldest page.
 	 * - A stack that was never opened, and every stack in a server render, is empty.
-	 * - Only the root and the last 100 pages of a very deep stack are kept. The root takes the place of the pages between.
 	 *
 	 * @param stack Root path of the stack, or `null` for the floating stack. Defaults to the current stack.
 	 * @returns Paths relative to the app root, each with its `?query`.
@@ -420,9 +416,10 @@ export class NavigationSequence extends DeferredSequence<NavigationEvent> {
 		const preview = this._preview;
 		const landed = requireURL(window.location.href, undefined, this._land);
 		const saved = this._getSaved(landed);
-		const to = saved ?? this._createLost(landed);
+		// The entry knows its own stack. The other stacks stay as they are now, so an old entry never brings back a tab that started again.
+		const to = saved ? { ...saved, stacks: { ...from.stacks, [saved.stack ?? ""]: _getPages(saved) } } : this._createLost(landed);
 		this._move(landed, to);
-		if (!saved) this._save();
+		this._save();
 		if (preview) {
 			// The page already shows. It may have changed its URL in the preview, before the browser went back to it.
 			const isTarget = preview.stack === to.stack && preview.ordinal === _getOrdinal(to);
@@ -446,7 +443,7 @@ export class NavigationSequence extends DeferredSequence<NavigationEvent> {
 		below = false,
 	): void {
 		const { stack: from, stacks, position } = this._state;
-		const state = { ...this._state, stack, stacks: { ...stacks, [stack ?? ""]: _trimPages(pages) }, position: position + 1, below };
+		const state = { ...this._state, stack, stacks: { ...stacks, [stack ?? ""]: pages }, position: position + 1, below };
 		this._save(state, "pushState", url);
 		this._move(url, state);
 		this._publish(this._getOrder(from, stack) ?? direction);
@@ -587,27 +584,20 @@ function _afterKeyboard(go: () => void): void {
 }
 
 /** Get the ordinal of the page a state is for: the top page of its stack. */
-function _getOrdinal({ stack, stacks }: NavigationEntryState): number {
-	return Math.max(0, (stacks[stack ?? ""]?.length ?? 0) - 1);
+function _getOrdinal(state: NavigationEntryState): number {
+	return Math.max(0, _getPages(state).length - 1);
 }
 
 /** Direction of a move inside one stack: by ordinal, else by place in the browser history. The same page (at another `#hash`) has none. */
 function _getDirection(from: NavigationEntryState, to: NavigationEntryState): NavigationDirection | undefined {
 	const deeper = _getOrdinal(to) - _getOrdinal(from);
-	if (!deeper && _getTop(from) === _getTop(to)) return;
+	if (!deeper && _getPages(from).at(-1) === _getPages(to).at(-1)) return;
 	return (deeper || to.position - from.position) < 0 ? "back" : "forward";
 }
 
-/** Get the page a state is for. */
-function _getTop({ stack, stacks }: NavigationEntryState): AbsolutePath | undefined {
-	return stacks[stack ?? ""]?.at(-1);
-}
-
-/** Keep the list of a very deep stack small. The root takes the place of the oldest pages, so every ordinal stays the same. */
-function _trimPages(pages: readonly AbsolutePath[]): readonly AbsolutePath[] {
-	const [root] = pages;
-	const last = pages.length - _MAX_PAGES;
-	return root && last > 1 ? pages.map((page, i) => (i < last ? root : page)) : pages;
+/** Get the pages in the stack a state is for. The page it is for is the last one. */
+function _getPages({ stack, stacks }: NavigationEntryState): readonly AbsolutePath[] {
+	return stacks[stack ?? ""] ?? [];
 }
 
 /** Is a value a `NavigationEntryState`? */

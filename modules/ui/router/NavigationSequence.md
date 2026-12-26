@@ -59,7 +59,7 @@ nav.replace("/home", "/home");
 
 The sequence saves a small state in `history.state` on each browser history entry: the pages in every stack, as they were at that entry, and the `stack` that the entry is in. See `NavigationEntryState`. The place of a page in its stack is its `ordinal` (`0` is the root).
 
-Each move reads the lists of the current entry, changes them, and saves them on the new entry. So wherever the browser lands (a swipe, its back button, a reload), that entry brings the right stacks with it. Nothing else must be kept in step.
+Each move reads the lists of the current entry, changes them, and saves them on the new entry. So wherever the browser lands (a swipe, its back button), that entry says which pages are below it. The other stacks stay as they are now. After a reload, the entry brings every stack back.
 
 When you go back in one stack while another stack's pages are after it in the history, the sequence cannot go back in the browser. It pushes a new entry for the page you went back to, and takes the pages above it out of the stack.
 
@@ -75,11 +75,10 @@ For example, with tabs `/home` and `/profile`:
 
 When the page you go back to is the entry just before the current one, `back()` goes back in the browser history and pushes nothing.
 
-The browser back and forward buttons walk the history entries one at a time, as usual. Each entry holds its stacks, so the stacks are always right and the slide goes the right way.
+The browser back and forward buttons walk the history entries one at a time, as usual. Each entry holds the pages of its own stack, so the stacks are always right and the slide goes the right way.
 
 ### Limits
 
-- **Deep stacks.** A list keeps the root and the last 100 pages. The root takes the place of the older pages, so the state stays small. Browsers keep 50 to 100 history entries.
 - **Lost state.** Safari can lose `history.state` when it opens again with an old tab. Then the page on screen starts a new list, with its root below it.
 - **The page ahead** (the page you just left by going back) is in memory only. After a reload, `preview("forward")` finds nothing. The browser's own forward button still works.
 - **Many changes.** Safari refuses more than 100 history changes in 10 seconds. Do not call `replace()` on each key press.

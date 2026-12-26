@@ -93,14 +93,13 @@ export function RouteCache({ maxCached = 10, children }: RouteCacheProps): React
 	const behindKey = `${stack} ${ordinal - 1}`;
 	const behind = ordinal > 0 ? nav?.history(stack)[ordinal - 1] : undefined;
 	if (behind) {
-		const cached = map.get(behindKey);
-		if (cached?.page !== behind) {
+		if (!map.has(behindKey)) {
 			const behindMeta = mergeMeta(base, { url: behind, stack, ordinal: ordinal - 1 }, RouteCache);
 			map.set(behindKey, {
 				node: <MetaContext value={behindMeta}>{children}</MetaContext>,
 				used: 0,
 				page: behind,
-				mount: cached ? cached.mount + 1 : 0,
+				mount: 0,
 				redirects,
 				stack,
 				ordinal: ordinal - 1,
@@ -134,7 +133,8 @@ function _getPage(url: ImmutableURL, root: ImmutableURL): string {
 /**
  * Drop the pages that are not worth keeping.
  * - Never the current page, the page behind it, the page just ahead of it, or the last page seen in each listed stack.
- * - Pages further ahead always go: no single step reaches them.
+ * - The page two ahead stays while there is room: during a swipe-back that is then cancelled, it is the page just ahead.
+ * - Other pages ahead always go: no single step reaches them.
  * - Past `max`, the page the most steps back from the top of its own stack goes first, then the one seen longest ago.
  */
 function _dropPages(map: Map<string, _CacheEntry>, current: _CacheEntry, max: number): void {
@@ -148,8 +148,9 @@ function _dropPages(map: Map<string, _CacheEntry>, current: _CacheEntry, max: nu
 	for (const [key, { stack, ordinal, used }] of map) {
 		// A floating page that is not in the current stack has no top page to go back from.
 		const steps = (tops.get(stack)?.ordinal ?? Number.POSITIVE_INFINITY) - ordinal;
-		const near = stack === current.stack ? Math.abs(steps) <= 1 : !steps;
-		if (steps < 0 && !near) map.delete(key);
+		const same = stack === current.stack;
+		const near = same ? Math.abs(steps) <= 1 : !steps;
+		if (steps < (same ? -2 : 0)) map.delete(key);
 		else if (!near) older.push({ key, steps, used });
 	}
 	older.sort((a, b) => b.steps - a.steps || a.used - b.used);

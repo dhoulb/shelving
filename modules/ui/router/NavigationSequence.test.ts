@@ -302,7 +302,7 @@ describe("NavigationSequence", () => {
 			expect(mount("ada").history("/discover")).toEqual(["/discover", "/discover?q=secret"]);
 		});
 
-		test.serial("back after 5 days: the current tab stays, and each other tab opens at its root", () => {
+		test.serial("back after 5 days: the current tab stays, and each other tab opens at its root", async () => {
 			const ada = adaSearches();
 			ada.forward("/home/post/1");
 			age(5 * 24 * HOURS);
@@ -310,6 +310,12 @@ describe("NavigationSequence", () => {
 			expect(later.current()).toMatchObject({ stack: "/home", ordinal: 1 });
 			expect(later.history()).toEqual(["/home", "/home/post/1"]);
 			expect(later.history("/discover")).toEqual([]);
+			// An older entry still lists the old Discover pages. It does not bring them back.
+			later.back("/home");
+			await settle();
+			expect(later.current()).toMatchObject({ stack: "/home", ordinal: 0 });
+			expect(later.history("/discover")).toEqual([]);
+			expect(reload("ada").history("/discover")).toEqual([]);
 		});
 
 		test.serial("hidden for over an hour, then shown with no reload: each other tab opens at its root", () => {
@@ -612,14 +618,12 @@ describe("NavigationSequence", () => {
 			expect(nav.history("/home")).toEqual(["/home", "/home/post/1", "/home/user/ada", "/home/post/1"]);
 		});
 
-		test.serial("stays small in a very deep stack, and keeps each ordinal", () => {
+		test.serial("goes to the root of a very deep stack", () => {
 			const nav = setup();
 			for (let i = 1; i <= 150; i++) nav.forward(`/home/post/${i}`);
-			const pages = nav.history();
-			expect(pages.length).toBe(151);
-			expect(new Set(pages).size).toBe(101);
-			expect(pages.at(-1)).toBe("/home/post/150");
 			expect(nav.current().ordinal).toBe(150);
+			nav.back("/home");
+			expect(nav.history()).toEqual(["/home"]);
 		});
 
 		test.serial("returns the current stack with no stack", () => {

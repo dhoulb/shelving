@@ -9,7 +9,7 @@ Layouts do not include a cache. The app composes it, so it can also choose the t
 - Each page is keyed by the `stack` and `ordinal` in `Meta`, not by its URL. See `NavigationSequence` for how stacks work.
 - **The page behind is ready.** When you arrive at a page, the cache also renders the page behind it, hidden, if it is not kept already (for example after a reload, or on a deep link). So a swipe or a back button never waits. A hidden page loads its data, but runs no effects until it shows.
 - **Pages it never drops:** the current page, the page behind it, the page just ahead of it (the one you left by going back), and the last page you saw in each listed stack. So an accidental back never loses what you typed.
-- **Pages it drops first:** past `maxCached`, the page the most steps back in its own stack, then the page you saw longest ago. A page more than one step ahead is always dropped.
+- **Pages it drops first:** past `maxCached`, the page the most steps back in its own stack, then the page you saw longest ago. A page more than two steps ahead is always dropped.
 - `NavigationSequence.replace()` and `className="replace"` links keep the same page mounted. A replace to another URL for the same component (for example from `/post/1` to `/post/2`) keeps its state. To reset the state, wrap the page content in an element with a `key`, for example `<Fragment key={id}>`.
 - `NavigationSequence.redirect()` (a new page in place of the current one, for example after a form makes something) drops the old page, and the new page mounts fresh and slides in.
 - The same URL open in two stacks is two separate pages.
