@@ -63,6 +63,7 @@
 		--button-outline-border: var(--tint-80);
 		--button-selected-border: var(--tint-50);
 		--button-selected-background: var(--tint-80);
+		--button-selected-hover-background: var(--tint-75);
 		--button-selected-text: var(--tint-00);
 	}
 }
@@ -237,7 +238,7 @@
 			}
 		}
 
-		/* Selected has one look, also on hover and focus, so it never looks like a button that is only hovered or focused. Solid keeps its own strong fill. */
+		/* Selected has one look, one step darker on hover and focus, so it never looks like a button that is only hovered or focused. Solid keeps its own strong fill. */
 		&.selected:not(.solid) {
 			&,
 			&:enabled:hover,
@@ -248,6 +249,14 @@
 				border-color: var(--button-selected-border);
 				background: var(--button-selected-background);
 				color: var(--button-selected-text);
+			}
+
+			&:enabled:hover,
+			&:any-link:hover,
+			&:focus,
+			&:enabled:active,
+			&:any-link:active {
+				background: var(--button-selected-hover-background);
 			}
 		}
 	}
