@@ -27,14 +27,17 @@ test("constructor()", () => {
 	const schema3 = DATE;
 	expect(schema3).toBeInstanceOf(DateSchema);
 });
+// A local time on 3 July 2018, so the expected date is the same in every time zone.
+const JULY_3 = new Date(2018, 6, 3, 2, 52, 37).getTime();
+
 describe("validate()", () => {
 	const schema = new DateSchema({});
 	test("Date instances are converted to strings", () => {
-		const d1 = new Date("2018-08-09");
+		const d1 = new Date(2018, 7, 9);
 		expect(schema.validate(d1)).toBe("2018-08-09");
-		const d2 = new Date(0);
+		const d2 = new Date(1970, 0, 1);
 		expect(schema.validate(d2)).toBe("1970-01-01");
-		const d3 = new Date("1998");
+		const d3 = new Date(1998, 0, 1);
 		expect(schema.validate(d3)).toBe("1998-01-01");
 	});
 	test("Strings are converted to YMD date strings", () => {
@@ -48,8 +51,8 @@ describe("validate()", () => {
 		expect(() => schema.validate("7 1995")).toThrow();
 	});
 	test("Numbers are converted to YMD date strings", () => {
-		expect(schema.validate(0)).toEqual("1970-01-01");
-		expect(schema.validate(1530586357000)).toEqual("2018-07-03");
+		expect(schema.validate(new Date(1970, 0, 1).getTime())).toEqual("1970-01-01");
+		expect(schema.validate(JULY_3)).toEqual("2018-07-03");
 	});
 	test("Infinite numbers are invalid", () => {
 		expect(() => schema.validate(Number.POSITIVE_INFINITY)).toThrow();
@@ -74,33 +77,33 @@ describe("options.value", () => {
 		expect(typeof schema0.validate(undefined)).toEqual("string");
 		const schema1 = new DateSchema({ value: "1995" });
 		expect(schema1.validate(undefined)).toEqual("1995-01-01");
-		const schema2 = new DateSchema({ value: 1530586357000 });
+		const schema2 = new DateSchema({ value: JULY_3 });
 		expect(schema2.validate(undefined)).toEqual("2018-07-03");
-		const schema3 = new DateSchema({ value: new Date("1995") });
+		const schema3 = new DateSchema({ value: new Date(1995, 0, 1) });
 		expect(schema3.validate(undefined)).toEqual("1995-01-01");
 	});
 });
 describe("options.min", () => {
 	test("Date outside minimum is invalid", () => {
-		const schema1 = new DateSchema({ min: new Date("2016") });
+		const schema1 = new DateSchema({ min: new Date(2016, 0, 1) });
 		expect(schema1.validate("2016")).toBe("2016-01-01");
 		expect(() => schema1.validate("2015")).toThrow();
 		const schema2 = new DateSchema({ min: "2016-01-01" });
 		expect(schema2.validate("2016")).toBe("2016-01-01");
 		expect(() => schema2.validate("2015")).toThrow();
-		const schema3 = new DateSchema({ min: new Date(1530586357001) });
-		expect(schema3.validate(1530586357001)).toBe("2018-07-03");
-		expect(() => schema3.validate(1530586357000)).toThrow();
+		const schema3 = new DateSchema({ min: new Date(JULY_3 + 1) });
+		expect(schema3.validate(JULY_3 + 1)).toBe("2018-07-03");
+		expect(() => schema3.validate(JULY_3)).toThrow();
 	});
 });
 describe("options.max", () => {
 	test("Date outside maximum is invalid", () => {
-		const schema1 = new DateSchema({ max: new Date("2016") });
+		const schema1 = new DateSchema({ max: new Date(2016, 0, 1) });
 		expect(schema1.validate("2016")).toBe("2016-01-01");
 		expect(() => schema1.validate("2017")).toThrow();
-		const schema2 = new DateSchema({ max: new Date(1530586357000) });
-		expect(schema2.validate(1530586357000)).toBe("2018-07-03");
-		expect(() => schema2.validate(1530586357001)).toThrow();
+		const schema2 = new DateSchema({ max: new Date(JULY_3) });
+		expect(schema2.validate(JULY_3)).toBe("2018-07-03");
+		expect(() => schema2.validate(JULY_3 + 1)).toThrow();
 	});
 });
 describe("options.input", () => {
@@ -112,13 +115,20 @@ describe("options.input", () => {
 	});
 });
 describe("options.step", () => {
+	// Times without a zone are local, so these tests pass in every time zone.
 	const DAY_IN_MS = 24 * 60 * 60 * 1000;
 	test("Rounds date to the nearest step interval", () => {
 		const schema = new DateSchema({ step: DAY_IN_MS });
-		expect(schema.validate("2025-01-15T11:59:59Z")).toBe("2025-01-15");
-		expect(schema.validate("2025-01-15T12:00:01Z")).toBe("2025-01-16");
-		expect(schema.validate("2025-01-15T12:00:00Z")).toBe("2025-01-16");
-		expect(schema.validate("2025-01-15T00:00:00Z")).toBe("2025-01-15");
+		expect(schema.validate("2025-01-15T11:59:59")).toBe("2025-01-15");
+		expect(schema.validate("2025-01-15T12:00:01")).toBe("2025-01-16");
+		expect(schema.validate("2025-01-15T12:00:00")).toBe("2025-01-16");
+		expect(schema.validate("2025-01-15T00:00:00")).toBe("2025-01-15");
+	});
+	test("Rounds a day step to local midnight in every time zone", () => {
+		const schema = new DateSchema({ step: DAY_IN_MS });
+		expect(schema.validate("2018-01-09")).toBe("2018-01-09");
+		expect(schema.validate(new Date(2018, 0, 9, 11, 59))).toBe("2018-01-09");
+		expect(schema.validate(new Date(2018, 0, 9, 12, 1))).toBe("2018-01-10");
 	});
 	test("Rounded value is checked against min/max constraints", () => {
 		const schema = new DateSchema({
@@ -126,10 +136,10 @@ describe("options.step", () => {
 			min: "2025-01-15",
 			max: "2025-01-16",
 		});
-		expect(schema.validate("2025-01-14T20:00:00Z")).toBe("2025-01-15");
-		expect(() => schema.validate("2025-01-14T08:00:00Z")).toThrow();
-		expect(schema.validate("2025-01-16T08:00:00Z")).toBe("2025-01-16");
-		expect(() => schema.validate("2025-01-16T14:00:00Z")).toThrow();
+		expect(schema.validate("2025-01-14T20:00:00")).toBe("2025-01-15");
+		expect(() => schema.validate("2025-01-14T08:00:00")).toThrow();
+		expect(schema.validate("2025-01-16T08:00:00")).toBe("2025-01-16");
+		expect(() => schema.validate("2025-01-16T14:00:00")).toThrow();
 	});
 });
 describe("format()", () => {
