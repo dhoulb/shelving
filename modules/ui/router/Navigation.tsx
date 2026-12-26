@@ -34,12 +34,12 @@ export interface NavigationProps extends PossibleMeta, OptionalChildProps {
 	/**
 	 * Scope saved on each history entry (`NavigationSequence.scope`), for example the signed-in account's id, or `undefined` for none.
 	 * - Required with `stacks`, so an app with tabs cannot forget it.
-	 * - The stacks use only the history entries with the same scope. So after a log out, or a log in as another account, each tab starts again at its root, and never opens a page the old account saw.
+	 * - The stacks use only the state saved with the same scope. So after a log out, or a log in as another account, each tab starts again at its root, and never opens a page the old account saw.
 	 * - The browser keeps its history, so its own back button can still go to an older entry.
 	 */
 	readonly scope?: string | undefined;
 	/**
-	 * How long the app can be away (hidden or closed), in ms, before each tab starts again at its root (`NavigationSequence.expires`).
+	 * How long the app can be away (hidden or closed), in ms, before each other tab starts again at its root (`NavigationSequence.expires`).
 	 *
 	 * @default HOUR
 	 */
@@ -58,8 +58,8 @@ type _NavigationScope = { readonly stacks?: undefined } | { readonly stacks: rea
  * - Each move lowers the on-screen keyboard before it changes the history: see `NavigationSequence.forward()`.
  * - Takes each `NavigationEvent` with `useSequenceTransition()`. A move is set inside a transition with its `"forward"` or `"back"` type, so `<RouteCache>` slides the pages. A replace has no transition. An event for the page already shown is skipped.
  * - A move waits until the new page is ready (React holds a transition while the page suspends), so the old page stays until the new one slides in. While it waits, a thin progress bar shows at the top of the screen, below the notch. A move that is ready within a moment shows no bar.
- * - Each tab starts again at its root after a session change (`scope`), or after the app is away longer than `expires`.
- * - Uses the browser Navigation API. Without it (older browsers, server renders) there are no stacks and no transitions.
+ * - Each tab starts again at its root after a session change (`scope`). After the app is away longer than `expires`, each tab except the current one does too.
+ * - Uses `history.state`, so the stacks work in every browser and come back after a reload. A browser with no view transitions shows each page with no slide.
  *
  * Exactly one `<Navigation>` per app. Nested routers share its sequence.
  *
@@ -76,11 +76,16 @@ export function Navigation({ children, stacks = [], scope, expires, ...meta }: N
 	const page = useSequenceTransition(nav, {
 		current: () => nav.current(),
 		transition: _getDirection,
-		equal: _isSamePage,
+		equal: (a, b) => {
+			const same = _isSamePage(a, b);
+			// A skipped event commits nothing, so nothing else tells a waiting preview.
+			if (same) nav.committed();
+			return same;
+		},
 		startTransition,
 	});
 
-	// Tell a waiting `NavigationSequence.publish()` that its page is committed.
+	// Tell a waiting `NavigationPreview.cancel()` that its page is committed.
 	useLayoutEffect(() => {
 		if (page) nav.committed();
 	}, [nav, page]);

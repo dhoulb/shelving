@@ -10,172 +10,158 @@ class TestSequence extends NavigationSequence {
 	}
 }
 
-// A small fake of the browser Navigation API and `window.history`, enough for `NavigationSequence`.
+// A small fake of `window.history`, enough for `NavigationSequence`.
 
-type Listener = (e: Record<string, unknown>) => void;
-
-class FakeEntry {
+interface FakeEntry {
 	readonly url: string;
-	readonly key: string;
-	readonly index: number;
-	state: unknown;
-	constructor(url: string, key: string, index: number, state: unknown) {
-		this.url = url;
-		this.key = key;
-		this.index = index;
-		this.state = state;
-	}
-	getState(): unknown {
-		return this.state;
-	}
+	readonly state: unknown;
 }
 
-class FakeNavigation {
+interface FakeState {
+	readonly stack: string | null;
+	readonly stacks: { readonly [stack: string]: readonly string[] };
+	readonly time: number;
+}
+
+type Listener = (e: { hasUAVisualTransition?: boolean }) => void;
+
+class FakeHistory {
 	list: FakeEntry[] = [];
 	index = 0;
-	count = 0;
 	readonly listeners = new Map<string, Set<Listener>>();
+	/** Does `back()` move? A browser that has dropped its oldest entries stays where it is. */
+	stuck = false;
+	/** What each `popstate` event says about its own animation, or `undefined` for a browser that says nothing. */
+	animated: boolean | undefined = false;
 	constructor(url: string) {
-		this.list = [new FakeEntry(url, "k0", 0, undefined)];
+		this.list = [{ url, state: null }];
 	}
-	entries(): FakeEntry[] {
-		return this.list;
+	get length(): number {
+		return this.list.length;
 	}
-	get currentEntry(): FakeEntry {
+	get entry(): FakeEntry {
 		return this.list[this.index] as FakeEntry;
 	}
-	updateCurrentEntry({ state }: { state: unknown }): void {
-		if (!this.currentEntry) throw new DOMException("The object is in an invalid state.", "InvalidStateError");
-		this.currentEntry.state = state;
+	get state(): unknown {
+		return this.entry.state;
 	}
-	addEventListener(type: string, listener: Listener): void {
-		this.listeners.set(type, (this.listeners.get(type) ?? new Set()).add(listener));
+	pushState(state: unknown, _title: string, url?: string): void {
+		this.list = [...this.list.slice(0, this.index + 1), this._create(state, url, this.entry)];
+		this.index++;
 	}
-	removeEventListener(type: string, listener: Listener): void {
-		this.listeners.get(type)?.delete(listener);
+	replaceState(state: unknown, _title: string, url?: string): void {
+		this.list = this.list.with(this.index, this._create(state, url, this.entry));
 	}
-	fire(type: string, e: Record<string, unknown>): void {
+	private _create(state: unknown, url: string | undefined, { url: base }: FakeEntry): FakeEntry {
+		return { url: new URL(url ?? base, base).href, state: structuredClone(state) };
+	}
+	back(): void {
+		if (!this.stuck) this.go(-1);
+	}
+	/** Move at once, unlike a real browser. */
+	go(delta: number): void {
+		if (!this.list[this.index + delta]) return;
+		this.index += delta;
+		this.fire("popstate", this.animated === undefined ? {} : { hasUAVisualTransition: this.animated });
+	}
+	fire(type: string, e: { hasUAVisualTransition?: boolean } = {}): void {
 		for (const l of this.listeners.get(type) ?? []) l(e);
 	}
-	/** Go back to an entry that the browser has but the API does not know: Safari then has no `currentEntry`, and fires only `popstate`. */
-	lose(url: string): void {
-		this.index = -1;
-		fakeWindow.location.href = url;
-		for (const l of popListeners) l();
-	}
-	push(url: string): void {
-		const from = this.currentEntry;
-		// Safari changes the URL but not the API's entries after it has lost the current one.
-		if (!from) return;
-		this.fire("navigate", { info: undefined, hasUAVisualTransition: false });
-		this.index++;
-		this.list = [...this.list.slice(0, this.index), new FakeEntry(new URL(url, from.url).href, `k${++this.count}`, this.index, undefined)];
-		this.fire("currententrychange", { navigationType: "push", from });
-	}
-	replace(url: string): void {
-		const from = this.currentEntry;
-		if (!from) return;
-		this.list[this.index] = new FakeEntry(new URL(url, from.url).href, from.key, this.index, undefined);
-		this.fire("currententrychange", { navigationType: "replace", from });
-	}
-	traverseTo(key: string, { info }: { info?: unknown } = {}): { finished: Promise<void> } {
-		const from = this.currentEntry;
-		this.fire("navigate", { info, hasUAVisualTransition: false });
-		this.index = this.list.findIndex(e => e.key === key);
-		this.fire("currententrychange", { navigationType: "traverse", from });
-		return { finished: Promise.resolve() };
-	}
-	go(delta: number): void {
-		const target = this.list[this.index + delta];
-		if (target) this.traverseTo(target.key);
+	/** Reload the page: nothing is left in memory, and the history stays. */
+	reload(): void {
+		this.listeners.clear();
 	}
 }
 
 const ORIGIN = "https://app.test";
 const STACKS = ["/home", "/discover", "/profile"] as const;
-const globals = globalThis as { navigation?: unknown; window?: unknown };
-let fake: FakeNavigation;
-let fakeWindow: { location: { href: string } };
-const popListeners = new Set<() => void>();
+const globals = globalThis as { window?: unknown };
+let fake: FakeHistory;
 
-/** Open the app at `path`, in `stack` (by default the stack whose root is `path`, else `/`). */
-function setup(path = "/home", stack: string | null = (STACKS as readonly string[]).includes(path) ? path : null): TestSequence {
-	fake = new FakeNavigation(`${ORIGIN}${path}`);
-	globals.navigation = fake;
-	popListeners.clear();
-	fakeWindow = { location: { href: `${ORIGIN}${path}` } };
+/** Make a fake browser that is open at `path`. */
+function open(path: string): void {
+	fake = new FakeHistory(`${ORIGIN}${path}`);
+	const { listeners } = fake;
 	globals.window = {
-		location: fakeWindow.location,
-		history: {
-			pushState: (_s: unknown, _t: string, url: string) => fake.push(url),
-			replaceState: (_s: unknown, _t: string, url: string) => fake.replace(url),
+		location: {
+			get href() {
+				return fake.entry.url;
+			},
 		},
-		addEventListener: (type: string, listener: () => void) => void (type === "popstate" && popListeners.add(listener)),
-		removeEventListener: (_type: string, listener: () => void) => void popListeners.delete(listener),
+		history: fake,
+		addEventListener: (type: string, listener: Listener) => void listeners.set(type, (listeners.get(type) ?? new Set()).add(listener)),
+		removeEventListener: (type: string, listener: Listener) => void listeners.get(type)?.delete(listener),
 	};
-	const nav = new TestSequence(`${ORIGIN}${path}`, `${ORIGIN}/`, stack as `/${string}` | null, undefined, ...STACKS);
+}
+
+/** Start a sequence on the fake browser as it is now, as an app does when it opens, reloads or mounts again. */
+function mount(scope?: string | undefined, stack: string | null = null): TestSequence {
+	const nav = new TestSequence(fake.entry.url, `${ORIGIN}/`, stack as `/${string}` | null, scope, ...STACKS);
 	nav.listen();
 	return nav;
 }
 
+/** Open the app at `path`, in `stack` (by default the stack whose root is `path`, else floating). */
+function setup(path = "/home", stack: string | null = (STACKS as readonly string[]).includes(path) ? path : null): TestSequence {
+	open(path);
+	return mount(undefined, stack);
+}
+
+/** Drop the page and load it again. The stacks come from the history only. */
+function reload(scope?: string | undefined): TestSequence {
+	fake.reload();
+	return mount(scope);
+}
+
+/** Wait for a move that the browser made: it is published after the `popstate` event. */
+function settle(): Promise<void> {
+	return new Promise(resolve => setTimeout(resolve));
+}
+
 function getEntries(): string[] {
-	return fake.list.map(e => {
-		const s = e.state as { stack: string | null; ordinal: number } | undefined;
-		return `${new URL(e.url).pathname}${s ? ` ${s.stack}@${s.ordinal}` : ""}`;
+	return fake.list.map(({ url, state }) => {
+		const s = state as FakeState | null;
+		return `${new URL(url).pathname}${s ? ` ${s.stack}@${(s.stacks[s.stack ?? ""]?.length ?? 0) - 1}` : ""}`;
 	});
 }
 
 beforeEach(() => {
-	delete globals.navigation;
 	delete globals.window;
 });
 
 afterEach(() => {
-	delete globals.navigation;
 	delete globals.window;
 });
 
+// Each test is `test.serial()`, because they share the fake `window`.
 describe("NavigationSequence", () => {
-	test("has no history without the Navigation API", () => {
+	test.serial("has no history in a server render", () => {
 		const nav = new TestSequence(`${ORIGIN}/home`, `${ORIGIN}/`, "/home", undefined, ...STACKS);
 		expect(nav.stack).toBe("/home");
 		expect(nav.history("/home")).toEqual([]);
 		expect(nav.current().ordinal).toBe(undefined);
 	});
 
-	test("floats every page with no stacks", () => {
+	test.serial("floats every page with no stacks", () => {
 		expect(new TestSequence(`${ORIGIN}/home`, `${ORIGIN}/`).stack).toBe(null);
-		fake = new FakeNavigation(`${ORIGIN}/a/b`);
-		globals.navigation = fake;
-		globals.window = { location: { href: `${ORIGIN}/a/b` } };
+		open("/a/b");
 		const nav = new TestSequence(`${ORIGIN}/a/b`, `${ORIGIN}/`);
 		expect(nav.stack).toBe(null);
 		expect(nav.history()).toEqual(["/a/b"]);
 	});
 
-	test("keeps the starting stack without the Navigation API", () => {
-		globals.window = {
-			location: { href: `${ORIGIN}/home` },
-			history: { pushState: () => undefined, replaceState: () => undefined },
-		};
-		const nav = new TestSequence(`${ORIGIN}/home`, `${ORIGIN}/`, "/home", undefined, ...STACKS);
-		nav.forward("/profile/settings");
-		nav.back("/discover");
-		expect(nav.stack).toBe("/home");
-	});
-
-	test("opens in the starting stack", () => {
+	test.serial("opens in the starting stack", () => {
 		const nav = setup("/profile/settings", "/profile");
 		expect(nav.stack).toBe("/profile");
 		expect(getEntries()).toEqual(["/profile/settings /profile@1"]);
 	});
 
-	test("opens a stack root at ordinal 0", () => {
+	test.serial("opens a stack root at ordinal 0", () => {
 		setup("/profile", "/profile");
 		expect(getEntries()).toEqual(["/profile /profile@0"]);
 	});
 
-	test("keeps the stack root below a deep page the app opens at", () => {
+	test.serial("keeps the stack root below a deep page the app opens at", () => {
 		const nav = setup("/discover/fitness", "/discover");
 		expect(nav.history()).toEqual(["/discover", "/discover/fitness"]);
 		expect(nav.history().at(-2)).toBe("/discover");
@@ -184,58 +170,93 @@ describe("NavigationSequence", () => {
 		expect(nav.history()).toEqual(["/discover"]);
 	});
 
-	test("keeps the root below a deep page in a single-stack app", () => {
-		fake = new FakeNavigation(`${ORIGIN}/a/b`);
-		globals.navigation = fake;
-		globals.window = { location: { href: `${ORIGIN}/a/b` } };
+	test.serial("keeps the root below a deep page in a single-stack app", () => {
+		open("/a/b");
 		const nav = new TestSequence(`${ORIGIN}/a/b`, `${ORIGIN}/`, "/", undefined, "/");
 		expect(nav.history()).toEqual(["/", "/a/b"]);
 	});
 
-	test("treats / as a normal stack when it is listed", () => {
-		fake = new FakeNavigation(`${ORIGIN}/post/1`);
-		globals.navigation = fake;
-		globals.window = { location: { href: `${ORIGIN}/post/1` } };
+	test.serial("treats / as a normal stack when it is listed", () => {
+		open("/post/1");
 		const nav = new TestSequence(`${ORIGIN}/post/1`, `${ORIGIN}/`, null, undefined, "/", "/discover");
 		expect(nav.stack).toBe(null);
 		expect(nav.history("/")).toEqual([]);
 	});
 
-	test("opens a stack root as floating with no starting stack", () => {
+	test.serial("opens a stack root as floating with no starting stack", () => {
 		const nav = setup("/profile", null);
 		expect(nav.stack).toBe(null);
 		expect(getEntries()).toEqual(["/profile null@0"]);
 	});
 
-	test("floats a starting stack that is not listed", () => {
+	test.serial("floats a starting stack that is not listed", () => {
 		const nav = setup("/other/1", "/other");
 		expect(nav.stack).toBe(null);
 	});
 
-	test("keeps the saved stack after a reload", () => {
-		fake = new FakeNavigation(`${ORIGIN}/home/post/1`);
-		(fake.list[0] as FakeEntry).state = { stack: "/home", ordinal: 1 };
-		globals.navigation = fake;
-		globals.window = { location: { href: `${ORIGIN}/home/post/1` } };
-		const nav = new TestSequence(`${ORIGIN}/home/post/1`, `${ORIGIN}/`, "/profile", undefined, ...STACKS);
-		expect(nav.stack).toBe("/home");
+	describe("after a reload", () => {
+		test.serial("keeps every stack", () => {
+			const nav = setup();
+			nav.forward("/home/post/1");
+			nav.forward("/profile", "/profile");
+			nav.forward("/profile/settings");
+			const later = reload();
+			expect(later.current()).toMatchObject({ stack: "/profile", ordinal: 1 });
+			expect(later.history()).toEqual(["/profile", "/profile/settings"]);
+			expect(later.history("/home")).toEqual(["/home", "/home/post/1"]);
+		});
+
+		test.serial("goes back past the reload, again and again", async () => {
+			const nav = setup();
+			nav.forward("/home/post/1");
+			nav.forward("/home/post/2");
+			const later = reload();
+			later.forward("/home/post/3");
+			for (const path of ["/home/post/2", "/home/post/1", "/home"] as const) {
+				later.back(path);
+				await settle();
+				expect(later.last).toMatchObject({ stack: "/home", direction: "back" });
+				expect(later.url.pathname).toBe(path);
+			}
+			expect(fake.list.length).toBe(4);
+			later.forward("/home/post/4");
+			expect(later.history()).toEqual(["/home", "/home/post/4"]);
+		});
+
+		test.serial("starts a new list at a page that has lost its state, and keeps the other stacks", async () => {
+			const nav = setup();
+			nav.forward("/home/post/1");
+			nav.forward("/profile", "/profile");
+			nav.forward("/profile/settings");
+			fake.list = fake.list.map(({ url }) => ({ url, state: null })); // Safari does this when it restores a tab.
+			fake.reload();
+			const later = mount(undefined, "/profile");
+			expect(later.history()).toEqual(["/profile", "/profile/settings"]);
+			fake.go(-1);
+			await settle();
+			expect(later.last).toMatchObject({ stack: "/profile", ordinal: 0, direction: "back" });
+			fake.go(-1);
+			await settle();
+			expect(later.last).toMatchObject({ stack: "/profile", ordinal: 1 });
+			expect(later.url.pathname).toBe("/home/post/1");
+			fake.go(-1);
+			await settle();
+			expect(later.last).toMatchObject({ stack: "/home", ordinal: 0, direction: "back" });
+			expect(later.history("/profile")).toEqual(["/profile", "/home/post/1"]);
+			fake.go(1);
+			await settle();
+			expect(later.last).toMatchObject({ stack: "/profile", ordinal: 1, direction: "forward" });
+		});
 	});
 
 	// The scenarios from the log-out leak (Trajectory "Clear old account state on log out"). Each test is one scenario.
 	describe("session and expiry scenarios", () => {
 		const HOURS = 60 * 60 * 1000;
 
-		/** Open a new sequence on the same history, as an app does when it mounts again (a session change) or reloads. */
-		function mount(scope: string | undefined): TestSequence {
-			const nav = new TestSequence(fake.currentEntry.url, `${ORIGIN}/`, "/home", scope, ...STACKS);
-			nav.listen();
-			return nav;
-		}
-
 		/** Ada searches Discover for "secret", then goes back to Home (where a log out lands). */
 		function adaSearches(): TestSequence {
-			setup("/home");
-			const ada = mount("ada");
+			open("/home");
+			const ada = mount("ada", "/home");
 			ada.forward("/discover", "/discover");
 			ada.forward("/discover?q=secret");
 			ada.forward("/home", "/home");
@@ -244,69 +265,64 @@ describe("NavigationSequence", () => {
 
 		/** Make every history entry look as if it was last on screen `ago` ms ago. */
 		function age(ago: number): void {
-			for (const entry of fake.list) entry.state = { ...(entry.state as object), time: Date.now() - ago };
+			fake.list = fake.list.map(({ url, state }) => ({ url, state: { ...(state as object), time: Date.now() - ago } }));
 		}
 
-		test("saves the scope and the time on each entry", () => {
+		test.serial("saves the scope and the time on each entry", () => {
 			adaSearches();
 			for (const entry of fake.list) expect(entry.state).toMatchObject({ scope: "ada", time: expect.any(Number) });
 		});
 
-		test("log out, then tap Discover: it opens at its root", () => {
+		test.serial("log out, then tap Discover: it opens at its root", () => {
 			adaSearches();
-			const out = mount("signed-out");
+			const out = mount("signed-out", "/home");
 			expect(out.history("/discover")).toEqual([]);
 			out.forward("/discover", "/discover");
-			expect(fake.currentEntry.url).toBe(`${ORIGIN}/discover`);
+			expect(fake.entry.url).toBe(`${ORIGIN}/discover`);
 		});
 
-		test("log in as another account: no tab opens the old account's pages", () => {
+		test.serial("log in as another account: no tab opens the old account's pages", () => {
 			adaSearches();
-			const bob = mount("bob");
+			const bob = mount("bob", "/home");
 			for (const stack of STACKS) expect(bob.history(stack).some(path => path.includes("secret"))).toBe(false);
 			expect(bob.current()).toMatchObject({ stack: "/home", ordinal: 0 });
 		});
 
-		test("same person logs in again within the hour: their tabs come back", () => {
+		test.serial("same person logs in again: each tab opens at its root", () => {
 			adaSearches();
-			mount("signed-out");
-			fake.push(`${ORIGIN}/home`); // The log-in page sends them home.
-			const again = mount("ada");
-			expect(again.history("/discover")).toEqual(["/discover", "/discover?q=secret"]);
+			const out = mount("signed-out", "/home");
+			out.forward("/home/welcome");
+			const again = mount("ada", "/home");
+			expect(again.history("/discover")).toEqual([]);
 		});
 
-		test("reload, or iOS drops the page, within the hour: the tabs stay", () => {
+		test.serial("reload, or iOS drops the page, within the hour: the tabs stay", () => {
 			adaSearches();
 			age(30 * 60 * 1000);
 			expect(mount("ada").history("/discover")).toEqual(["/discover", "/discover?q=secret"]);
 		});
 
-		test("back after 5 days: the page stays, and each other tab opens at its root", () => {
-			adaSearches();
+		test.serial("back after 5 days: the current tab stays, and each other tab opens at its root", () => {
+			const ada = adaSearches();
+			ada.forward("/home/post/1");
 			age(5 * 24 * HOURS);
-			const later = mount("ada");
-			expect(later.current()).toMatchObject({ stack: "/home", ordinal: 0 });
+			const later = reload("ada");
+			expect(later.current()).toMatchObject({ stack: "/home", ordinal: 1 });
+			expect(later.history()).toEqual(["/home", "/home/post/1"]);
 			expect(later.history("/discover")).toEqual([]);
 		});
 
-		test("hidden for over an hour, then shown with no reload: each other tab opens at its root", () => {
-			setup("/home");
-			const listeners = new Map<string, () => void>();
+		test.serial("hidden for over an hour, then shown with no reload: each other tab opens at its root", () => {
+			const ada = adaSearches();
 			const doc = { visibilityState: "visible" };
-			(globals.window as { addEventListener: unknown }).addEventListener = (type: string, listener: () => void) =>
-				listeners.set(type, listener);
-			const ada = mount("ada");
-			ada.forward("/discover", "/discover");
-			ada.forward("/discover?q=secret");
-			ada.forward("/home", "/home");
 			// Only now, so the moves above do not look for an on-screen keyboard in the fake document.
 			(globalThis as { document?: unknown }).document = doc;
 			try {
 				doc.visibilityState = "hidden";
-				listeners.get("visibilitychange")?.();
+				fake.fire("visibilitychange");
 				ada.expires = -1; // Any time away is too long.
 				doc.visibilityState = "visible";
-				listeners.get("visibilitychange")?.();
+				fake.fire("visibilitychange");
 				expect(ada.history("/discover")).toEqual([]);
 				expect(ada.history("/home")).toEqual(["/home"]);
 			} finally {
@@ -314,75 +330,78 @@ describe("NavigationSequence", () => {
 			}
 		});
 
-		test("hidden for a short time: the tabs stay", () => {
-			setup("/home");
-			const listeners = new Map<string, () => void>();
+		test.serial("hidden for a short time: the tabs stay", () => {
+			const ada = adaSearches();
 			const doc = { visibilityState: "visible" };
-			(globals.window as { addEventListener: unknown }).addEventListener = (type: string, listener: () => void) =>
-				listeners.set(type, listener);
-			const ada = mount("ada");
-			ada.forward("/discover", "/discover");
-			ada.forward("/discover?q=mine");
-			ada.forward("/home", "/home");
 			(globalThis as { document?: unknown }).document = doc;
 			try {
 				doc.visibilityState = "hidden";
-				listeners.get("visibilitychange")?.();
+				fake.fire("visibilitychange");
 				doc.visibilityState = "visible";
-				listeners.get("visibilitychange")?.();
-				expect(ada.history("/discover")).toEqual(["/discover", "/discover?q=mine"]);
+				fake.fire("visibilitychange");
+				expect(ada.history("/discover")).toEqual(["/discover", "/discover?q=secret"]);
 			} finally {
 				delete (globalThis as { document?: unknown }).document;
 			}
 		});
 
-		test("log out in another browser tab, then reload this one: every tab starts again", () => {
+		test.serial("log out in another browser tab, then reload this one: every tab starts again", () => {
 			adaSearches();
 			// The reload reads the new session from storage, so the app mounts with the signed-out scope.
-			const reloaded = mount("signed-out");
+			const reloaded = reload("signed-out");
 			expect(reloaded.history("/discover")).toEqual([]);
 		});
 
-		test("browser back to an old account's page: it opens as a blank page, with no old stack", () => {
+		test.serial("browser back to an old account's page: it opens as a blank page, with no old stack", () => {
 			adaSearches();
-			const bob = mount("bob");
+			const bob = mount("bob", "/home");
 			fake.go(-1); // The browser back button, to Ada's search.
-			expect(fake.currentEntry.url).toBe(`${ORIGIN}/discover?q=secret`);
+			expect(fake.entry.url).toBe(`${ORIGIN}/discover?q=secret`);
 			expect(bob.stack).toBe("/home");
 			expect(bob.history("/discover")).toEqual([]);
 		});
 
-		test("app back button or swipe-back: it stays in the current stacks and stops at the tab's root", () => {
+		test.serial("browser back to an entry from another scope keeps the current stacks", () => {
 			adaSearches();
-			const bob = mount("bob");
+			const bob = mount("bob", "/home");
+			bob.forward("/profile", "/profile");
+			bob.forward("/home", "/home");
+			fake.go(-3);
+			expect(bob.history("/profile")).toEqual(["/profile"]);
+			expect(bob.history("/discover")).toEqual([]);
+		});
+
+		test.serial("app back button or swipe-back: it stays in the current stacks and stops at the tab's root", () => {
+			adaSearches();
+			const bob = mount("bob", "/home");
 			bob.forward("/discover", "/discover");
 			bob.forward("/discover/hiking");
 			bob.back("/discover");
-			expect(fake.currentEntry.url).toBe(`${ORIGIN}/discover`);
+			expect(fake.entry.url).toBe(`${ORIGIN}/discover`);
 			expect(bob.history("/discover")).toEqual(["/discover"]);
 		});
 
-		test("no scope ignores entries that have one", () => {
+		test.serial("no scope ignores entries that have one", () => {
 			adaSearches();
 			expect(mount(undefined).history("/discover")).toEqual([]);
 		});
 	});
 
 	describe("floating pages", () => {
-		test("open any other page in the floating stack", () => {
+		test.serial("open any other page in the floating stack", () => {
 			const nav = setup("/profile/settings");
 			expect(nav.stack).toBe(null);
 			expect(getEntries()).toEqual(["/profile/settings null@0"]);
 		});
 
-		test("push links deeper in the floating stack", () => {
+		test.serial("push links deeper in the floating stack", () => {
 			const nav = setup("/login");
 			nav.forward("/login/reset");
 			expect(nav.stack).toBe(null);
 			expect(nav.history()).toEqual(["/login", "/login/reset"]);
 		});
 
-		test("stay floating when a link or a replace goes to a stack root", () => {
+		test.serial("stay floating when a link or a replace goes to a stack root", () => {
 			const nav = setup("/login");
 			nav.forward("/home");
 			expect(getEntries().at(-1)).toBe("/home null@1");
@@ -391,28 +410,28 @@ describe("NavigationSequence", () => {
 			expect(nav.stack).toBe(null);
 		});
 
-		test("move back into the floating stack when forward names it", () => {
+		test.serial("move back into the floating stack when forward names it", () => {
 			const nav = setup("/home");
 			nav.forward("/login", null);
 			expect(nav.stack).toBe(null);
 			expect(getEntries().at(-1)).toBe("/login null@0");
 		});
 
-		test("move into a stack when forward names it", () => {
+		test.serial("move into a stack when forward names it", () => {
 			const nav = setup("/login");
 			nav.forward("/home", "/home");
 			expect(nav.stack).toBe("/home");
 			expect(getEntries().at(-1)).toBe("/home /home@0");
 		});
 
-		test("move into a stack when a replace names it", () => {
+		test.serial("move into a stack when a replace names it", () => {
 			const nav = setup("/login");
 			nav.replace("/home", "/home");
 			expect(nav.stack).toBe("/home");
 			expect(getEntries()).toEqual(["/home /home@0"]);
 		});
 
-		test("move onto the top of a stack when a replace names it", () => {
+		test.serial("move onto the top of a stack when a replace names it", () => {
 			const nav = setup("/home");
 			nav.forward("/home/post/1");
 			nav.forward("/login", null);
@@ -421,7 +440,7 @@ describe("NavigationSequence", () => {
 			expect(nav.history("/home")).toEqual(["/home", "/home/post/1", "/home/post/2"]);
 		});
 
-		test("redirect to a new page in place of the current one, sliding forward", () => {
+		test.serial("redirect to a new page in place of the current one, sliding forward", () => {
 			const nav = setup("/home");
 			nav.forward("/home/new");
 			nav.redirect("/home/post/1");
@@ -431,28 +450,29 @@ describe("NavigationSequence", () => {
 			expect(nav.history("/home")).toEqual(["/home", "/home/post/1"]);
 		});
 
-		test("move into a stack when back names it", () => {
+		test.serial("move into a stack when back names it", () => {
 			const nav = setup("/home/post/1");
 			nav.back("/home", "/home");
 			expect(nav.stack).toBe("/home");
 			expect(getEntries().at(-1)).toBe("/home /home@0");
 		});
 
-		test("have no parent", () => {
+		test.serial("have no parent", () => {
 			const nav = setup("/home/post/1");
 			expect(nav.history().at(-2)).toBe(undefined);
+			expect(nav.preview("back")).toBe(undefined);
 		});
 	});
 
 	describe("forward()", () => {
-		test("keeps the root below the first page of an empty stack", () => {
+		test.serial("keeps the root below the first page of an empty stack", () => {
 			const nav = setup("/login");
 			nav.forward("/discover/fitness", "/discover");
 			expect(getEntries().at(-1)).toBe("/discover/fitness /discover@1");
 			expect(nav.history("/discover")).toEqual(["/discover", "/discover/fitness"]);
 		});
 
-		test("pushes one level deeper in the current stack", () => {
+		test.serial("pushes one level deeper in the current stack", () => {
 			const nav = setup();
 			nav.forward("/home/post/1");
 			nav.forward("/home/post/1/comments");
@@ -460,14 +480,14 @@ describe("NavigationSequence", () => {
 			expect(nav.last?.direction ?? null).toBe("forward");
 		});
 
-		test("pushes onto the current stack wherever the link points", () => {
+		test.serial("pushes onto the current stack wherever the link points", () => {
 			const nav = setup();
 			nav.forward("/profile/settings");
 			expect(nav.stack).toBe("/home");
 			expect(nav.history("/home")).toEqual(["/home", "/profile/settings"]);
 		});
 
-		test("switches stack at the same ordinal and slides by tab order", () => {
+		test.serial("switches stack at the same ordinal and slides by tab order", () => {
 			const nav = setup();
 			nav.forward("/home/post/1");
 			nav.forward("/profile", "/profile");
@@ -480,7 +500,7 @@ describe("NavigationSequence", () => {
 			expect(nav.history("/profile")).toEqual(["/profile"]);
 		});
 
-		test("replaces when the URL is the current one", () => {
+		test.serial("replaces when the URL is the current one", () => {
 			const nav = setup();
 			nav.forward("/home");
 			expect(fake.list.length).toBe(1);
@@ -489,59 +509,42 @@ describe("NavigationSequence", () => {
 	});
 
 	describe("back()", () => {
-		test("goes back in the browser history when the page is the previous entry", () => {
+		test.serial("goes back in the browser history when the page is the previous entry", async () => {
 			const nav = setup();
 			nav.forward("/home/post/1");
 			nav.back("/home");
+			await settle();
 			expect(fake.index).toBe(0);
 			expect(fake.list.length).toBe(2);
 			expect(nav.last?.direction ?? null).toBe("back");
 			expect(nav.history("/home")).toEqual(["/home"]);
 		});
 
-		test("falls back to history.back() when traverseTo() throws", () => {
+		test.serial("pushes the page when the browser does not move", async () => {
 			const nav = setup();
 			nav.forward("/home/post/1");
-			const win = globals.window as { history: { back?: () => void } };
-			const traverse = fake.traverseTo.bind(fake);
-			win.history.back = () => void traverse(fake.list[fake.index - 1]?.key ?? "");
-			fake.traverseTo = () => {
-				throw new Error("Invalid state");
-			};
+			nav.forward("/home/post/2");
+			fake.stuck = true;
+			nav.back("/home/post/1");
+			nav.back("/home/post/1"); // A second tap does nothing.
+			await new Promise(resolve => setTimeout(resolve, 550));
+			expect(getEntries()).toEqual(["/home /home@0", "/home/post/1 /home@1", "/home/post/2 /home@2", "/home/post/1 /home@1"]);
+			expect(nav.last?.direction ?? null).toBe("back");
+			expect(nav.history()).toEqual(["/home", "/home/post/1"]);
+			// The entry before is now the page it left, so the next back pushes too.
 			nav.back("/home");
-			expect(fake.index).toBe(0);
-			expect(nav.history("/home")).toEqual(["/home"]);
+			expect(getEntries().at(-1)).toBe("/home /home@0");
 		});
 
-		test("falls back to history.back() when traverseTo() rejects", async () => {
+		test.serial("puts another page in place of the top page", () => {
 			const nav = setup();
 			nav.forward("/home/post/1");
-			let backs = 0;
-			const win = globals.window as { history: { back?: () => void } };
-			win.history.back = () => void backs++;
-			const fail = Object.assign(new Error("Invalid state"), { name: "SecurityError" });
-			fake.traverseTo = () => ({ committed: Promise.reject(fail), finished: Promise.reject(fail) }) as never;
-			nav.back("/home");
-			await Promise.resolve();
-			await Promise.resolve();
-			expect(backs).toBe(1);
+			nav.back("/home/list");
+			expect(nav.history()).toEqual(["/home", "/home/list"]);
+			expect(nav.last?.direction ?? null).toBe("back");
 		});
 
-		test("does not fall back when a newer navigation stops the traverse", async () => {
-			const nav = setup();
-			nav.forward("/home/post/1");
-			let backs = 0;
-			const win = globals.window as { history: { back?: () => void } };
-			win.history.back = () => void backs++;
-			const abort = Object.assign(new Error("Stopped"), { name: "AbortError" });
-			fake.traverseTo = () => ({ committed: Promise.reject(abort), finished: Promise.reject(abort) }) as never;
-			nav.back("/home");
-			await Promise.resolve();
-			await Promise.resolve();
-			expect(backs).toBe(0);
-		});
-
-		test("pushes the page again when other stacks are in between", () => {
+		test.serial("pushes the page again when other stacks are in between", () => {
 			const nav = setup();
 			nav.forward("/home/post/1");
 			nav.forward("/profile", "/profile");
@@ -553,7 +556,7 @@ describe("NavigationSequence", () => {
 			expect(nav.history("/profile")).toEqual(["/profile", "/profile/settings"]);
 		});
 
-		test("goes back to the root of another stack when it is named", () => {
+		test.serial("goes back to the root of another stack when it is named", () => {
 			const nav = setup("/profile");
 			nav.forward("/profile/settings");
 			nav.forward("/discover", "/discover");
@@ -564,7 +567,7 @@ describe("NavigationSequence", () => {
 	});
 
 	describe("replace()", () => {
-		test("keeps the stack and ordinal", () => {
+		test.serial("keeps the stack and ordinal", () => {
 			const nav = setup();
 			nav.forward("/home/post/1");
 			nav.replace("/home/post/1/info");
@@ -572,17 +575,36 @@ describe("NavigationSequence", () => {
 			expect(nav.last?.direction ?? null).toBe(null);
 		});
 
-		test("puts the state back after another script replaces the entry", () => {
+		test.serial("keeps a stack root at ordinal 0 when it changes its path", () => {
+			const nav = setup("/profile");
+			nav.replace("/profile/posts");
+			expect(getEntries()).toEqual(["/profile/posts /profile@0"]);
+			expect(nav.history()).toEqual(["/profile/posts"]);
+		});
+
+		test.serial("leaves the old stack when it moves to another", () => {
+			const nav = setup();
+			nav.forward("/home/new");
+			nav.replace("/profile", "/profile");
+			expect(nav.history("/home")).toEqual(["/home"]);
+			expect(nav.history("/profile")).toEqual(["/profile"]);
+			// The entry before is in another stack, so a back button never goes to it.
+			nav.forward("/profile/settings");
+			nav.back("/profile");
+			expect(fake.index).toBe(1);
+		});
+
+		test.serial("keeps the state when another script changes the URL and keeps it", () => {
 			const nav = setup();
 			nav.forward("/home/post/1");
-			fake.replace(`${ORIGIN}/home/post/1?x=1`);
-			expect(getEntries().at(-1)).toBe("/home/post/1 /home@1");
-			expect(nav.url.href).toBe(`${ORIGIN}/home/post/1?x=1`);
+			fake.replaceState(fake.state, "", "/home/post/1?x=1");
+			expect(reload().history()).toEqual(["/home", "/home/post/1?x=1"]);
+			expect(nav.stack).toBe("/home");
 		});
 	});
 
 	describe("history()", () => {
-		test("allows the same page twice in one stack", () => {
+		test.serial("allows the same page twice in one stack", () => {
 			const nav = setup();
 			nav.forward("/home/post/1");
 			nav.forward("/home/user/ada");
@@ -590,33 +612,24 @@ describe("NavigationSequence", () => {
 			expect(nav.history("/home")).toEqual(["/home", "/home/post/1", "/home/user/ada", "/home/post/1"]);
 		});
 
-		test("starts with the root when its entry is gone", () => {
+		test.serial("stays small in a very deep stack, and keeps each ordinal", () => {
 			const nav = setup();
-			nav.forward("/home/post/1");
-			fake.list = fake.list.slice(1).map((e, i) => new FakeEntry(e.url, e.key, i, e.state));
-			fake.index = 0;
-			expect(nav.history("/home")).toEqual(["/home", "/home/post/1"]);
+			for (let i = 1; i <= 150; i++) nav.forward(`/home/post/${i}`);
+			const pages = nav.history();
+			expect(pages.length).toBe(151);
+			expect(new Set(pages).size).toBe(101);
+			expect(pages.at(-1)).toBe("/home/post/150");
+			expect(nav.current().ordinal).toBe(150);
 		});
 
-		test("ignores entries with no state", () => {
-			fake = new FakeNavigation(`${ORIGIN}/landing`);
-			const nav = setup();
-			fake.list = [
-				new FakeEntry(`${ORIGIN}/landing`, "x", 0, undefined),
-				...fake.list.map((e, i) => new FakeEntry(e.url, e.key, i + 1, e.state)),
-			];
-			fake.index = 1;
-			expect(nav.history("/home")).toEqual(["/home"]);
-		});
-
-		test("returns the current stack with no stack", () => {
+		test.serial("returns the current stack with no stack", () => {
 			const nav = setup();
 			nav.forward("/home/post/1");
 			nav.forward("/profile", "/profile");
 			expect(nav.history()).toEqual(["/profile"]);
 		});
 
-		test("keeps the query", () => {
+		test.serial("keeps the query", () => {
 			const nav = setup();
 			nav.forward("/home/search?q=birds");
 			expect(nav.history("/home")).toEqual(["/home", "/home/search?q=birds"]);
@@ -624,80 +637,169 @@ describe("NavigationSequence", () => {
 	});
 
 	describe("browser back and forward", () => {
-		test("slides by ordinal in a stack and by tab order across stacks", () => {
+		test.serial("slides by ordinal in a stack and by tab order across stacks", async () => {
 			const nav = setup();
 			nav.forward("/home/post/1");
 			nav.forward("/profile", "/profile");
 			fake.go(-1);
+			await settle();
 			expect(nav.last?.direction ?? null).toBe("back");
 			expect(nav.stack).toBe("/home");
 			fake.go(-1);
+			await settle();
 			expect(nav.last?.direction ?? null).toBe("back");
 			expect(nav.url.pathname).toBe("/home");
 			fake.go(1);
+			await settle();
 			expect(nav.last?.direction ?? null).toBe("forward");
 		});
 
-		test("slides forward when undoing a pushed back", () => {
+		test.serial("slides forward when undoing a pushed back", async () => {
 			const nav = setup();
 			nav.forward("/home/post/1");
 			nav.forward("/profile", "/profile");
 			nav.forward("/home/post/1", "/home");
 			nav.back("/home");
 			fake.go(-1);
+			await settle();
 			expect(nav.last?.direction ?? null).toBe("forward");
 		});
-	});
 
-	describe("when the browser loses its current entry", () => {
-		test("shows the page the browser went back to", () => {
-			const nav = setup("/discover");
-			nav.forward("/discover/new");
-			fake.lose(`${ORIGIN}/discover`);
-			expect(nav.url.pathname).toBe("/discover");
-			expect(nav.last).toEqual({ url: nav.url, stack: "/discover", ordinal: undefined, direction: undefined, redirects: 0 });
-		});
-
-		test("still moves to other pages", () => {
-			const nav = setup("/discover");
-			nav.forward("/discover/new");
-			fake.lose(`${ORIGIN}/discover`);
-			nav.forward("/home");
-			expect(nav.last?.url.pathname).toBe("/home");
-			nav.back("/profile");
-			expect(nav.last?.url.pathname).toBe("/profile");
-			nav.replace("/profile/edit");
-			expect(nav.last?.url.pathname).toBe("/profile/edit");
-			nav.redirect("/home/post/1");
-			expect(nav.last?.url.pathname).toBe("/home/post/1");
-		});
-
-		test("selects the stack whose root it opens", () => {
-			const nav = setup("/discover");
-			fake.lose(`${ORIGIN}/discover/new`);
-			expect(nav.stack).toBe("/discover");
-			nav.forward("/home");
-			expect(nav.stack).toBe("/home");
-			nav.forward("/home/post/1");
-			expect(nav.stack).toBe("/home");
-		});
-
-		test("ignores `popstate` while the browser has a current entry", () => {
+		test.serial("does not slide when the browser animated the move, or cannot say", async () => {
 			const nav = setup();
 			nav.forward("/home/post/1");
-			const { last } = nav;
-			for (const l of popListeners) l();
-			expect(nav.last).toBe(last);
+			fake.animated = true;
+			fake.go(-1);
+			await settle();
+			expect(nav.last).toMatchObject({ ordinal: 0, direction: undefined });
+			fake.animated = undefined;
+			fake.go(1);
+			await settle();
+			expect(nav.last).toMatchObject({ ordinal: 1, direction: undefined });
+		});
+
+		test.serial("stays on the same page when only the hash changes", async () => {
+			const nav = setup();
+			nav.forward("/home/post/1");
+			fake.pushState(null, "", "#more"); // The browser does this for an address typed by hand.
+			fake.fire("popstate", { hasUAVisualTransition: false });
+			await settle();
+			expect(nav.last).toMatchObject({ stack: "/home", ordinal: 1, direction: undefined });
+			fake.go(-1);
+			await settle();
+			expect(nav.last).toMatchObject({ stack: "/home", ordinal: 1, direction: undefined });
+			expect(nav.url.hash).toBe("");
 		});
 	});
 
-	test("path is the current path relative to the root", () => {
+	describe("preview()", () => {
+		test.serial("shows the page behind, and changes the history only on commit", async () => {
+			const nav = setup();
+			nav.forward("/home/post/1");
+			const preview = nav.preview("back");
+			expect(nav.last).toMatchObject({ stack: "/home", ordinal: 0, direction: "back" });
+			expect(nav.last?.url.pathname).toBe("/home");
+			expect(nav.url.pathname).toBe("/home/post/1");
+			expect(nav.preview("back")).toBe(undefined); // One at a time.
+			preview?.commit();
+			await settle();
+			expect(fake.index).toBe(0);
+			expect(nav.current()).toMatchObject({ stack: "/home", ordinal: 0 });
+			expect(nav.last).toEqual(nav.current() as NavigationEvent); // No second slide.
+		});
+
+		test.serial("shows the old page again on cancel", async () => {
+			const nav = setup();
+			nav.forward("/home/post/1");
+			const cancelled = nav.preview("back")?.cancel();
+			expect(nav.last).toEqual(nav.current() as NavigationEvent);
+			let done = false;
+			void cancelled?.then(() => {
+				done = true;
+			});
+			await Promise.resolve();
+			expect(done).toBe(false);
+			nav.committed();
+			await cancelled;
+			expect(done).toBe(true);
+			expect(nav.url.pathname).toBe("/home/post/1");
+			expect(nav.preview("back")).toBeDefined();
+		});
+
+		test.serial("pushes the page behind when the entry before is in another stack", () => {
+			const nav = setup();
+			nav.forward("/home/post/1");
+			nav.forward("/profile", "/profile");
+			nav.forward("/home/post/1", "/home");
+			nav.preview("back")?.commit();
+			expect(getEntries().at(-1)).toBe("/home /home@0");
+		});
+
+		test.serial("a page that changes its URL changes only its own entry", async () => {
+			const nav = setup();
+			nav.forward("/home/old");
+			nav.forward("/home/post/1");
+			const preview = nav.preview("back");
+			nav.replace("/home/canonical");
+			expect(getEntries()).toEqual(["/home /home@0", "/home/old /home@1", "/home/post/1 /home@2"]);
+			preview?.commit();
+			await settle();
+			expect(getEntries()).toEqual(["/home /home@0", "/home/canonical /home@1", "/home/post/1 /home@2"]);
+			expect(nav.history()).toEqual(["/home", "/home/canonical"]);
+		});
+
+		test.serial("a cancelled page never changes the history", async () => {
+			const nav = setup();
+			nav.forward("/home/post/1");
+			const preview = nav.preview("back");
+			nav.replace("/home/canonical");
+			void preview?.cancel();
+			nav.replace("/home/post/1/info");
+			expect(getEntries()).toEqual(["/home /home@0", "/home/post/1/info /home@1"]);
+		});
+
+		test.serial("ends when another move starts", () => {
+			const nav = setup();
+			nav.forward("/home/post/1");
+			const preview = nav.preview("back");
+			nav.forward("/profile", "/profile");
+			preview?.commit();
+			expect(nav.url.pathname).toBe("/profile");
+			expect(fake.list.length).toBe(3);
+		});
+
+		test.serial("shows the page just left by going back", async () => {
+			const nav = setup();
+			expect(nav.preview("forward")).toBe(undefined);
+			nav.forward("/home/post/1");
+			nav.back("/home");
+			await settle();
+			const preview = nav.preview("forward");
+			expect(nav.last).toMatchObject({ stack: "/home", ordinal: 1, direction: "forward" });
+			preview?.commit();
+			expect(nav.history()).toEqual(["/home", "/home/post/1"]);
+			nav.back("/home");
+			await settle();
+			nav.forward("/profile", "/profile");
+			expect(nav.preview("forward")).toBe(undefined);
+		});
+
+		test.serial("has no page ahead after a reload", async () => {
+			const nav = setup();
+			nav.forward("/home/post/1");
+			nav.back("/home");
+			await settle();
+			expect(reload().preview("forward")).toBe(undefined);
+		});
+	});
+
+	test.serial("path is the current path relative to the root", () => {
 		const nav = setup("/home");
 		nav.forward("/home/post/1?x=1");
 		expect(nav.path).toBe("/home/post/1");
 	});
 
-	test("current() has the stack and ordinal of the history entry", () => {
+	test.serial("current() has the stack and ordinal of the history entry", () => {
 		const nav = setup();
 		nav.forward("/home/post/1");
 		nav.forward("/profile", "/profile");
@@ -706,24 +808,11 @@ describe("NavigationSequence", () => {
 		expect(nav.history().at(-2)).toBe("/home");
 	});
 
-	test("each change publishes one event", async () => {
+	test.serial("each change publishes one event", async () => {
 		const nav = setup();
 		const next = nav.next();
 		nav.forward("/home/post/1");
 		const { value } = await next;
 		expect(value).toEqual({ url: nav.url, stack: "/home", ordinal: 1, direction: "forward", redirects: 0 });
-	});
-
-	test("publish() resolves when committed() is called", async () => {
-		const nav = setup();
-		let done = false;
-		const promise = nav.publish({ ...nav.current(), direction: "back" }).then(() => {
-			done = true;
-		});
-		await Promise.resolve();
-		expect(done).toBe(false);
-		nav.committed();
-		await promise;
-		expect(done).toBe(true);
 	});
 });

@@ -10,7 +10,7 @@ The back button for a page header. It goes back to the page before this one in t
 - It is a plain link with `className="back"`. `<Navigation>` turns a click into `NavigationSequence.back()`, so the page slides back. A middle-click opens the link in a new browser tab.
 - Its default content is a `<LeftIcon>` and its default `title` is "Back". Pass `children` and `title` to change them.
 - It takes the usual `<Button>` props, except `onClick`.
-- Without the browser Navigation API, and in a server render, it links to `href`.
+- In a server render it links to `href`.
 - In a server-rendered app, the render that hydrates also links to `href`, so it matches the server HTML. Then it renders again and links to the page before this one.
 
 ## Usage
