@@ -42,26 +42,33 @@
 		--button-plain-hover-border: var(--button-hover-border);
 		--button-plain-active-border: var(--button-plain-hover-border);
 		--button-plain-border: transparent;
-		--button-unselected-background: transparent;
 	}
 
-	/* Hooks that read the tint ladder. A `var()` in a custom property resolves where it is declared, so these resolve again in every tint scope. Override them at `:root, .tint`. */
+	/* Hooks that read the tint ladder. In every look, hover and focus are one step (5) darker than the resting fill, and pressed and selected are two steps (10) darker. A `var()` in a custom property resolves where it is declared, so these resolve again in every tint scope. Override them at `:root, .tint`. */
 	:root,
 	:global(.tint) {
 		--button-background: var(--tint-90);
 		--button-text: var(--tint-50);
 		--button-hover-background: var(--tint-85);
-		--button-active-background: var(--button-hover-background);
+		--button-active-background: var(--tint-80);
 		--button-solid-border: var(--tint-45);
 		--button-solid-background: var(--tint-50);
 		--button-solid-text: var(--tint-100);
-		--button-solid-hover-background: var(--tint-55);
-		--button-solid-active-background: var(--button-solid-hover-background);
+		--button-solid-hover-background: var(--tint-45);
+		--button-solid-active-background: var(--tint-40);
+		--button-solid-selected-background: var(--tint-40);
+		--button-solid-selected-hover-background: var(--tint-35);
+		--button-solid-selected-active-background: var(--tint-30);
 		--button-plain-text: var(--tint-50);
-		--button-plain-hover-background: var(--button-hover-background);
-		--button-plain-active-background: var(--button-plain-hover-background);
+		--button-plain-hover-background: var(--tint-95);
+		--button-plain-active-background: var(--tint-90);
+		--button-plain-selected-background: var(--tint-90);
+		--button-plain-selected-hover-background: var(--tint-85);
+		--button-plain-selected-active-background: var(--tint-80);
 		--button-outline-border: var(--tint-80);
-		--button-selected-background: var(--button-background);
+		--button-selected-background: var(--tint-80);
+		--button-selected-hover-background: var(--tint-75);
+		--button-selected-active-background: var(--tint-70);
 		--button-selected-text: var(--button-text);
 	}
 }
@@ -119,7 +126,7 @@
 
 		&:enabled:hover,
 		&:any-link:hover,
-		&:focus:not(:focus-visible) {
+		&:focus {
 			border-color: var(--button-hover-border);
 			background: var(--button-hover-background);
 			transform: var(--button-hover-transform);
@@ -197,31 +204,63 @@
 			inline-size: 100%;
 		}
 
+		/* Selected: the default look, two steps darker. */
+		&.selected {
+			background: var(--button-selected-background);
+			color: var(--button-selected-text);
+
+			&:enabled:hover,
+			&:any-link:hover,
+			&:focus {
+				background: var(--button-selected-hover-background);
+			}
+
+			&:enabled:active,
+			&:any-link:active {
+				background: var(--button-selected-active-background);
+			}
+		}
+
 		&.solid {
-			/* A subtle border one step darker than the fill, in every state, so the edge stays crisp. */
+			/* A subtle border one step darker than the resting fill, so the edge stays crisp. The darker states have no border: the fill reaches the edge. */
 			border-color: var(--button-solid-border);
 			background: var(--button-solid-background);
 			color: var(--button-solid-text);
 
 			&:enabled:hover,
 			&:any-link:hover,
-			&:focus:not(:focus-visible) {
-				border-color: var(--button-solid-border);
+			&:focus {
+				border-color: transparent;
 				background: var(--button-solid-hover-background);
 			}
 
 			&:enabled:active,
 			&:any-link:active {
-				border-color: var(--button-solid-border);
+				border-color: transparent;
 				background: var(--button-solid-active-background);
+			}
+
+			&.selected {
+				border-color: transparent;
+				background: var(--button-solid-selected-background);
+
+				&:enabled:hover,
+				&:any-link:hover,
+				&:focus {
+					background: var(--button-solid-selected-hover-background);
+				}
+
+				&:enabled:active,
+				&:any-link:active {
+					background: var(--button-solid-selected-active-background);
+				}
 			}
 		}
 
-		/* Plain, outline and unselected share one look: no fill until hover, then the default button's hover fill. */
-		&:is(.plain, .outline, .unselected) {
+		/* Plain and outline share one look: no fill at rest. Their steps count from white. */
+		&:is(.plain, .outline) {
 			color: var(--button-plain-text);
 
-			/* Includes plain `:focus` so a keyboard-focused button paints its fill and stays legible. */
 			&:enabled:hover,
 			&:any-link:hover,
 			&:focus {
@@ -234,18 +273,21 @@
 				border-color: var(--button-plain-active-border);
 				background: var(--button-plain-active-background);
 			}
-		}
 
-		/* Selected wins over plain and outline: a selected button keeps a fill (the default fill), also on hover and focus, so a toggle shows that it is on. */
-		&.selected:is(.plain, .outline) {
-			&,
-			&:enabled:hover,
-			&:any-link:hover,
-			&:focus,
-			&:enabled:active,
-			&:any-link:active {
-				background: var(--button-selected-background);
+			&.selected {
+				background: var(--button-plain-selected-background);
 				color: var(--button-selected-text);
+
+				&:enabled:hover,
+				&:any-link:hover,
+				&:focus {
+					background: var(--button-plain-selected-hover-background);
+				}
+
+				&:enabled:active,
+				&:any-link:active {
+					background: var(--button-plain-selected-active-background);
+				}
 			}
 		}
 	}
@@ -262,17 +304,16 @@
 		}
 
 		/* Variants */
-		&:is(.plain, .outline, .unselected) {
+		&:is(.plain, .outline) {
 			box-shadow: none;
 
-			&:not(.selected, :enabled:hover, :any-link:hover, :enabled:active, :any-link:active, :focus) {
+			&:not(:enabled:hover, :any-link:hover, :enabled:active, :any-link:active, :focus) {
 				border-color: var(--button-plain-border);
-				background: transparent;
-			}
-		}
 
-		&.unselected:not(:enabled:hover, :any-link:hover, :enabled:active, :any-link:active, :focus) {
-			background: var(--button-unselected-background);
+				&:not(.selected) {
+					background: transparent;
+				}
+			}
 		}
 
 		&.outline:not(:enabled:hover, :any-link:hover, :enabled:active, :any-link:active, :focus) {
