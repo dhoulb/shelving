@@ -268,6 +268,7 @@ export function DocumentationPlaygroundPage(): ReactNode {
 						<Row center gap="xsmall">
 							<Button
 								small
+								plain
 								selected={active === "code"}
 								onClick={() => {
 									setTab("code");
@@ -278,6 +279,7 @@ export function DocumentationPlaygroundPage(): ReactNode {
 							</Button>
 							<Button
 								small
+								plain
 								selected={active === "css"}
 								onClick={() => {
 									setTab("css");
@@ -287,7 +289,7 @@ export function DocumentationPlaygroundPage(): ReactNode {
 								CSS
 							</Button>
 							{mobile && (
-								<Button small selected={active === "preview"} onClick={() => setTab("preview")}>
+								<Button small plain selected={active === "preview"} onClick={() => setTab("preview")}>
 									Preview
 								</Button>
 							)}

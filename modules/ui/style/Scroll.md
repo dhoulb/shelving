@@ -60,14 +60,14 @@ const MANY = ["Posts", "Photos", "People", "Places", "Events", "Groups", "Pages"
 // Centred while it fits.
 <Scroll horizontal>
 	<Row center gap="xsmall">
-		{FEW.map((label, i) => <Button key={label} small selected={i === 0} onClick={() => {}}>{label}</Button>)}
+		{FEW.map((label, i) => <Button key={label} small plain selected={i === 0} onClick={() => {}}>{label}</Button>)}
 	</Row>
 </Scroll>
 
 // Starts at the left edge and scrolls when it is wider.
 <Scroll horizontal>
 	<Row center gap="xsmall">
-		{MANY.map((label, i) => <Button key={label} small selected={i === 0} onClick={() => {}}>{label}</Button>)}
+		{MANY.map((label, i) => <Button key={label} small plain selected={i === 0} onClick={() => {}}>{label}</Button>)}
 	</Row>
 </Scroll>
 ```
