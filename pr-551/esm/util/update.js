@@ -1,1 +1,0 @@
-import"../chunk-xbrv9x6s.js";import"../chunk-w81r38g3.js";import"../chunk-7t46gp2q.js";import"../chunk-2848bd9z.js";import"../chunk-62t5qy7s.js";import"../chunk-h8hk4eev.js";import{ve,D}from"../chunk-rcpnq4z4.js";export{ve as getUpdates,D as updateData};
