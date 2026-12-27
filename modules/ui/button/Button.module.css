@@ -58,7 +58,7 @@
 		--button-solid-hover-background: var(--tint-55);
 		--button-solid-active-background: var(--button-solid-hover-background);
 		--button-plain-text: var(--tint-50);
-		--button-plain-hover-background: var(--button-hover-background);
+		--button-plain-hover-background: var(--button-background);
 		--button-plain-active-background: var(--button-plain-hover-background);
 		--button-outline-border: var(--tint-80);
 		--button-selected-background: var(--tint-80);
@@ -218,7 +218,7 @@
 			}
 		}
 
-		/* Plain, outline and unselected share one look: no fill until hover, then the default button's hover fill. */
+		/* Plain, outline and unselected share one look: no fill until hover, then the default button's fill. */
 		&:is(.plain, .outline, .unselected) {
 			color: var(--button-plain-text);
 
