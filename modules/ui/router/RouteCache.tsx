@@ -73,8 +73,9 @@ export interface RouteCacheProps {
  * Focus:
  * - The page you leave is hidden, so the element that had focus (often the link you clicked) is lost, and focus falls to `<body>`. So after each move to another page, the cache moves focus into the new page. A screen reader then reads the new page, and the keyboard starts there.
  * - After a back, focus goes back to the element that had focus when you left the page, if it is still there and visible.
+ * - A text field, `<select>` or `contenteditable` element never gets focus back, so the on-screen keyboard does not open during the slide. Focus goes to the `<h1>` instead.
  * - After a forward, a tab switch or a redirect, focus goes to the page's first visible `<h1>`. The `<h1>` gets `tabindex="-1"`, so it can take focus.
- * - If the page has no `<h1>` yet (for example an inner `<Suspense>` still shows its fallback), the cache waits up to 10 seconds for one. It stops waiting when anything takes focus.
+ * - If the page has no `<h1>` yet (for example an inner `<Loader>` still shows its fallback), the cache waits up to 10 seconds for one. It stops waiting when anything takes focus, or on a tap or click.
  * - A preview (for example a swipe) moves focus when it shows the page. A cancelled preview gives focus back to the element that had it.
  * - Focus uses `preventScroll`, so each page keeps its scroll position.
  * - Focus does not move on the first page, on a replace, on a change of the `#hash` only, or when the new page took focus itself (for example an `autoFocus` input).
@@ -256,7 +257,7 @@ function _focusPage(entry: _CacheEntry, back: boolean): (() => void) | undefined
 	if (!fragment) return;
 	const active = document.activeElement;
 	if (active && _isInside(fragment, active)) return;
-	if (back && focused?.isConnected && _isVisible(focused) && _focus(focused)) return;
+	if (back && focused?.isConnected && _isVisible(focused) && !_isTextEntry(focused) && _focus(focused)) return;
 	if (_focusHeading(fragment)) return;
 	return _waitForHeading(entry);
 }
@@ -277,9 +278,11 @@ function _waitForHeading(entry: _CacheEntry): () => void {
 		observer.disconnect();
 		clearTimeout(timer);
 		document.removeEventListener("focusin", stop);
+		document.removeEventListener("pointerdown", stop);
 	};
 	observer.observe(document.body, { childList: true, subtree: true });
 	document.addEventListener("focusin", stop);
+	document.addEventListener("pointerdown", stop);
 	return stop;
 }
 
@@ -302,6 +305,15 @@ function _getHeading(fragment: _Fragment): HTMLElement | undefined {
 /** Is a node inside the page that a `<Fragment>` holds? */
 function _isInside(fragment: _Fragment, node: Node): boolean {
 	return !!(fragment.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_CONTAINED_BY);
+}
+
+/** Buttons and other inputs that open no on-screen keyboard. */
+const _NO_KEYBOARD = new Set(["button", "checkbox", "color", "file", "hidden", "image", "radio", "range", "reset", "submit"]);
+
+/** Is an element a text field (or a `<select>`), which opens the on-screen keyboard or a picker when it takes focus? */
+function _isTextEntry(el: Element): boolean {
+	if (el instanceof HTMLInputElement) return !_NO_KEYBOARD.has(el.type);
+	return el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement || (el instanceof HTMLElement && el.isContentEditable);
 }
 
 /** Is an element on screen? A browser with no `checkVisibility()` counts each element as visible. */
