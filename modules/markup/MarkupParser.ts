@@ -3,6 +3,7 @@ import type { ImmutableArray, MutableArray } from "../util/array.js";
 import { getLink, type PossibleLink } from "../util/link.js";
 import type { Nullish } from "../util/null.js";
 import type { NamedRegExpData } from "../util/regexp.js";
+import { compareDescending } from "../util/sort.js";
 import { HTTP_SCHEMES, type ImmutableURI, type URISchemes } from "../util/uri.js";
 import type { ImmutableURL } from "../util/url.js";
 import type { MarkupRule, MarkupRules } from "./MarkupRule.js";
@@ -202,7 +203,7 @@ export class MarkupParser implements Parser<string, ReactNode> {
 function _getPriorities(rules: MarkupRules): ImmutableArray<number> {
 	const priorities: MutableArray<number> = [];
 	for (const { priority } of rules) if (!priorities.includes(priority)) priorities.push(priority);
-	return priorities.sort().reverse();
+	return priorities.sort(compareDescending);
 }
 
 /** A region of the input string claimed by a single rule. */
