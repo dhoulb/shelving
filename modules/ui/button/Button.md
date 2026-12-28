@@ -21,6 +21,8 @@ A clickable styled as a button. Renders an `<a href="">` when given `href`, or a
 - `color=` / `status=` move the tint anchor, so they set the colour of every look. A colourless button stays a neutral grey.
 - `selected` makes a toggle, or a group of buttons such as tabs. `selected={true}` sets `aria-pressed` (or `aria-current` on a link) and gives the button the selected look. `selected={false}` sets `aria-pressed={false}` and adds no style. Leave it `undefined` for a button that is not in a group.
 - Make a group of tabs or filters `plain`, so only the selected one has a fill.
+- `expanded` tells assistive tech if the content that the button opens (such as a popover) is open. It sets `aria-expanded`. `<PopoverButton>` sets it for you.
+- While an async `onClick` runs, the button is disabled and shows a spinner. The label stays in the accessibility tree but is not seen, so the button keeps its name.
 - `small` tightens the padding.
 - `xsmall` also tightens the left and right padding, so it is the same on every side. Use it for a dense row of icons or counts, such as reactions. It has its own hooks for the text size and icon size, so a theme can make it even smaller.
 - A button with an icon has less side padding: halfway between `--button-padding` and `--button-indent`. An icon has empty space inside its own box, so a full indent makes the button look too wide. CSS cannot see if the icon is before or after the text, so both sides change.

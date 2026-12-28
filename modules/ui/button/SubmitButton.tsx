@@ -2,9 +2,12 @@ import type { ReactElement } from "react";
 import { useStore } from "../../react/useStore.js";
 import { requireForm } from "../form/FormContext.js";
 import { LOADING } from "../misc/Icon.js";
-import { getClass } from "../util/css.js";
+import { getClass, getModuleClass } from "../util/css.js";
 import type { ClassProps, OptionalChildProps } from "../util/props.js";
 import { type ButtonVariants, getButtonClass } from "./Button.js";
+import CLICKABLE_CSS from "./Clickable.module.css";
+
+const CLICKABLE_BUSY_CLASS = getModuleClass(CLICKABLE_CSS, "busy");
 
 /**
  * Component props for `<SubmitButton>`, a form submit button.
@@ -20,6 +23,7 @@ export interface SubmitButtonProps extends ButtonVariants, OptionalChildProps, C
 /**
  * Submit button for a form that disables itself and shows a spinner while the form is busy.
  * - Defaults to full-width, solid primary styling and a "Save" label.
+ * - While busy, the label stays in the accessibility tree but is not seen, so the button keeps its name.
  *
  * @returns A `<button type="submit">` element bound to the current form.
  * @example <SubmitButton>Save changes</SubmitButton>
@@ -37,7 +41,14 @@ export function SubmitButton({
 	const busy = useStore(form.busy).value;
 	return (
 		<button type="submit" disabled={busy} className={getClass(getButtonClass({ color, solid, full, ...props }), className)}>
-			{busy ? LOADING : children}
+			{busy ? (
+				<>
+					{LOADING}
+					<span className={CLICKABLE_BUSY_CLASS}>{children}</span>
+				</>
+			) : (
+				children
+			)}
 		</button>
 	);
 }

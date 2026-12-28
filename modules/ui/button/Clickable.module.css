@@ -1,0 +1,16 @@
+@import url("../style/layers.css");
+
+@layer components {
+	/* The label of a busy button: not seen, so the spinner shows alone, but still in the accessibility tree, so the button keeps its name. */
+	.busy {
+		position: absolute;
+		inline-size: 1px;
+		block-size: 1px;
+		margin: -1px;
+		padding: 0;
+		border: 0;
+		overflow: hidden;
+		clip-path: inset(50%);
+		white-space: nowrap;
+	}
+}
