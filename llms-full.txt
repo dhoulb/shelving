@@ -35426,6 +35426,8 @@ Props for `Popover`, a trigger element that reveals floating content.
 Trigger element that reveals a floating popover panel beside it when active or focused.
 - The first `children` node is the trigger; the rest become the popover contents.
 - While open, calls `onClose` when focus leaves the popover or on `Escape`. Focus is never held, so Tab can always move past it.
+- `Escape` on an open popover closes only the popover. It stops the key, so a `<Dialog>` around the popover stays open until the next `Escape`.
+- `onClose` must close the popover. If it does not, the popover stays open and `Escape` never reaches a `<Dialog>` around it.
 - `className` lands on the floating panel rather than the wrapper, since the panel is the surface worth styling.
 
 @todo DH: Would love to use new HTML `popover="auto"` functionality for this but the anchor positioning it needs is not supported everywhere yet.
@@ -35437,6 +35439,8 @@ A trigger with a panel that floats below it. Use it for a short menu or list tha
 - The first child is the trigger, such as a `<Button>` or an input. The other children go in the panel.
 - By default the panel is open when any panel child is truthy. Set `open` to control it yourself.
 - While the panel is open, `onClose()` is called when focus leaves the popover (a tap outside, or Tab past the last control) or the user presses Escape. The popover never holds focus.
+- Escape on an open popover closes only the popover. A `<Dialog>` around it stays open until the user presses Escape again.
+- `onClose()` must close the popover. If it does not, the popover stays open and Escape never reaches a `<Dialog>` around it.
 - The panel is as wide as the popover, and below the trigger. It scrolls when its content is taller than `--popover-height`.
 - `className` goes on the panel, not on the wrapper.
 - `<PopoverButton>` and `<PopoverButtonInput>` add the open and close state for you.
