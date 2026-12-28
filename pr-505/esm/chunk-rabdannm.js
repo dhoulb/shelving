@@ -1,0 +1,2 @@
+var Dd=1e3,_d=1e4,Ld=1e5,un=1e6,Nd=1e9,kd=1e12,N=1e3,Pe=6e4,re=36e5,Le=864e5,Or=6048e5,Ur=2592e6,mn=31536e6,Md=" ",Od=" ",ye=" ",wt=Symbol("shelving/ABORT"),S=Symbol("shelving/NONE"),vt=Symbol("shelving/SKIP"),hi="⋯",Ii="✓",gi="✗",Ti="↑",xi="↓",bi="→",Si="←";
+export{Dd,_d,Ld,un,Nd,kd,N,Pe,re,Le,Or,Ur,mn,Md,Od,ye,wt,S,vt,hi,Ii,gi,Ti,xi,bi,Si};

@@ -1,0 +1,2 @@
+import{he,at,lt}from"./chunk-pa64cnm0.js";import{a}from"./chunk-63729mjq.js";import{Zt,At}from"./chunk-vn3nsdx3.js";class Ar extends At{payload;constructor(o,r,i,s=0){let t=new Zt(o),y=i&&(async(e)=>{if(s>0)await lt(he(s),at(e));let n=t.loading?await lt(t.next,at(e)):t.value;return i(n,e)});super(r,y),this.payload=t,p(this)}async[Symbol.asyncDispose](){await a(this.payload,super[Symbol.asyncDispose]())}}async function p(o){for await(let r of o.payload.next)o.invalidate(),o.refresh()}
+export{Ar};
