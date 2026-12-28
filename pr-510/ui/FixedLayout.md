@@ -4,14 +4,14 @@
 - Import: `import { FixedLayout } from "shelving/ui";`
 
 Layout with no chrome: the whole screen is one content slot.
-- It locks the document and gives a full-height slot inside the safe areas. It does not scroll or centre.
-- Fill the slot with `<Scroll vertical cover>`. Used for e.g. log-in and error screens, and full-screen pages.
+- It gives a slot at least the height of the screen, inside the safe areas, and the document scrolls. It does not centre.
+- With a `<Scroll vertical cover main>` in the slot, it is a fixed frame, and only that box scrolls. Used for e.g. log-in and error screens, and full-screen pages.
 
-A full-viewport layout with no chrome: the whole screen is one content slot. It locks the document, so the page behind never scrolls or rubber-bands, and gives a full-height slot inside the safe areas. Use it for log-in and error screens, and other full-screen pages.
+A full-viewport layout with no chrome: the whole screen is one content slot. It gives a slot at least the height of the screen, inside the safe areas. Use it for log-in and error screens, and other full-screen pages.
 
 **Things to know:**
 
-- It is a frame only. It does not scroll or centre. Fill the slot with `<Scroll vertical cover>`, so the content scrolls inside it.
+- The document scrolls as usual, so a page put straight in the slot scrolls with it. Put a `<Scroll vertical cover main>` in the slot to make it a fixed frame: the main box locks the root (see `<Scroll>`), the layout fills the screen, and only that box scrolls. It does not centre.
 - Centre the content in the page itself, for example with `<Block height="full" middle width="narrow">`: it puts the content in the middle of the screen, and it still scrolls when it is taller.
 - The slot stays clear of the home bar and the rounded screen corners (safe-area insets).
 - The slot goes up to the top of the screen. It sets `--scroll-inset-top` to the notch, so `<Scroll vertical cover>` starts its content below the notch, and the content scrolls up under it.

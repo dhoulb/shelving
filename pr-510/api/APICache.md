@@ -47,3 +47,4 @@ const user = await cache.call(getUser, { id: "abc" });
 - [APICache.invalidateAll()](APICache/invalidateAll.md): Invalidate all stores for an endpoint so the next read of any payload refetches.
 - [APICache.refresh()](APICache/refresh.md): Trigger a refetch on a specific store for an endpoint.
 - [APICache.refreshAll()](APICache/refreshAll.md): Trigger a refetch on all stores for an endpoint.
+- [APICache.refreshWatched()](APICache/refreshWatched.md): Trigger a refetch on every store of every endpoint that something subscribes to now (Store.watched).

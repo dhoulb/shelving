@@ -8,11 +8,11 @@ Go back to a URL, as a back button does.
 - The URL is the root of `stack`: push it at ordinal 0.
 - Else push the URL in place of the top page of `stack`.
 - It works when the app was opened at the current page, so a back button always has somewhere to go.
-- If the browser refuses to go back with the Navigation API, it uses `history.back()`.
+- If the browser does not move (for example it has dropped its oldest entries), it pushes the URL instead.
 - Lowers the on-screen keyboard first (see `_afterKeyboard()`).
 
 ## Signatures
 
 ```ts
-back(possible: PossibleURL, stack: AbsolutePath | null = this._stack): void
+back(possible: PossibleURL, stack: AbsolutePath | null = this._state.stack): void
 ```

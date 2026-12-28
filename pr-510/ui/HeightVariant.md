@@ -11,20 +11,5 @@ Enumerated height selectable via the `height` variant prop.
 ## Signatures
 
 ```ts
-| "full"
-	| "1x"
-	| "2x"
-	| "3x"
-	| "4x"
-	| "5x"
-	| "6x"
-	| "7x"
-	| "8x"
-	| "10x"
-	| "12x"
-	| "16x"
-	| "20x"
-	| "24x"
-	| "28x"
-	| "32x"
+"full" | "1x" | "2x" | "3x" | "4x" | "5x" | "6x" | "7x" | "8x" | "10x" | "12x" | "16x" | "20x" | "24x" | "28x" | "32x"
 ```

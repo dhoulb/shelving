@@ -48,6 +48,8 @@ await provider.addItem(BASICS_COLLECTION, basic1);
 
 `testSQLMigrator()` checks a `SQLMigrator` against its real database. It checks that the fixture tables need no changes, then makes a table and changes it with three versions of a collection (add, drop and change columns), and checks that the provider can still read and write it.
 
+`testDBJoins()` filters through each kind of join on a provider and on a `MemoryDBProvider`, and compares the results. The provider needs a table for each of `JOIN_COLLECTIONS`.
+
 `testDBDifferential()` runs the same seeded random operations against a provider and against a reference `MemoryDBProvider`, and fails at the first difference in a result, an error, or the stored items. A failure names the seed and lists the operations, so you can run it again. Use `check` to compare more state (for example a provider rebuilt from its backing store), and `wrap` to run each operation in a transaction.
 
 ```ts
@@ -79,6 +81,7 @@ expectOrderedItems(results, ["basic1", "basic2", "basic3"]);
 ## Functions
 
 - [testDBDifferential()](test/testDBDifferential.md): Register a differential test that runs the same random operations against a provider and against a reference MemoryDBProvider, and fails at the first difference.
+- [testDBJoins()](test/testDBJoins.md): Register tests that filter through joins on a provider, and check that it gives the same result as MemoryDBProvider.
 - [testDBProvider()](test/testDBProvider.md): Register the universal DBProvider contract test suite against a provider, so every backend proves the same behaviour.
 - [testSQLMigrator()](test/testSQLMigrator.md): Register the SQLMigrator contract test suite against a migrator and its real database.
 - [expectUnorderedItems()](test/expectUnorderedItems.md): Assert that a set of Item objects has exactly the expected .id values, in any order.
@@ -124,4 +127,5 @@ expectOrderedItems(results, ["basic1", "basic2", "basic3"]);
 - [person5](test/person5.md): Test person fixture: Terry Times, born 1964-08-01.
 - [people](test/people.md): Ordered array of all five test person fixtures (person1 through person5).
 - [PEOPLE_COLLECTION](test/PEOPLE_COLLECTION.md): Collection of PersonData items keyed by string id, for testing database providers.
+- [JOIN_COLLECTIONS](test/JOIN_COLLECTIONS.md): The collections that testDBJoins() needs a table for.
 - [EXPECT_PROMISELIKE](test/EXPECT_PROMISELIKE.md): Asymmetric matcher that expects an object matching PromiseLike (i.e. has a .then() method).

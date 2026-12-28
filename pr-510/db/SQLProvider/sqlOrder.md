@@ -5,6 +5,7 @@
 
 Define an SQL fragment for an `ORDER BY` clause, e.g. ` ORDER BY "a" ASC, "b" DESC`.
 - Returns an empty fragment when the query has no orders.
+- A nearest sort (`key~`) sorts with `sqlNearest()`.
 - Nested keys (multi-segment) throw `UnsupportedError`.
 
 ## Signatures

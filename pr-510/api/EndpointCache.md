@@ -50,3 +50,4 @@ const user = await cache.call({ id: "abc" });
 - [EndpointCache.invalidateAll()](EndpointCache/invalidateAll.md): Invalidate all stores so the next read of any payload refetches.
 - [EndpointCache.refresh()](EndpointCache/refresh.md): Trigger a refetch on a specific store.
 - [EndpointCache.refreshAll()](EndpointCache/refreshAll.md): Trigger a refetch on all stores.
+- [EndpointCache.refreshWatched()](EndpointCache/refreshWatched.md): Trigger a refetch on every store that something subscribes to now (Store.watched), for example the stores the page on screen shows.

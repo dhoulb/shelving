@@ -51,6 +51,7 @@ const table = provider.getTable(users);
 - [MemoryTable.setItem()](MemoryTable/setItem.md): Set (insert or overwrite) an item by its id.
 - [MemoryTable.setItemSequence()](MemoryTable/setItemSequence.md): Mirror an async sequence of item values into this table, passing each value through.
 - [MemoryTable.updateItem()](MemoryTable/updateItem.md): Apply partial updates to an existing item by its id.
+- [MemoryTable.upsertItem()](MemoryTable/upsertItem.md): Apply partial updates to an item by its id, or create it from data with the updates applied when it is missing.
 - [MemoryTable.deleteItem()](MemoryTable/deleteItem.md): Delete an item by its id.
 - [MemoryTable.invalidateItem()](MemoryTable/invalidateItem.md): Invalidate an item, so the table no longer knows anything about it.
 - [MemoryTable.countQuery()](MemoryTable/countQuery.md): Count the items in this table matching an optional query.

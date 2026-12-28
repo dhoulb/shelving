@@ -42,6 +42,23 @@ function requirePositive(n: number): number {
 
 `RequestError` has named subclasses for common HTTP status codes: `UnauthorizedError` (401), `ForbiddenError` (403), `NotFoundError` (404), `MethodNotAllowedError` (405), and `UnprocessableError` (422).
 
+## Standard messages
+
+`STATUS_MESSAGES` holds a short message for each common HTTP status code, written to show to people as it is. `RequestError`, its subclasses and `ResponseError` use it as their default message, and `getStatusMessage()` looks one up. A server error (5xx), or any code with no message, says "Unknown server error". `NetworkError` says "No network connection". The API client providers fill in the same messages for a failed response with no message of its own, so an app shows the same words for the same failure everywhere.
+
+| Code           | Message              |
+| -------------- | -------------------- |
+| 400            | Invalid request      |
+| 401            | Not signed in        |
+| 403            | Not allowed          |
+| 404            | Not found            |
+| 405            | Method not allowed   |
+| 409            | Already exists       |
+| 413            | Too big              |
+| 422            | Invalid data         |
+| 429            | Too many requests    |
+| 5xx, any other | Unknown server error |
+
 See each class's own page for focused usage examples.
 
 ## Usage
@@ -79,6 +96,7 @@ try {
 ## Functions
 
 - [setBaseErrorOptions()](error/setBaseErrorOptions.md): Apply BaseErrorOptions to an error instance by copying contextual fields onto it and trimming its stack.
+- [getStatusMessage()](error/getStatusMessage.md): Get the standard message for an HTTP status code from STATUS_MESSAGES.
 
 ## Classes
 
@@ -100,3 +118,7 @@ try {
 
 - [BaseErrorOptions](error/BaseErrorOptions.md): Options for BaseError that provide additional helpful error functionality.
 - [BaseError](error/BaseError.md): An Error that provides additional helpful functionality.
+
+## Constants
+
+- [STATUS_MESSAGES](error/STATUS_MESSAGES.md): Standard messages for HTTP status codes, short enough to show to people as they are.

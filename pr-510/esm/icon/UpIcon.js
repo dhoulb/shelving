@@ -1,1 +1,1 @@
-import{os}from"../chunk-v75yfcer.js";export{os as UpIcon};
+import{Ea}from"../chunk-k3y1d109.js";export{Ea as UpIcon};

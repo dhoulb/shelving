@@ -10,20 +10,20 @@ Sugar factory for `ArraySchema`.
 ## Signatures
 
 ```ts
-ARRAY(items: Schema<T>): ArraySchema<T>
+ARRAY(items: S): ArraySchema<ValidatorType<S>> & { readonly items: S }
 ```
 
 ## Parameters
 
 | Param | Type | Description |
 | --- | --- | --- |
-| `items` | `Schema<T>` | Schema every item in the array must conform to. |
+| `items` | `S` | Schema every item in the array must conform to. |
 
 ## Returns
 
 | Type | Description |
 | --- | --- |
-| `ArraySchema<T>` |  |
+| `ArraySchema<ValidatorType<S>> & { readonly items: S }` |  |
 
 ## Examples
 

@@ -10,20 +10,20 @@ Sugar factory for `NullableSchema`.
 ## Signatures
 
 ```ts
-NULLABLE(source: Schema<T>): NullableSchema<T>
+NULLABLE(source: S): NullableSchema<ValidatorType<S>> & { readonly source: S }
 ```
 
 ## Parameters
 
 | Param | Type | Description |
 | --- | --- | --- |
-| `source` | `Schema<T>` | Source schema to wrap. |
+| `source` | `S` | Source schema to wrap. |
 
 ## Returns
 
 | Type | Description |
 | --- | --- |
-| `NullableSchema<T>` |  |
+| `NullableSchema<ValidatorType<S>> & { readonly source: S }` |  |
 
 ## Examples
 

@@ -137,7 +137,7 @@ QUERY(PERSON).validate({ "address.street": "Main" }); // throws "address.street:
 - [EntitySchema](schema/EntitySchema.md): Schema that validates an Entity string combining a type and ID, e.g. challenge:a1b2c3.
 - [FileSchema](schema/FileSchema.md): Schema that validates a file name matching one or more extensions.
 - [ImageSchema](schema/ImageSchema.md): Schema that validates the file name of an image.
-- [KeySchema](schema/KeySchema.md): Schema that validates a database key string, stripping any non-alphanumeric characters.
+- [KeySchema](schema/KeySchema.md): Schema that validates a key string, stripping any non-alphanumeric characters.
 - [MediaSchema](schema/MediaSchema.md): Schema that validates the file name of an image or a video.
 - [NullableSchema](schema/NullableSchema.md): Schema that wraps a source schema and additionally allows null.
 - [NumberSchema](schema/NumberSchema.md): Schema that defines a valid number.
@@ -230,8 +230,6 @@ QUERY(PERSON).validate({ "address.street": "Main" }); // throws "address.street:
 - [NULLABLE_FILE](schema/NULLABLE_FILE.md): Sugar instance allowing a FILE or null. Equivalent to NULLABLE(FILE).
 - [IMAGE](schema/IMAGE.md): Sugar instance of ImageSchema for an image file name, e.g. photo.jpg. Equivalent to new ImageSchema({}).
 - [NULLABLE_IMAGE](schema/NULLABLE_IMAGE.md): Sugar instance allowing an IMAGE or null. Equivalent to NULLABLE(IMAGE).
-- [KEY](schema/KEY.md): Sugar instance of KeySchema for a database key. Equivalent to new KeySchema({ title: "ID" }).
-- [NULLABLE_KEY](schema/NULLABLE_KEY.md): Sugar instance allowing a KEY or null. Equivalent to NULLABLE(KEY).
 - [MEDIA](schema/MEDIA.md): Sugar instance of MediaSchema for an image or video file name, e.g. photo.jpg. Equivalent to new MediaSchema({}).
 - [NULLABLE_MEDIA](schema/NULLABLE_MEDIA.md): Sugar instance allowing a MEDIA or null. Equivalent to NULLABLE(MEDIA).
 - [NUMBER](schema/NUMBER.md): Sugar instance of NumberSchema for an unconstrained number. Equivalent to new NumberSchema({ title: "Number" }).

@@ -1,1 +1,1 @@
-import{as}from"../chunk-y3y7k0fh.js";export{as as SuccessIcon};
+import{ga}from"../chunk-ae345gtf.js";export{ga as SuccessIcon};

@@ -95,6 +95,7 @@ assertNot(value, null); // asserts value !== null, narrows type
 - [isInArray()](equal/isInArray.md): Is unknown value left in array right?
 - [notInArray()](equal/notInArray.md): Is unknown value left not in array right?
 - [isArrayWith()](equal/isArrayWith.md): Is unknown value left an array that includes right?
+- [isArrayWithAny()](equal/isArrayWithAny.md): Is unknown value left an array that includes any item of right?
 - [notArrayWith()](equal/notArrayWith.md): Is unknown value left not an array, or an array that does not include right?
 - [isObjectEqual()](equal/isObjectEqual.md): Are two objects equal based on their own props?
 - [isObjectMatch()](equal/isObjectMatch.md): Are two objects partially equal based on their own props?

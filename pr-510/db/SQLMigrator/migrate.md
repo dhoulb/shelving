@@ -3,10 +3,10 @@
 - Kind: method
 - Member of: `SQLMigrator`
 
-Run each statement from `getMigrations()` against the provider in order.
+Run each statement from `getMigrations()` against the provider in order, except the statements that are `held`.
 
 ## Signatures
 
 ```ts
-migrate(...collections: Collections): Promise<void>
+migrate(...declarations: ImmutableArray<DBDeclaration>): Promise<void>
 ```
