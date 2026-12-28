@@ -29,8 +29,9 @@ Layouts do not include a cache. The app composes it, so it can also choose the t
 
 - The page you leave is hidden, so the element that had focus (often the link you clicked) is lost. So after each move to another page, the cache moves focus into the new page. A screen reader then reads the new page, and the keyboard starts there.
 - After a back, focus goes back to the element that had focus when you left the page, if it is still there and visible. For example, the sidebar link you clicked.
-- After a forward or a tab switch, focus goes to the page's first visible `<h1>`. Use `<Title>` for the page title, so each page has one. The `<h1>` gets `tabindex="-1"`, so it can take focus. It shows a focus ring only for `:focus-visible`.
-- If the page has no `<h1>` yet (for example it still shows a `<Suspense>` fallback while its data loads), the cache waits up to 10 seconds for one. It stops waiting when anything takes focus, for example the user or the page itself.
+- After a forward, a tab switch or a `NavigationSequence.redirect()`, focus goes to the page's first visible `<h1>`. Use `<Title>` for the page title, so each page has one. The `<h1>` gets `tabindex="-1"`, so it can take focus. It shows a focus ring only for `:focus-visible`.
+- If the page has no `<h1>` yet (for example an inner `<Loader>` still shows its fallback while its data loads), the cache waits up to 10 seconds for one. It stops waiting when anything takes focus, for example the user or the page itself.
+- A swipe (`<BackSwipe>`, `<ForwardSwipe>`) moves focus when it shows the page, like a back or forward. A cancelled swipe gives focus back to the element that had it.
 - Focus uses `preventScroll`, so each page keeps its scroll position.
 - Focus does not move on the first page, on a replace, on a change of the `#hash` only, or when the new page took focus itself. So an `autoFocus` input in the new page keeps focus.
 - A page with no `<h1>` keeps focus where it is.
