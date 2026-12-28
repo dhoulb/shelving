@@ -17156,7 +17156,7 @@ Options for `DateSchema`.
 | `min` | `Nullish<PossibleDate>` | Earliest allowed date (`null` for no bound). Read only. Optional. |
 | `max` | `Nullish<PossibleDate>` | Latest allowed date (`null` for no bound). Read only. Optional. |
 | `input` | `DateInputType \| undefined` | HTML `<input />` `type=""` hint for downstream UIs. Read only. Defaults to `"date"`. |
-| `step` | `number \| undefined` | Rounding step (in milliseconds, because that's the base unit for time). - E.g. `1000 * 60` will round to the nearest minute. - Note: HTML `<input>` `step` attributes are in _seconds_, so you may need to convert units. Read only. Optional. |
+| `step` | `number \| undefined` | Rounding step (in milliseconds, because that's the base unit for time). - E.g. `1000 * 60` will round to the nearest minute. - `DateSchema` and `TimeSchema` round in local time (a day step rounds to local midnight). `DateTimeSchema` rounds in UTC. - Note: HTML `<input>` `step` attributes are in _seconds_, so you may need to convert units. Read only. Optional. |
 
 
 ---
@@ -17187,7 +17187,7 @@ new DateSchema({ one = "date", min, max, value, input = "date", step, ...options
 | `.min` | `Nullish<PossibleDate>` | Earliest allowed date (`null` for no bound). Read only. Optional. |
 | `.max` | `Nullish<PossibleDate>` | Latest allowed date (`null` for no bound). Read only. Optional. |
 | `.input` | `DateInputType \| undefined` | HTML `<input />` `type=""` hint for downstream UIs. Read only. Defaults to `"date"`. |
-| `.step` | `number \| undefined` | Rounding step (in milliseconds, because that's the base unit for time). - E.g. `1000 * 60` will round to the nearest minute. - Note: HTML `<input>` `step` attributes are in _seconds_, so you may need to convert units. Read only. Optional. |
+| `.step` | `number \| undefined` | Rounding step (in milliseconds, because that's the base unit for time). - E.g. `1000 * 60` will round to the nearest minute. - `DateSchema` and `TimeSchema` round in local time (a day step rounds to local midnight). `DateTimeSchema` rounds in UTC. - Note: HTML `<input>` `step` attributes are in _seconds_, so you may need to convert units. Read only. Optional. |
 
 ## Returns
 
@@ -17275,6 +17275,7 @@ NULLABLE_DATE.validate(null) // null
 Schema that defines a valid UTC datetime in ISO 8601 format, e.g. `2005-09-12T18:15:00.000Z`.
 
 - The date includes the `Z` suffix to indicate UTC time, this ensures consistent transfer of the date between client and server.
+- A date-only string (e.g. `"2005-09-12"`) is read as UTC midnight, so it gives the same instant on a client and a server in any time zone. A datetime string without a zone (e.g. `"2005-09-12T18:15"`, the value of `<input type="datetime-local">`) is read in the local time zone.
 - If you wish to define an _abstract_ date without a timezone, e.g. a birthday or anniversary, use `DateSchema` instead.
 - If you wish to define an _abstract_ time without a timezone, e.g. a daily alarm, use `TimeSchema` instead.
 
@@ -17293,7 +17294,7 @@ new DateTimeSchema({ one = "time", title = "Time", input = "datetime-local", ...
 | `.min` | `Nullish<PossibleDate>` | Earliest allowed date (`null` for no bound). Read only. Optional. |
 | `.max` | `Nullish<PossibleDate>` | Latest allowed date (`null` for no bound). Read only. Optional. |
 | `.input` | `DateInputType \| undefined` | HTML `<input />` `type=""` hint for downstream UIs. Read only. Defaults to `"date"`. |
-| `.step` | `number \| undefined` | Rounding step (in milliseconds, because that's the base unit for time). - E.g. `1000 * 60` will round to the nearest minute. - Note: HTML `<input>` `step` attributes are in _seconds_, so you may need to convert units. Read only. Optional. |
+| `.step` | `number \| undefined` | Rounding step (in milliseconds, because that's the base unit for time). - E.g. `1000 * 60` will round to the nearest minute. - `DateSchema` and `TimeSchema` round in local time (a day step rounds to local midnight). `DateTimeSchema` rounds in UTC. - Note: HTML `<input>` `step` attributes are in _seconds_, so you may need to convert units. Read only. Optional. |
 
 ## Returns
 
@@ -19622,7 +19623,7 @@ new TimeSchema({ one = "time", title = "Time", input = "time", ...options }: Dat
 | `.min` | `Nullish<PossibleDate>` | Earliest allowed date (`null` for no bound). Read only. Optional. |
 | `.max` | `Nullish<PossibleDate>` | Latest allowed date (`null` for no bound). Read only. Optional. |
 | `.input` | `DateInputType \| undefined` | HTML `<input />` `type=""` hint for downstream UIs. Read only. Defaults to `"date"`. |
-| `.step` | `number \| undefined` | Rounding step (in milliseconds, because that's the base unit for time). - E.g. `1000 * 60` will round to the nearest minute. - Note: HTML `<input>` `step` attributes are in _seconds_, so you may need to convert units. Read only. Optional. |
+| `.step` | `number \| undefined` | Rounding step (in milliseconds, because that's the base unit for time). - E.g. `1000 * 60` will round to the nearest minute. - `DateSchema` and `TimeSchema` round in local time (a day step rounds to local midnight). `DateTimeSchema` rounds in UTC. - Note: HTML `<input>` `step` attributes are in _seconds_, so you may need to convert units. Read only. Optional. |
 
 ## Returns
 
@@ -53264,6 +53265,8 @@ getDataProp(data: Data, path: string | Segments): unknown
 Parse, validate, format, and manipulate dates. The central idea is `PossibleDate` — a value that _could_ be a date — which the helpers accept everywhere so you rarely need to call `new Date()` yourself.
 
 - `getDate()` accepts `Date`, number (ms since epoch), date/time strings, and the convenience strings `"now"`, `"today"`, `"tomorrow"`, `"yesterday"`.
+- A date-only string (`"2024-03-15"`, `"2024-03"`, or `"2024"`) is read as **local midnight**, not UTC midnight, so the date is the same in every time zone. A string with a time or a zone (`"2024-03-15T18:30:00Z"`) is read by `new Date()` as before. A day past the end of the month rolls over (`"2019-02-30"` is 2 March, in every browser). An expanded-year string (`"+002024-03-15"`) still goes to `new Date()`, which reads it as UTC midnight.
+- `DateTimeSchema` is the exception: it reads a date-only string as **UTC midnight**, so a browser and a server store the same instant.
 - All string output is **local time**, not UTC — `getDateString()` produces `"2015-09-12"`, not an ISO UTC string.
 - Invalid `Date` objects (e.g. `new Date("blah")`) are treated the same as missing values — `isDate()` returns `false`, `getDate` returns `undefined`.
 - `addMonths()` and `addYears()` clamp to the end of the month to avoid JavaScript's rollover behaviour (e.g. adding one month to 31 August gives 30 September, not 1 October).
@@ -53306,7 +53309,7 @@ requireDateString("2024-01-01"); // "2024-01-01"
 ```ts
 import { getTimestamp, requireTimestamp } from "shelving/util";
 
-getTimestamp("2024-01-01"); // 1704067200000 (ms since epoch)
+getTimestamp("2024-01-01"); // ms since epoch at local midnight (1704067200000 in UTC)
 requireTimestamp("now"); // current time in ms
 ```
 
@@ -53488,7 +53491,7 @@ getDate(value: unknown): Date | undefined
 
 | Param | Type | Description |
 | --- | --- | --- |
-| `value` | `unknown` | Any value that we want to parse as a valid date (defaults to `undefined`). - `Date` instance returns unchanged (BUT if the date isn't valid, `undefined` is returned). - `null` or `undefined` or `""` empty string returns `undefined` - The string `"now"` returns the current date (e.g. `new Date()`). - The string `"today"` returns the current date at midnight (e.g. `getMidnight()`). - The string `"tomorrow"` returns tomorrow's date at midnight (e.g. `addDays(getMidnight(), 1)`). - The string `"yesterday"` returns yesterday's date at midnight (e.g. `addDays(getMidnight(), 1)`). - Date strings (e.g. `"2003-09-12"` or `"2003 feb 20:09"`) return the corresponding date (using the user's current locale). - Time strings (e.g. `"18:32"` or `"23:59:59.999"`) return today's date at that time (using the user's current locale). - Numbers are return the corresponding date (using `new Date(number)`, i.e. milliseconds since 01/01/1970). - Anything else returns `undefined` |
+| `value` | `unknown` | Any value that we want to parse as a valid date (defaults to `undefined`). - `Date` instance returns unchanged (BUT if the date isn't valid, `undefined` is returned). - `null` or `undefined` or `""` empty string returns `undefined` - The string `"now"` returns the current date (e.g. `new Date()`). - The string `"today"` returns the current date at midnight (e.g. `getMidnight()`). - The string `"tomorrow"` returns tomorrow's date at midnight (e.g. `addDays(getMidnight(), 1)`). - The string `"yesterday"` returns yesterday's date at midnight (e.g. `addDays(getMidnight(), 1)`). - Date-only strings (`"2003-09-12"`, `"2003-09"`, or `"2003"`) return midnight of that date in the local time zone, so the date stays the same in every time zone. A day past the end of the month rolls over (`"2019-02-30"` is 2 March). An expanded-year string (`"+002003-09-12"`) is not a date-only string here, so `new Date()` reads it as UTC midnight. - Other date strings (e.g. `"2003-09-12T18:30:00Z"` or `"2003 feb 20:09"`) return the corresponding date (using `new Date(string)`). - Time strings (e.g. `"18:32"` or `"23:59:59.999"`) return today's date at that time (in the local time zone). - Numbers are return the corresponding date (using `new Date(number)`, i.e. milliseconds since 01/01/1970). - Anything else returns `undefined` |
 
 ## Returns
 
