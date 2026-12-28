@@ -3392,6 +3392,8 @@ new JSONAPIProvider<P, R>()
 
 Provider that logs fetches to the console to keep useful request/response logs in production.
 - Defaults to logging requests, responses, and errors via the `log` utilities; each can be overridden.
+- The default logs hide the values of four headers: `Authorization`, `Proxy-Authorization`, `Cookie`, and `Set-Cookie`. Other secret headers (for example `X-API-Key`) are not hidden.
+- The default logs show request and response bodies in full. Bodies can hold personal data, so pass your own callbacks if your logs must not keep it.
 
 A wrapping provider that logs requests, responses, and errors. `LoggingAPIProvider` is production-safe — it logs concise lines rather than full bodies (use `DebugAPIProvider` for verbose development output).
 
@@ -54288,6 +54290,7 @@ Convert any JavaScript value to a readable debug string. Use these when building
 - `debug()` dispatches to the specialised helpers below based on the value's type; pass a `depth` argument to control how deeply nested structures are expanded (default `1`).
 - `debugFullRequest()` and `debugFullResponse()` are async because they read the body stream; they clone the message first so the original remains usable.
 - Body reads are capped at 64 KB — larger bodies are truncated with a `[truncated at N bytes]` note.
+- `debugHeaders()` shows the values of exactly four headers as `[redacted]`: `Authorization`, `Proxy-Authorization`, `Cookie`, and `Set-Cookie`. `debug()` with a `Headers` object, `debugFullRequest()`, and `debugFullResponse()` do the same. Other secret headers (for example `X-API-Key`) are not hidden, and bodies are not redacted, so they can still hold personal data.
 
 ## Usage
 
@@ -54396,6 +54399,7 @@ debugString(value: string): string
 
 Convert a set of `Headers` into a debug string.
 - One `key: value` pair per line.
+- Hides the values of `Authorization`, `Proxy-Authorization`, `Cookie`, and `Set-Cookie` as `[redacted]`, so tokens and session IDs do not go into logs. Other secret headers (for example `X-API-Key`) are not hidden.
 
 ## Signatures
 
@@ -61174,6 +61178,7 @@ Typed utilities for building and parsing `Request` and `Response` objects using 
 - `GET` and `HEAD` requests cannot carry a body. Pass a `Data` object as the payload and it becomes `?query` params; anything else throws `RequiredError`.
 - `getErrorResponse()` never leaks error details by default — pass `debug: true` only in development.
 - `mergeRequestOptions()` merges headers by key and combines two `AbortSignal`s so either one cancels the request.
+- `RequestOptions` accepts `priority`. Pass `priority: "low"` for background requests such as analytics or prefetch. Browsers without fetch priority ignore it.
 
 ## Usage
 
@@ -61781,13 +61786,24 @@ ImmutableDictionary<string>
 - Import: `import { RequestOptions } from "shelving/util/http";`
 
 Configurable options for endpoint requests.
+- Set `priority: "low"` for background requests (analytics, prefetch) so they do not slow down requests the user waits for. Browsers without fetch priority ignore it.
 
 ## Signatures
 
 ```ts
 Pick<
 	RequestInit,
-	"cache" | "credentials" | "headers" | "integrity" | "keepalive" | "mode" | "redirect" | "referrer" | "referrerPolicy" | "signal"
+	| "cache"
+	| "credentials"
+	| "headers"
+	| "integrity"
+	| "keepalive"
+	| "mode"
+	| "priority"
+	| "redirect"
+	| "referrer"
+	| "referrerPolicy"
+	| "signal"
 >
 ```
 
