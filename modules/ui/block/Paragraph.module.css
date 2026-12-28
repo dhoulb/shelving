@@ -13,5 +13,8 @@
 	.paragraph {
 		/* Box */
 		margin-block: var(--paragraph-space);
+
+		/* Text: avoid one short word alone on the last line. The longhand keeps the wrap mode that the element inherits. */
+		text-wrap-style: pretty;
 	}
 }

@@ -6,6 +6,7 @@ A collapsible panel. The title is always visible. The content shows when the use
 
 - Trims the outer margins of its first and last children, so its padding is not doubled. Set `trim={false}` to keep them.
 - A chevron on the right of the title points down when the panel is closed and up when it is open.
+- When the user asks for reduced motion (`prefers-reduced-motion: reduce`), the panel does not grow or shrink and the chevron does not turn. The content only fades in and out, in `--duration-fast`.
 - The panel animates to its true height where the browser supports `interpolate-size` and `::details-content`. Other browsers open it at once.
 - Give sibling panels the same `name` to make them open exclusively: when one opens, the others close.
 - Two or more panels next to each other get a divider line between them.
@@ -53,15 +54,15 @@ import { Details, Paragraph } from "shelving/ui";
 
 Override these hooks at `:root`. The tint hooks (`--details-border`, `--details-marker-color`, `--details-icon-color`) are declared again in every tint scope, so override them at `:root, .tint`.
 
-| Variable                 | Styles                                                          | Default                            |
-| ------------------------ | --------------------------------------------------------------- | ---------------------------------- |
-| `--details-space`        | Outer block margin, and the padding above a divider             | `var(--space-paragraph)` (16px)    |
-| `--details-border`       | Divider colour between panels next to each other                | `var(--tint-90)`                   |
-| `--details-stroke`       | Divider width                                                   | `var(--stroke-normal)` (1px)       |
-| `--details-marker-color` | Colour of the browser's marker on a raw `<details>` in `.prose` | `var(--tint-80)`                   |
-| `--details-radius`       | Corner radius of the title's focus ring                         | `var(--radius-xsmall)` (8px)       |
-| `--details-icon-color`   | Chevron colour                                                  | `var(--tint-50)`                   |
-| `--details-transition`   | Open/close animation and chevron turn                           | `all var(--duration-fast)` (150ms) |
-| `--details-gap`          | Space between the title and the content                         | `var(--space-paragraph)` (16px)    |
+| Variable                 | Styles                                                           | Default                            |
+| ------------------------ | ---------------------------------------------------------------- | ---------------------------------- |
+| `--details-space`        | Outer block margin, and the padding above a divider              | `var(--space-paragraph)` (16px)    |
+| `--details-border`       | Divider colour between panels next to each other                 | `var(--tint-90)`                   |
+| `--details-stroke`       | Divider width                                                    | `var(--stroke-normal)` (1px)       |
+| `--details-marker-color` | Colour of the browser's marker on a raw `<details>` in `.prose`  | `var(--tint-80)`                   |
+| `--details-radius`       | Corner radius of the title's focus ring                          | `var(--radius-xsmall)` (8px)       |
+| `--details-icon-color`   | Chevron colour                                                   | `var(--tint-50)`                   |
+| `--details-transition`   | Open/close animation and chevron turn (not under reduced motion) | `all var(--duration-fast)` (150ms) |
+| `--details-gap`          | Space between the title and the content                          | `var(--space-paragraph)` (16px)    |
 
 **Global tokens it reads:** the tint ladder `--tint-50` / `--tint-80` / `--tint-90`, plus `--space-paragraph`, `--space-normal`, `--radius-xsmall`, `--stroke-normal`, `--stroke-focus`, `--color-focus`, `--duration-fast` and `--size-icon` (chevron size, from `getFlexClass`).

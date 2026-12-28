@@ -28,12 +28,15 @@
 		margin-block: var(--list-space);
 
 		/* Text */
-		text-align: left;
+		text-align: start;
 
 		/* Items stay in normal flow, so the margin of an item merges with the margin of a `<p>` inside it. */
 		> li {
 			display: list-item;
 			margin-block: var(--list-item-space);
+
+			/* Text: avoid one short word alone on the last line. The longhand keeps the wrap mode that the item inherits. */
+			text-wrap-style: pretty;
 		}
 
 		li::marker {
