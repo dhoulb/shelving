@@ -2,6 +2,7 @@ import type { ImmutableArray } from "../util/array.js";
 import { getUniqueArray, isArray } from "../util/array.js";
 import { formatArray } from "../util/format.js";
 import { validateArray } from "../util/validate.js";
+import type { ValidatorType } from "../util/validate.js";
 import type { SchemaOptions } from "./Schema.js";
 import { Schema } from "./Schema.js";
 
@@ -106,6 +107,8 @@ export class ArraySchema<T> extends Schema<ImmutableArray<T>> {
  * @example ARRAY(NUMBER) // ArraySchema<number>
  * @see https://shelving.cc/schema/ARRAY
  */
-export function ARRAY<T>(items: Schema<T>): ArraySchema<T> {
-	return new ArraySchema({ items });
+export function ARRAY<S extends Schema<unknown>>(items: S): ArraySchema<ValidatorType<S>> & { readonly items: S } {
+	return new ArraySchema<ValidatorType<S>>({ items: items as Schema<ValidatorType<S>> }) as ArraySchema<ValidatorType<S>> & {
+		readonly items: S;
+	}; // `as` needed: the type keeps the exact items schema, so types can read through it (e.g. to an `IdentifierSchema`).
 }

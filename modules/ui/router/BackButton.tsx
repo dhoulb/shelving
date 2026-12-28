@@ -20,7 +20,7 @@ export interface BackButtonProps extends Omit<ButtonProps, "href" | "onClick"> {
 /**
  * Back button for the current stack.
  * - Goes back to the page before this one in the current stack, wherever you came from.
- * - Goes to `href` when the stack has no page before this one: the app was opened at this page, or the browser has no Navigation API.
+ * - Goes to `href` when the stack has no page before this one: for example, a floating page that the app was opened at.
  * - Renders nothing when the stack has no page before this one and there is no `href` (for example, at the root of a stack).
  * - It is a plain link with `className="back"`, so it slides back, and it works in a server render and with a middle-click.
  *

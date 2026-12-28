@@ -1,4 +1,5 @@
 import { AVOID_REFRESH } from "../../store/FetchStore.js";
+import { awaitValues } from "../../util/async.js";
 import { awaitDispose } from "../../util/dispose.js";
 import { setMapItem } from "../../util/map.js";
 import type { Endpoint } from "../endpoint/Endpoint.js";
@@ -112,6 +113,19 @@ export class APICache<P, R> implements AsyncDisposable {
 	 */
 	async refreshAll<PP extends P, RR extends R>(endpoint: Endpoint<PP, RR>, maxAge?: number): Promise<void> {
 		await this._get(endpoint)?.refreshAll(maxAge);
+	}
+
+	/**
+	 * Trigger a refetch on every store of every endpoint that something subscribes to now (`Store.watched`).
+	 * - Use it for pull to refresh: it loads again what the page on screen shows, and nothing else.
+	 *
+	 * @param maxAge The maximum age in milliseconds before a refetch is triggered.
+	 * @returns A promise that resolves when every refetch settles.
+	 * @example await cache.refreshWatched()
+	 * @see https://shelving.cc/api/APICache/refreshWatched
+	 */
+	async refreshWatched(maxAge?: number): Promise<void> {
+		await awaitValues(...this._endpoints.values().map(cache => cache.refreshWatched(maxAge)));
 	}
 
 	// Implement `AsyncDisposable`

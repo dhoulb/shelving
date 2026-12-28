@@ -15,6 +15,7 @@ const LIST_USERS_ARRAY = GET("/array", DATA({}), ARRAY(USERS.item));
 const MY_SQUADS = GET("/squad/me", DATA({}), DATA({ squads: SQUADS.queryItems, users: USERS.items }));
 const FIND_USERS = GET("/find/user", DATA({ name: STRING }), USERS.queryItems);
 const FIND_FIRST_USER = GET("/first/user", DATA({ name: STRING }), USERS.queryItems);
+const FIND_EACH_USER = GET("/each/user", DATA({}), DATA({ found: ARRAY(USERS.queryItems) }));
 
 function _setup() {
 	const db = new MemoryDBProvider<string>();
@@ -27,6 +28,12 @@ function _setup() {
 				LIST_USERS_ARRAY.handler(() => [dave, ada]),
 				MY_SQUADS.handler(() => ({ squads: { query: { title: "Reds" }, items: [reds] }, users: [dave] })),
 				FIND_USERS.handler(({ name }) => ({ query: { name }, items: server.getTable(USERS).getQuery({ name }) })),
+				FIND_EACH_USER.handler(() => ({
+					found: [
+						{ query: { name: "Dave" }, items: [dave] },
+						{ query: { name: "Zed" }, items: [] },
+					],
+				})),
 				FIND_FIRST_USER.handler(({ name }) => {
 					const query = { name, $order: "id", $limit: 1 } as const;
 					return { query, items: server.getTable(USERS).getQuery(query) };
@@ -61,6 +68,15 @@ describe("HydratingAPIProvider", () => {
 		const { api, users } = _setup();
 		expect(await api.call(LIST_USERS_ARRAY, {})).toEqual([dave, ada]);
 		expect(users.getQuery()).toEqual([]);
+	});
+	test("an ARRAY() of query items hydrates each one, and marks each query as loaded", async () => {
+		const { api, users } = _setup();
+		users.setItem("old", { id: "old", name: "Zed" });
+		await api.call(FIND_EACH_USER, {});
+		expect(users.getItem("dave")).toEqual(dave);
+		expect(users.getQueryTime({ name: "Dave" })).toBeNumber();
+		expect(users.getQueryTime({ name: "Zed" })).toBeNumber();
+		expect(users.getItem("old")).toBe(undefined); // Its query had no `$limit`, so the item not in the result is out of date.
 	});
 	test("a data result hydrates each prop, and marks the query of query items as loaded", async () => {
 		const { api, users, squads } = _setup();

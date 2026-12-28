@@ -61,7 +61,8 @@ export class FetchStore<T, TT = T> extends BusyStore<T, TT> {
 	// Calling `store.value` signals intent to use the value.
 	// We optimistically refresh so the value is available the next time the user wants it.
 	override read() {
-		this.loading; // Ping loading to possibly trigger the intiial fetch.
+		// eslint-disable-next-line @typescript-eslint/no-unused-expressions -- Read `loading` to possibly start the first fetch.
+		this.loading;
 		return super.read();
 	}
 

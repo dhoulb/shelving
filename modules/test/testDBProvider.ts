@@ -6,7 +6,7 @@ import { runMicrotasks } from "../util/async.js";
 import type { Data } from "../util/data.js";
 import type { Items, OptionalItem } from "../util/item.js";
 import { runSequence } from "../util/sequence.js";
-import { BASICS_COLLECTION, basic1, basic2, basic3, basic999, basics } from "./basics.js";
+import { basic1, basic2, basic3, basic999, basics, BASICS_COLLECTION } from "./basics.js";
 import { PEOPLE_COLLECTION, person1 } from "./people.js";
 import { expectOrderedItems, expectUnorderedItems } from "./util.js";
 
@@ -81,6 +81,7 @@ export function testDBProvider(
 			const id2 = await db.addItem(BASICS_COLLECTION, basic999);
 			expect(typeof id1).toBe("string");
 			expect(typeof id2).toBe("string");
+			expect(id1).toMatch(/^[0-9a-z]{20}$/); // Every provider makes string ids with `getRandomKey(20)`.
 			expect(id1).not.toBe(id2);
 			expect(await db.getItem(BASICS_COLLECTION, id1)).toMatchObject(basic999);
 			expect(await db.countQuery(BASICS_COLLECTION, {})).toBe(2);
@@ -99,6 +100,21 @@ export function testDBProvider(
 			expect((await db.requireItem(BASICS_COLLECTION, "basic1")).tags).toEqual(basic1.tags);
 		});
 
+		test("upserts items: creates a missing item, updates an existing one", async () => {
+			const db = await init();
+			// Missing: created from `data` with the updates applied.
+			await db.upsertItem(BASICS_COLLECTION, "basic1", { str: "NEW", "+=num": 5 }, basic1);
+			expect(await db.getItem(BASICS_COLLECTION, "basic1")).toMatchObject({ ...basic1, str: "NEW", num: basic1.num + 5 });
+			// Existing: only the updates apply, `data` is ignored.
+			await db.upsertItem(BASICS_COLLECTION, "basic1", { "+=num": 1 }, basic2);
+			expect(await db.getItem(BASICS_COLLECTION, "basic1")).toMatchObject({ ...basic1, str: "NEW", num: basic1.num + 6 });
+			// No updates: a missing item is created from `data`, an existing one is left as it is.
+			await db.upsertItem(BASICS_COLLECTION, "basic2", {}, basic2);
+			await db.upsertItem(BASICS_COLLECTION, "basic2", {}, basic3);
+			expect(await db.getItem(BASICS_COLLECTION, "basic2")).toMatchObject(basic2);
+			expect(await db.countQuery(BASICS_COLLECTION, {})).toBe(2);
+		});
+
 		test("gets queries with filters", async () => {
 			const db = await init();
 			for (const { id, ...data } of basics) await db.setItem(BASICS_COLLECTION, id, data);
@@ -111,6 +127,9 @@ export function testDBProvider(
 			// ArrayContains filters.
 			expectUnorderedItems(await db.getQuery(BASICS_COLLECTION, { "tags[]": "odd" }), ["basic1", "basic3", "basic5", "basic7", "basic9"]);
 			expectUnorderedItems(await db.getQuery(BASICS_COLLECTION, { "tags[]": "NOPE" }), []);
+			// ArrayContainsAny filters.
+			expectUnorderedItems(await db.getQuery(BASICS_COLLECTION, { "tags[]": ["even", "NOPE"] }), ["basic2", "basic4", "basic6", "basic8"]);
+			expectUnorderedItems(await db.getQuery(BASICS_COLLECTION, { "tags[]": [] }), []);
 			// In filters.
 			expectUnorderedItems(await db.getQuery(BASICS_COLLECTION, { num: [200, 600, 900, 999999] }), ["basic2", "basic6", "basic9"]);
 			expectUnorderedItems(await db.getQuery(BASICS_COLLECTION, { id: ["basic1", "basic5", "basicNone"] }), ["basic1", "basic5"]);
@@ -244,6 +263,17 @@ export function testDBProvider(
 				expect(await db.getItem(BASICS_COLLECTION, "basic1")).toMatchObject({ ...basic1, str: "TX", num: basic1.num + 1 });
 				expect(await db.getItem(BASICS_COLLECTION, "basic2")).toBe(undefined);
 				expect(await db.getItem(BASICS_COLLECTION, id)).toMatchObject(basic999);
+			});
+
+			test("transact(): upserts items", async () => {
+				const db = await init();
+				await db.setItem(BASICS_COLLECTION, "basic1", basic1);
+				await db.transact(async tx => {
+					await tx.upsertItem(BASICS_COLLECTION, "basic1", { "+=num": 1 }, basic999);
+					await tx.upsertItem(BASICS_COLLECTION, "basic2", { "+=num": 1 }, basic2);
+				});
+				expect(await db.getItem(BASICS_COLLECTION, "basic1")).toMatchObject({ ...basic1, num: basic1.num + 1 });
+				expect(await db.getItem(BASICS_COLLECTION, "basic2")).toMatchObject({ ...basic2, num: basic2.num + 1 });
 			});
 
 			test("transact(): commits nothing when the callback throws", async () => {

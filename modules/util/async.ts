@@ -149,9 +149,9 @@ export abstract class BasePromise<T> extends Promise<T> {
 			_resolve = x;
 			_reject = y;
 		});
-		// biome-ignore lint/style/noNonNullAssertion: This is set inside the executor callback.
+		// eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- This is set inside the executor callback.
 		this._resolve = _resolve!;
-		// biome-ignore lint/style/noNonNullAssertion: This is set inside the executor callback.
+		// eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- This is set inside the executor callback.
 		this._reject = _reject!;
 	}
 }
@@ -190,9 +190,9 @@ function _createDeferredFallback<T>(): Deferred<T> {
 			resolve = x;
 			reject = y;
 		}),
-		// biome-ignore lint/style/noNonNullAssertion: This is set inside the executor callback.
+		// eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- This is set inside the executor callback.
 		resolve: resolve!,
-		// biome-ignore lint/style/noNonNullAssertion: This is set inside the executor callback.
+		// eslint-disable-next-line @typescript-eslint/no-non-null-assertion -- This is set inside the executor callback.
 		reject: reject!,
 	};
 }

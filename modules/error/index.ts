@@ -4,6 +4,7 @@ export * from "./NetworkError.js";
 export * from "./RequestError.js";
 export * from "./RequiredError.js";
 export * from "./ResponseError.js";
+export * from "./status.js";
 export * from "./UnexpectedError.js";
 export * from "./UnsupportedError.js";
 export * from "./ValueError.js";

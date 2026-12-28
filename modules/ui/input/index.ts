@@ -4,6 +4,7 @@ export * from "./ArrayRadioInputs.js";
 export * from "./ButtonInput.js";
 export * from "./CheckboxInput.js";
 export * from "./ChoiceRadioInputs.js";
+export * from "./CopyInput.js";
 export * from "./DataInput.js";
 export * from "./DateInput.js";
 export * from "./DictionaryInput.js";

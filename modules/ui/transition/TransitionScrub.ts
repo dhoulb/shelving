@@ -50,6 +50,7 @@ export class TransitionScrub {
 			scrub._catch(transition).then(resolve, () => resolve(false));
 			return transition;
 		} as Document["startViewTransition"];
+		// eslint-disable-next-line @typescript-eslint/no-this-alias -- The wrapped function needs this instance.
 		const scrub = this;
 		document.startViewTransition = wrapped;
 		this.started = update() !== false;

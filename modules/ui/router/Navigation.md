@@ -10,7 +10,9 @@ Give it `stacks` for an app with a tab bar. Each stack is one tab with its own h
 - A link with `className="back"` calls `NavigationSequence.back()`, so the page slides back. `<BackButton>` sets this class for you.
 - A link with `className="replace"` calls `NavigationSequence.replace()`. It changes the URL with no new history entry and no slide, and keeps the same page mounted. Use it for tabs inside a page.
 - Clicks with a modifier key (Cmd, Ctrl, Shift, Alt), a middle-click, and links with `download` or a `target` other than `_self` go to the browser as usual.
-- It takes each `NavigationEvent` with `useSequenceTransition()`. A move is set inside `startTransition()` with its `"forward"` or `"back"` transition type, so a `<Transition>` such as `<HorizontalTransition>` slides the page. A replace has no transition. An event for the page already shown is skipped.
+- A link to another origin (another website) opens in a new window, so the app stays open behind it. Set `target="_self"` on the link to open it in the same window instead. `mailto:` and `tel:` links go to the browser as usual.
+- It takes each `NavigationEvent` with `useSequenceTransition()`. A move is set inside `startTransition()` with its `"forward"` or `"back"` transition type, so `<RouteCache>` slides the page. A replace has no transition. An event for the page already shown is skipped.
+- A page change waits until the new page is ready. While it waits, a thin progress bar shows across the top of the screen, below the safe area. It shows only after a short delay (`--duration-fast`), so a fast page change shows no bar. It takes no taps.
 - The browser back and forward buttons slide too. Inside a stack the direction comes from the ordinal of the page. Across stacks it comes from tab order.
 - When the browser already animated the change (for example a swipe-back on a phone), there is no view transition, so the page does not slide twice.
 - It publishes `url`, `stack` (the root of the current stack) and `ordinal` (the page's place in its stack) into `<Meta>`, so any component can read the page on screen with `requireMeta()`. On a floating page (outside every stack) `stack` is `null`. With no `stacks`, every page floats.
@@ -20,11 +22,9 @@ Give it `stacks` for an app with a tab bar. Each stack is one tab with its own h
 
 ### Browser support
 
-Stacks and slides use the browser [Navigation API](https://developer.mozilla.org/en-US/docs/Web/API/Navigation_API). Without it (older browsers, a server render, or a sandboxed frame), `<Navigation>` falls back to plain navigation:
+Stacks use `history.state`, which every browser has. So tabs, back buttons and `<RouteCache>` work the same everywhere, and come back after a reload.
 
-- Links still go through the app with no page reload, and the browser back button works.
-- There are no stacks, no slides and no `<RouteCache>`. Each page mounts fresh.
-- `<StackButton>` is a plain link to its stack's root. `<BackButton>` is a plain link to its `href`.
+Slides need [view transitions](https://developer.mozilla.org/en-US/docs/Web/API/View_Transition_API). A browser without them shows each page at once. An older browser that does not say if it animated its own back and forward (`hasUAVisualTransition`) shows those pages at once too, so nothing slides twice.
 
 ## Usage
 
@@ -45,7 +45,7 @@ import { App, Navigation, Router } from "shelving/ui";
 List the root path of each stack in tab order. Put a `<StackButton>` for each stack in the tab bar. Pass the signed-in account as the `scope` (or `undefined` for an app with no accounts).
 
 ```tsx
-import { App, AppLayout, HorizontalTransition, Navigation, PageLoader, RouteCache, Router, Scroll, StackButton } from "shelving/ui";
+import { App, AppLayout, Navigation, PageLoader, RouteCache, Router, Scroll, StackButton } from "shelving/ui";
 
 const STACKS = ["/home", "/discover", "/profile"] as const;
 
@@ -60,15 +60,13 @@ const TABS = (
 <App root="https://example.com/">
 	<Navigation stacks={STACKS} scope={session?.id}>
 		<AppLayout nav={TABS}>
-			<HorizontalTransition default="none">
+			<PageLoader>
 				<RouteCache>
 					<Scroll vertical cover>
-						<PageLoader>
-							<Router routes={ROUTES} />
-						</PageLoader>
+						<Router routes={ROUTES} />
 					</Scroll>
 				</RouteCache>
-			</HorizontalTransition>
+			</PageLoader>
 		</AppLayout>
 	</Navigation>
 </App>;
@@ -91,12 +89,12 @@ The app opens in the `stack` you set on `<Navigation>` (or on the surrounding `<
 
 ### Tabs start again after a session change or a long break
 
-The stacks are read from the browser history, which outlives a log out and a reload. So each history entry saves the `scope` and the time it was last on screen, and the stacks use only the entries that fit:
+The stacks are saved in the browser history, which outlives a log out and a reload. So each history entry also saves the `scope` and the time it was last on screen:
 
 - **Another scope.** After a log out, or a log in as another account, each tab opens at its root. It never opens a page (or a `?q=` search) the account before saw. Remount the app on a session change (a `key` on `<App>`), so `<Navigation>` gets the new scope.
-- **A long break.** After the app is away (hidden or closed) longer than `expires` (one hour by default), each tab opens at its root. The page on screen stays as it is.
+- **A long break.** After the app is away (hidden or closed) longer than `expires` (one hour by default), each other tab opens at its root. The current tab stays as it is.
 - **A reload** within that time, or iOS dropping the page from memory, keeps the tabs.
-- The browser's own back button can still go to an older entry. That page opens with fresh data, outside its old stack.
+- The browser's own back button can still go to an older entry. That page opens with fresh data, in the current stack.
 
 `scope` is required whenever you pass `stacks`, so an app with tabs cannot forget it.
 
@@ -134,3 +132,18 @@ nav.replace("/login"); // Change the URL of the current page.
 ```
 
 See `NavigationSequence` for what each method does.
+
+## Styling
+
+Override these hooks at `:root`. They style the progress bar that shows while the next page loads.
+
+| Variable                         | Styles                                                                | Default                |
+| -------------------------------- | --------------------------------------------------------------------- | ---------------------- |
+| `--navigation-progress-color`    | Colour of the bar                                                     | `var(--color-primary)` |
+| `--navigation-progress-height`   | Height of the bar                                                     | `3px`                  |
+| `--navigation-progress-delay`    | Time before the bar shows, so a fast page change shows no bar         | `var(--duration-fast)` |
+| `--navigation-progress-duration` | Time the bar takes to grow to 90%. It never reaches the end by itself | `10s`                  |
+
+The bar sits below the safe area (`env(safe-area-inset-top)`), above notices (`z-index: 1001`), and takes no taps.
+
+**Global tokens it reads** — `--color-primary` and `--duration-fast`.

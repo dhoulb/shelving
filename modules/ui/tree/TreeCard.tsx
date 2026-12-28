@@ -14,7 +14,7 @@ import { Subheading } from "../block/Subheading.js";
 export function TreeCard({ path, name, title, description }: TreeElementProps): ReactNode {
 	// `path` is the element's own canonical URL, stamped by `flattenTree()` — link straight to it.
 	return (
-		<Card href={path}>
+		<Card href={path} title={title ?? name}>
 			<Subheading>{title ?? name}</Subheading>
 			{description && <Paragraph>{description}</Paragraph>}
 		</Card>

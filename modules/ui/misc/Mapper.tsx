@@ -35,7 +35,7 @@ export interface MapperProps {
 }
 
 // Indexing the heterogeneous `Mapping` by an arbitrary string is unsafe by design — per-key value types diverge.
-// biome-ignore lint/suspicious/noExplicitAny: Each mapping value is a `ComponentType<P>` with its own `P`; we accept `any` for dispatch.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- Each mapping value is a `ComponentType<P>` with its own `P`; we accept `any` for dispatch.
 type AnyMapping = Record<string, ComponentType<any> | undefined>;
 
 /**

@@ -18,6 +18,7 @@ export type MockDBCall = {
 		| "addItem"
 		| "setItem"
 		| "updateItem"
+		| "upsertItem"
 		| "deleteItem"
 		| "countQuery"
 		| "getQuery"
@@ -77,6 +78,16 @@ export class MockDBProvider<I extends Identifier = Identifier, T extends Data = 
 	): Promise<void> {
 		await super.updateItem(collection, id, updates);
 		this.calls.push({ type: "updateItem", collection: collection.name, id, updates });
+	}
+
+	override async upsertItem<II extends I, TT extends T>(
+		collection: Collection<string, II, TT>,
+		id: II,
+		updates: Updates<Item<II, TT>>,
+		data: TT,
+	): Promise<void> {
+		await super.upsertItem(collection, id, updates, data);
+		this.calls.push({ type: "upsertItem", collection: collection.name, id, updates, data });
 	}
 
 	override async deleteItem<II extends I, TT extends T>(collection: Collection<string, II, TT>, id: II): Promise<void> {

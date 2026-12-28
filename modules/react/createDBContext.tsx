@@ -59,6 +59,7 @@ export function createDBContext<I extends Identifier, T extends Data>(provider: 
 	const CacheContext = createContext<DBCache<I, T> | undefined>(undefined);
 
 	function requireDBCache(caller: AnyCaller = requireDBCache): DBCache<I, T> {
+		// eslint-disable-next-line react-hooks/rules-of-hooks -- `require*()` functions are hooks too, by naming convention.
 		const cache = use(CacheContext);
 		if (!cache) throw new RequiredError(`Must be used inside <DBContext>`, { caller });
 		return cache;

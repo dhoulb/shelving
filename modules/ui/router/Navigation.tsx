@@ -1,12 +1,16 @@
-import { type ReactElement, useEffect, useLayoutEffect } from "react";
+import { type ReactElement, useEffect, useLayoutEffect, useTransition } from "react";
 import { useInstance } from "../../react/useInstance.js";
 import { useSequenceTransition } from "../../react/useSequenceTransition.js";
 import type { AbsolutePath } from "../../util/path.js";
 import { MetaContext, requireMeta } from "../misc/MetaContext.js";
+import { getModuleClass } from "../util/css.js";
 import { mergeMeta, type PossibleMeta } from "../util/index.js";
 import type { OptionalChildProps } from "../util/props.js";
+import NAVIGATION_CSS from "./Navigation.module.css";
 import { NavigationContext } from "./NavigationContext.js";
 import { type NavigationEvent, NavigationSequence } from "./NavigationSequence.js";
+
+const NAVIGATION_PROGRESS_CLASS = getModuleClass(NAVIGATION_CSS, "progress");
 
 /**
  * Props for `<Navigation>`: the initial `Meta` (url, root and stack), the `stacks`, and optional `children`.
@@ -30,12 +34,12 @@ export interface NavigationProps extends PossibleMeta, OptionalChildProps {
 	/**
 	 * Scope saved on each history entry (`NavigationSequence.scope`), for example the signed-in account's id, or `undefined` for none.
 	 * - Required with `stacks`, so an app with tabs cannot forget it.
-	 * - The stacks use only the history entries with the same scope. So after a log out, or a log in as another account, each tab starts again at its root, and never opens a page the old account saw.
+	 * - The stacks use only the state saved with the same scope. So after a log out, or a log in as another account, each tab starts again at its root, and never opens a page the old account saw.
 	 * - The browser keeps its history, so its own back button can still go to an older entry.
 	 */
 	readonly scope?: string | undefined;
 	/**
-	 * How long the app can be away (hidden or closed), in ms, before each tab starts again at its root (`NavigationSequence.expires`).
+	 * How long the app can be away (hidden or closed), in ms, before each other tab starts again at its root (`NavigationSequence.expires`).
 	 *
 	 * @default HOUR
 	 */
@@ -49,11 +53,13 @@ type _NavigationScope = { readonly stacks?: undefined } | { readonly stacks: rea
  * Top-level navigation provider, with one stack of pages for each tab.
  * - Owns a single `NavigationSequence` made from the surrounding `<Meta>` url and root.
  * - Turns clicks on same-origin links into `NavigationSequence.forward()`, or `NavigationSequence.back()` for a link with `className="back"`, or `NavigationSequence.replace()` for a link with `className="replace"`. Clicks with a modifier key, or on links with `download` or a `target`, are left to the browser.
+ * - Opens links to another origin in a new window, unless the link sets its own `target`.
  * - Holds the page it shows in its own state, and publishes its `url`, `stack` and `ordinal` into `Meta`. Read the current page from `Meta`.
  * - Each move lowers the on-screen keyboard before it changes the history: see `NavigationSequence.forward()`.
- * - Takes each `NavigationEvent` with `useSequenceTransition()`. A move is set inside `startTransition()` with its `"forward"` or `"back"` type, so a `<Transition>` around the routes runs a view transition. A replace has no transition. An event for the page already shown is skipped.
- * - Each tab starts again at its root after a session change (`scope`), or after the app is away longer than `expires`.
- * - Uses the browser Navigation API. Without it (older browsers, server renders) there are no stacks and no transitions.
+ * - Takes each `NavigationEvent` with `useSequenceTransition()`. A move is set inside a transition with its `"forward"` or `"back"` type, so `<RouteCache>` slides the pages. A replace has no transition. An event for the page already shown is skipped.
+ * - A move waits until the new page is ready (React holds a transition while the page suspends), so the old page stays until the new one slides in. While it waits, a thin progress bar shows at the top of the screen, below the notch. A move that is ready within a moment shows no bar.
+ * - Each tab starts again at its root after a session change (`scope`). After the app is away longer than `expires`, each tab except the current one does too.
+ * - Uses `history.state`, so the stacks work in every browser and come back after a reload. A browser with no view transitions shows each page with no slide.
  *
  * Exactly one `<Navigation>` per app. Nested routers share its sequence.
  *
@@ -65,14 +71,21 @@ export function Navigation({ children, stacks = [], scope, expires, ...meta }: N
 	const nav = useInstance(NavigationSequence, current.url, current.root, current.stack ?? null, scope, ...stacks);
 	if (expires !== undefined) nav.expires = expires;
 
-	// Keep the page shown in state, set inside a transition for each move.
+	// Keep the page shown in state, set inside a transition for each move. `pending` is true while the new page loads.
+	const [pending, startTransition] = useTransition();
 	const page = useSequenceTransition(nav, {
 		current: () => nav.current(),
 		transition: _getDirection,
-		equal: _isSamePage,
+		equal: (a, b) => {
+			const same = _isSamePage(a, b);
+			// A skipped event commits nothing, so nothing else tells a waiting preview.
+			if (same) nav.committed();
+			return same;
+		},
+		startTransition,
 	});
 
-	// Tell a waiting `NavigationSequence.publish()` that its page is committed.
+	// Tell a waiting `NavigationPreview.cancel()` that its page is committed.
 	useLayoutEffect(() => {
 		if (page) nav.committed();
 	}, [nav, page]);
@@ -86,8 +99,15 @@ export function Navigation({ children, stacks = [], scope, expires, ...meta }: N
 			const anchor =
 				e.target.closest("a") ||
 				(!e.target.closest("button, label") && e.target.closest(".targeted")?.querySelector<HTMLAnchorElement>("a.target[href]"));
-			if (!(anchor instanceof HTMLAnchorElement) || anchor.origin !== window.location.origin) return;
-			if (anchor.hasAttribute("download") || (anchor.target && anchor.target !== "_self")) return;
+			if (!(anchor instanceof HTMLAnchorElement) || anchor.hasAttribute("download")) return;
+			if (anchor.origin !== window.location.origin) {
+				// A link to another website opens in a new window, unless it sets its own `target` (or is `mailto:`, `tel:` etc).
+				if (anchor.target || (anchor.protocol !== "https:" && anchor.protocol !== "http:")) return;
+				e.preventDefault();
+				window.open(anchor.href, "_blank", "noopener");
+				return false;
+			}
+			if (anchor.target && anchor.target !== "_self") return;
 			e.preventDefault();
 			const { classList, href } = anchor;
 			if (classList.contains("back")) nav.back(href);
@@ -103,10 +123,11 @@ export function Navigation({ children, stacks = [], scope, expires, ...meta }: N
 		};
 	}, [nav]);
 
-	const { url, stack, ordinal } = page;
+	const { url, stack, ordinal, redirects } = page;
 	return (
 		<NavigationContext value={nav}>
-			<MetaContext value={mergeMeta(current, { url, stack, ordinal }, Navigation)}>{children}</MetaContext>
+			<MetaContext value={mergeMeta(current, { url, stack, ordinal, redirects }, Navigation)}>{children}</MetaContext>
+			{pending && <div className={NAVIGATION_PROGRESS_CLASS} role="progressbar" aria-label="Loading page" />}
 		</NavigationContext>
 	);
 }

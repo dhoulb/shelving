@@ -25,6 +25,12 @@ export interface SequenceTransitionOptions<T> {
 	 * @default Object.is
 	 */
 	readonly equal?: ((a: T, b: T) => boolean) | undefined;
+	/**
+	 * Function that starts each transition, for example the second item `useTransition()` returns, so the caller can read its pending state.
+	 *
+	 * @default startTransition
+	 */
+	readonly startTransition?: ((callback: () => void) => void) | undefined;
 }
 
 /**
@@ -51,12 +57,12 @@ export function useSequenceTransition<T>(sequence: AsyncIterable<T>, options: Se
 
 	useEffect(() => {
 		const set = (next: T) => {
-			const { transition, equal = Object.is } = optionsRef.current;
+			const { transition, equal = Object.is, startTransition: start = startTransition } = optionsRef.current;
 			if (equal(valueRef.current, next)) return;
 			valueRef.current = next;
 			const type = typeof transition === "function" ? transition(next) : transition;
 			if (!type) return setValue(next);
-			startTransition(() => {
+			start(() => {
 				addTransitionType(type);
 				setValue(next);
 			});
