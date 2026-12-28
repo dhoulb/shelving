@@ -1,4 +1,4 @@
-import { type KeyboardEvent, type ReactElement, type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type ReactElement, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import { CloseIcon } from "shelving/icon/CloseIcon";
 import { MenuIcon } from "shelving/icon/MenuIcon";
 import { getFirstFocusable } from "../../util/focus.js";
@@ -72,11 +72,19 @@ export function SidebarLayout({ sidebar, children, right = false }: SidebarLayou
 		toggleRef.current?.focus({ preventScroll: true });
 	};
 
-	// Close the open drawer on `Escape` in the drawer, on the menu button, or on the overlay.
-	// Ignore `Escape` in a `<dialog>` opened from the drawer: it closes only the dialog.
-	const onKeyDown = (e: KeyboardEvent<HTMLElement>) => {
-		if (open && e.key === "Escape" && !e.defaultPrevented && !(e.target instanceof Element && e.target.closest("dialog"))) close();
-	};
+	// Close the open drawer on `Escape`, and move focus back to the menu button.
+	// Ignore `Escape` in a `<dialog>` opened from the drawer (it closes only the dialog), and an event something else already handled.
+	useEffect(() => {
+		if (!open) return;
+		const onKeyDown = (e: KeyboardEvent) => {
+			if (e.key === "Escape" && !e.defaultPrevented && !(e.target instanceof Element && e.target.closest("dialog"))) {
+				setOpen(false);
+				toggleRef.current?.focus({ preventScroll: true });
+			}
+		};
+		document.addEventListener("keydown", onKeyDown);
+		return () => document.removeEventListener("keydown", onKeyDown);
+	}, [open]);
 
 	// When the drawer opens, move focus into it.
 	// Only the menu button opens the drawer, so this runs only after a press of that button.
@@ -101,7 +109,6 @@ export function SidebarLayout({ sidebar, children, right = false }: SidebarLayou
 				id={id}
 				tabIndex={-1} // Lets the drawer itself take focus when it holds nothing focusable. It is not in the tab order.
 				inert={narrow && !open} // The closed drawer is hidden too, but a child with its own `visibility` transition (such as a menu link) stays visible for a moment after the drawer hides.
-				onKeyDown={onKeyDown}
 				className={getClass(
 					LAYOUT_SIDEBAR_CLASS, //
 					open && LAYOUT_OPEN_CLASS,
@@ -121,7 +128,6 @@ export function SidebarLayout({ sidebar, children, right = false }: SidebarLayou
 						aria-expanded={open}
 						aria-controls={id}
 						onClick={() => setOpen(o => !o)}
-						onKeyDown={onKeyDown}
 					>
 						{open ? <CloseIcon /> : <MenuIcon />}
 					</button>
@@ -129,13 +135,7 @@ export function SidebarLayout({ sidebar, children, right = false }: SidebarLayou
 				{children}
 			</div>
 			{/* Overlay is always mounted (on narrow viewports) so it can fade both in and out via the `open` class — a conditionally-mounted element can't animate on the way out. */}
-			<button
-				type="button"
-				className={getClass(LAYOUT_OVERLAY_CLASS, open && LAYOUT_OPEN_CLASS)}
-				aria-label="Close menu"
-				onClick={close}
-				onKeyDown={onKeyDown}
-			/>
+			<button type="button" className={getClass(LAYOUT_OVERLAY_CLASS, open && LAYOUT_OPEN_CLASS)} aria-label="Close menu" onClick={close} />
 		</main>
 	);
 }
