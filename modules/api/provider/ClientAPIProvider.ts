@@ -2,7 +2,7 @@ import { NetworkError } from "../../error/NetworkError.js";
 import { ResponseError } from "../../error/ResponseError.js";
 import { isData } from "../../util/data.js";
 import { getMessage } from "../../util/error.js";
-import type { AnyCaller } from "../../util/function.js";
+import { type AnyCaller, BLACKHOLE } from "../../util/function.js";
 import {
 	assertRequestHeadPayload,
 	createHeadRequest,
@@ -140,6 +140,23 @@ export class ClientAPIProvider<P = unknown, R = unknown> extends APIProvider<P, 
 		return createHeadRequest(method, url, params, options, caller);
 	}
 
+	/**
+	 * Internal message for a failed response, or `undefined` to use the standard message for its status (`STATUS_MESSAGES`).
+	 * - A server error (5xx) always uses the standard message, "Unknown server error".
+	 * - Any other status uses the body's message, but only from a JSON body (`{ message }`) or a `text/plain` body.
+	 *   Any other body (a proxy's HTML page, an XML error document) is not shown to people.
+	 * - A body that does not read or parse gives no message, so the error keeps its real status.
+	 */
+	protected async _getErrorMessage(response: Response): Promise<string | undefined> {
+		if (response.status >= 500) return undefined;
+		const type = response.headers.get("Content-Type") ?? "";
+		const plain = type.startsWith("text/plain");
+		if (!plain && !type.includes("json")) return undefined;
+		const text = await response.text().catch(BLACKHOLE);
+		if (!text) return undefined;
+		return getMessage(_parseJSON(text)) || (plain ? text : undefined);
+	}
+
 	/** Internal implementation function for `createRequest()` used for requests that have a body.  */
 	protected _createBodyRequest(
 		method: RequestBodyMethod, //
@@ -162,7 +179,7 @@ export class ClientAPIProvider<P = unknown, R = unknown> extends APIProvider<P, 
 		} catch (thrown) {
 			// `fetch()` throws a `TypeError` for a network failure. An abort throws something else, and stays as it is.
 			if (thrown instanceof TypeError && !request.signal.aborted) {
-				throw new NetworkError("No network connection", { cause: thrown, caller: this.fetch });
+				throw new NetworkError(undefined, { cause: thrown, caller: this.fetch });
 			}
 			throw thrown;
 		}
@@ -175,8 +192,17 @@ export class ClientAPIProvider<P = unknown, R = unknown> extends APIProvider<P, 
 		caller: AnyCaller = this.parseResponse,
 	): Promise<RR> {
 		const { ok, status } = response;
+		if (!ok) throw new ResponseError(await this._getErrorMessage(response), { code: status, cause: response, caller });
 		const content = await parseResponseBody(response, caller);
-		if (!ok) throw new ResponseError(getMessage(content) ?? `Error ${status}`, { code: status, cause: response, caller });
 		return content as RR;
+	}
+}
+
+/** Parse a JSON string, or return `undefined` if it is not valid JSON. */
+function _parseJSON(text: string): unknown {
+	try {
+		return JSON.parse(text);
+	} catch {
+		return undefined;
 	}
 }

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { CollectionCache, ItemStore, MockDBProvider, QueryStore } from "shelving/db";
 import { runMicrotasks } from "shelving/util/async";
-import { BASICS_COLLECTION, basic1, basic2 } from "../../test/index.js";
+import { basic1, basic2, BASICS_COLLECTION } from "../../test/index.js";
 
 describe("CollectionCache", () => {
 	test("getItem() reuses the same store for the same id", () => {

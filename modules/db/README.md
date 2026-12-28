@@ -6,18 +6,22 @@ Typed database provider abstraction. Define your schema once as a `Collection`, 
 
 ### Collection
 
-A `Collection` is a declarative description of a database table or collection. It extends `DataSchema` and carries three things: a string `name`, an `id` schema (the identifier type), and a data schema (the shape of each record).
+A `Collection` is a declarative description of a database table or collection. It extends `DataSchema` and carries three things: a string `name`, an `id` schema (an `IdentifierSchema` around the value schema of the ids), and a data schema (the shape of each record).
 
 ```ts
-import { COLLECTION } from "shelving/db";
-import { STRING, BOOLEAN } from "shelving/schema";
+import { COLLECTION, FOREIGN, STRING_ID } from "shelving/db";
+import { BOOLEAN, STRING } from "shelving/schema";
 
-const POSTS = COLLECTION("posts", STRING, {
-	title: STRING,
-	body: STRING,
-	published: BOOLEAN,
-});
+const USERS = COLLECTION("users", STRING_ID, { name: STRING });
+const POSTS = COLLECTION(
+	"posts",
+	STRING_ID,
+	{ owner: FOREIGN(USERS), title: STRING, body: STRING, published: BOOLEAN },
+	{ indexes: [["owner"]] },
+);
 ```
+
+`ID()`, `FOREIGN()` make a prop that holds the id of a row in another collection. `FOREIGN()` are foreign keys: `PostgresMigrator` makes them, and `ConstraintsDBProvider` checks them in tests. Ids point up to the owner (`post.owner → user`), never down. See `IdentifierSchema` for the rules.
 
 `Collection` is the single source of truth for both runtime validation and TypeScript types. All provider methods are generic over the collection so the compiler tracks `id` and `data` types automatically.
 
@@ -27,7 +31,7 @@ const POSTS = COLLECTION("posts", STRING, {
 
 | Category               | Methods                                                                                                                                                                                   |
 | ---------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Single item            | `DBProvider.getItem()`, `DBProvider.requireItem()`, `DBProvider.addItem()`, `DBProvider.setItem()`, `DBProvider.updateItem()`, `DBProvider.deleteItem()`                                  |
+| Single item            | `DBProvider.getItem()`, `DBProvider.requireItem()`, `DBProvider.addItem()`, `DBProvider.setItem()`, `DBProvider.updateItem()`, `DBProvider.upsertItem()`, `DBProvider.deleteItem()`       |
 | Single item (realtime) | `DBProvider.getItemSequence()`                                                                                                                                                            |
 | Queries                | `DBProvider.getQuery()`, `DBProvider.countQuery()`, `DBProvider.setQuery()`, `DBProvider.updateQuery()`, `DBProvider.deleteQuery()`, `DBProvider.getFirst()`, `DBProvider.requireFirst()` |
 | Query (realtime)       | `DBProvider.getQuerySequence()`                                                                                                                                                           |
@@ -54,6 +58,7 @@ Providers are layered wrappers. Each takes a `source` and delegates to it, inter
 
 - **`MemoryDBProvider`** — fully in-memory, ideal for testing and as a lightweight standalone store.
 - **`ValidationDBProvider`** — validates data in and out using the collection's schema. Throws `ValueError` on bad data from the backend.
+- **`ConstraintsDBProvider`** — checks in tests that a declared index covers each query, and checks foreign keys and unique indexes. `getDBLintPlugin()` checks the queries in the code with the same rules, before they run. Throws `RequiredError` that names the index a query needs, or a missing target. Blocks and cascades deletes.
 - **`ThroughDBProvider`** — identity wrapper; extend this to intercept only specific methods (e.g. `DebugDBProvider`).
 - **`SQLiteProvider`** / **`PostgresProvider`** — SQL-backed abstract providers. Concrete subclasses bind them to a specific driver.
 
@@ -61,7 +66,7 @@ Cloud providers live in the `shelving/cloudflare` and `shelving/firebase` siblin
 
 ### Migrations
 
-`DBMigrator` is an abstract base for schema migrations. SQL-backed providers ship `SQLiteMigrator` and `PostgresMigrator`, which implement `DBMigrator.migrate()` to create or alter tables to match the current collection schemas.
+`DBMigrator` is an abstract base for schema migrations. SQL-backed providers ship `SQLiteMigrator` and `PostgresMigrator`, which implement `DBMigrator.migrate()` to create or alter tables to match the current collection schemas, and to make the indexes that each collection declares in `CollectionOptions.indexes`, or that `INDEX()` declares outside a collection. They hold back drops unless you set the `drop` option.
 
 ## Usage
 

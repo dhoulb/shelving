@@ -4,8 +4,9 @@ A wrapping provider that validates every result, then writes the collection item
 
 ## Things to know
 
-- Only results that use a collection's own schemas hydrate: `Collection.item`, `Collection.items` and `Collection.queryItems`, or a `DataSchema` whose props use them (one level deep). Every other result passes through with no change.
+- Only results that use a collection's own schemas hydrate: `Collection.item`, `Collection.items`, `Collection.queryItems` and `ARRAY(Collection.queryItems)`, or a `DataSchema` whose props use them (one level deep). Every other result passes through with no change.
 - `ARRAY(USERS.item)` does **not** hydrate, because it does not point at the collection. Use `USERS.items`.
+- `ARRAY(USERS.queryItems)` **does** hydrate: each query result in the array sets its items and marks its own query as loaded. Use it when one response answers many small queries, for example my reactions on each item of a list, so each item's `QueryStore` shows at once with no request of its own.
 - A `null` or `undefined` result for `NULLABLE(USERS.item)` deletes the item with the `id` from the payload. The table then knows the item is missing, so an `ItemStore` shows it as missing and not as loading.
 - `Collection.items` only adds and replaces items. It never deletes them, so an item the server dropped stays until something deletes it.
 - `Collection.queryItems` also marks its query as loaded (see `MemoryTable.setQueryTime()`), so a `QueryStore` for exactly that query shows its items, or shows that it has none, without loading. The query matches by `JSON.stringify()`, so build it in one shared function for the server and the client.

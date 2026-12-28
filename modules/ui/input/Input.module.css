@@ -115,6 +115,11 @@
 				border-color: var(--color-failure);
 			}
 
+			/* iOS Safari gives native date controls `content-box` sizing, which no `box-sizing` rule can override, so they overflow. */
+			&:is([type="date"], [type="time"], [type="datetime-local"]) {
+				appearance: none;
+			}
+
 			&.multiline {
 				/* Textarea has pre-space and field-sizing for auto-resizing. */
 				white-space: pre-wrap;

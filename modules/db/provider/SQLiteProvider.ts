@@ -3,11 +3,10 @@ import { BooleanSchema } from "../../schema/BooleanSchema.js";
 import { DataSchema } from "../../schema/DataSchema.js";
 import { DictionarySchema } from "../../schema/DictionarySchema.js";
 import type { Schema } from "../../schema/Schema.js";
-import { StringSchema } from "../../schema/StringSchema.js";
 import type { ImmutableArray } from "../../util/array.js";
 import type { Data } from "../../util/data.js";
-import type { Identifier, Item, Items, OptionalItem } from "../../util/item.js";
-import type { Query, QueryFilter } from "../../util/query.js";
+import type { Identifier, Item } from "../../util/item.js";
+import type { QueryFilter } from "../../util/query.js";
 import { getSource } from "../../util/source.js";
 import type { Segments } from "../../util/string.js";
 import type { Update } from "../../util/update.js";
@@ -27,32 +26,14 @@ import { type SQLFragment, SQLProvider } from "./SQLProvider.js";
  * @see https://shelving.cc/db/SQLiteProvider
  */
 export abstract class SQLiteProvider<I extends Identifier = Identifier, T extends Data = Data> extends SQLProvider<I, T> {
-	/** Generate a UUID client-side for `StringSchema` IDs (SQLite has no native UUID), else defer to the base `INSERT`. */
-	// SQLite has no native UUID generation, so when the collection uses a `StringSchema` ID
-	// we generate the UUID client-side and delegate to `setItem`.
-	// Note: `as II` is required here because TypeScript cannot narrow the generic `II` from `instanceof StringSchema`.
-	override async addItem<II extends I, TT extends T>(collection: Collection<string, II, TT>, data: TT): Promise<II> {
-		if (collection.id instanceof StringSchema) {
-			const id = crypto.randomUUID() as II; // `as II` needed: TypeScript can't narrow II from instanceof check.
-			await this.setItem(collection, id, data);
-			return id;
-		}
-		return super.addItem(collection, data);
-	}
-
 	/** Decode the row with the collection's schema. */
-	override async getItem<II extends I, TT extends T>(collection: Collection<string, II, TT>, id: II): Promise<OptionalItem<II, TT>> {
-		const item = await super.getItem(collection, id);
-		return item && _decodeItem(collection, item);
+	protected override _readItem<II extends I, TT extends T>(collection: Collection<string, II, TT>, row: Item<II, TT>): Item<II, TT> {
+		return _decodeItem(collection, super._readItem(collection, row));
 	}
 
-	/** Decode each row with the collection's schema. */
-	override async getQuery<II extends I, TT extends T>(
-		collection: Collection<string, II, TT>,
-		query?: Query<Item<II, TT>>,
-	): Promise<Items<II, TT>> {
-		const items = await super.getQuery(collection, query);
-		return items.map(item => _decodeItem(collection, item));
+	/** Read the items with `json_each()`, which keeps the type of each item. */
+	protected override _sqlArrayItems(column: SQLFragment) {
+		return { from: this.sql`json_each(${column}) AS "v"`, value: this.sql`"v"."value"` };
 	}
 
 	/** Get the SQLite JSON path for the nested segments of a key (everything after the column name), bound as a string, e.g. `'$."b"."c"'` */
@@ -74,30 +55,31 @@ export abstract class SQLiteProvider<I extends Identifier = Identifier, T extend
 	}
 
 	/** Add SQLite JSON1 support for nested keys and `with` / `omit` array mutations. */
-	override sqlUpdate(update: Update): SQLFragment {
+	override sqlUpdate(update: Update, table?: string): SQLFragment {
 		const { action, key, value } = update;
-		const column = this.sqlIdentifier(key[0]);
+		const target = this.sqlIdentifier(key[0]);
+		const column = this.sqlColumn(key[0], table);
 
 		// Implement all updates for deeply nested paths.
 		if (key.length > 1) {
 			const path = this.sqlPath(key);
 			if (action === "set") {
-				return this.sql`${column} = json_set(${column}, ${path}, json(${JSON.stringify(value)}))`;
+				return this.sql`${target} = json_set(${column}, ${path}, json(${JSON.stringify(value)}))`;
 			}
 			if (action === "sum") {
-				return this.sql`${column} = json_set(${column}, ${path}, json_extract(${column}, ${path}) + ${value})`;
+				return this.sql`${target} = json_set(${column}, ${path}, json_extract(${column}, ${path}) + ${value})`;
 			}
 			const source = this.sql`json_extract(${column}, ${path})`;
-			if (action === "with") return this.sql`${column} = json_set(${column}, ${path}, json(${this.sqlWith(source, value)}))`;
-			if (action === "omit") return this.sql`${column} = json_set(${column}, ${path}, json(${this.sqlOmit(source, value)}))`;
+			if (action === "with") return this.sql`${target} = json_set(${column}, ${path}, json(${this.sqlWith(source, value)}))`;
+			if (action === "omit") return this.sql`${target} = json_set(${column}, ${path}, json(${this.sqlOmit(source, value)}))`;
 			return action; // Never happens.
 		}
 
 		// Implement `with` and `omit` on flat values.
-		if (action === "with") return this.sql`${column} = ${this.sqlWith(column, value)}`;
-		if (action === "omit") return this.sql`${column} = ${this.sqlOmit(column, value)}`;
+		if (action === "with") return this.sql`${target} = ${this.sqlWith(column, value)}`;
+		if (action === "omit") return this.sql`${target} = ${this.sqlOmit(column, value)}`;
 
-		return super.sqlUpdate(update);
+		return super.sqlUpdate(update, table);
 	}
 
 	/** Get a JSON array of the items in `source`, in order, then the items in `value` that `source` does not have yet. */
@@ -124,7 +106,7 @@ export abstract class SQLiteProvider<I extends Identifier = Identifier, T extend
 		)`;
 	}
 
-	/** Add SQLite JSON1 support for `contains` filters and deeply-nested JSON queries. */
+	/** Add SQLite JSON1 support for `contains` and `any` filters and deeply-nested JSON queries. */
 	override sqlFilter(filter: QueryFilter): SQLFragment {
 		const { key, operator, value } = filter;
 
@@ -143,6 +125,19 @@ export abstract class SQLiteProvider<I extends Identifier = Identifier, T extend
 				SELECT 1
 				FROM json_each(${column}) as v
 				WHERE v.value = ${value}
+			)`;
+		}
+
+		// Implement `any` filters: the array contains one or more of the values.
+		if (operator === "any") {
+			if (!value.length) return this.sql`0`;
+			const column = this.sqlIdentifier(key[0]);
+			const values = this.sqlConcat(value.map(v => this.sql`${v}`));
+			const each = key.length > 1 ? this.sql`json_each(${column}, ${this.sqlPath(key)})` : this.sql`json_each(${column})`;
+			return this.sql`EXISTS (
+				SELECT 1
+				FROM ${each} as v
+				WHERE v.value IN (${values})
 			)`;
 		}
 

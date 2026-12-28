@@ -12,6 +12,36 @@ describe("Head", () => {
 		expect(html).toContain('rel="icon"');
 		expect(html).toContain('href="http://x.com/img/favicon.png"');
 	});
+	test("on the server, emits the canonical link and og:url from the meta url, without query and hash", () => {
+		const html = renderToStaticMarkup(
+			<MetaContext value={createMeta({ url: "http://x.com/a/b?r=abc#top" })}>
+				<Head />
+			</MetaContext>,
+		);
+		expect(html).toContain('<link rel="canonical" href="http://x.com/a/b"/>');
+		expect(html).toContain('<meta property="og:url" content="http://x.com/a/b"/>');
+	});
+	test("a canonical link or og:url set in meta wins", () => {
+		const html = renderToStaticMarkup(
+			<MetaContext
+				value={createMeta({ url: "http://x.com/a", links: { canonical: "http://x.com/b" }, tags: { "og:url": "http://x.com/b" } })}
+			>
+				<Head />
+			</MetaContext>,
+		);
+		expect(html).not.toContain("http://x.com/a");
+		expect(html).toContain('rel="canonical" href="http://x.com/b"');
+		expect(html).toContain('<meta property="og:url" content="http://x.com/b"/>');
+	});
+	test("emits no canonical link without a meta url", () => {
+		const html = renderToStaticMarkup(
+			<MetaContext value={createMeta({ title: "A" })}>
+				<Head />
+			</MetaContext>,
+		);
+		expect(html).not.toContain("canonical");
+		expect(html).not.toContain("og:url");
+	});
 });
 
 describe("Page", () => {

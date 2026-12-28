@@ -284,3 +284,18 @@ describe("call() asynchronous", () => {
 		expect(store.loading).toBe(true); // value was discarded
 	});
 });
+
+test("the promise a loading read throws resolves, even when its listener is added after the value lands", async () => {
+	const store = new Store<number>(NONE);
+	let thrown: unknown;
+	try {
+		store.value;
+	} catch (caught) {
+		thrown = caught;
+	}
+	expect(thrown).toEqual(EXPECT_PROMISELIKE);
+	store.value = 123;
+	await runMicrotasks();
+	// React Suspense adds its listener later, so it must still hear about the value.
+	expect(await Promise.race([thrown as Promise<number>, new Promise(resolve => setTimeout(resolve, 50, "never"))])).toBe(123);
+});

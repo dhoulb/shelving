@@ -4,7 +4,7 @@ import { ResponseError, UnsupportedError } from "shelving/error";
 import { FirestoreProvider } from "shelving/firebase";
 import { STRING, VECTOR } from "shelving/schema";
 import type { Data } from "shelving/util/data";
-import { BASICS_COLLECTION, basic999, testDBProvider } from "../test/index.js";
+import { basic999, BASICS_COLLECTION, testDBProvider } from "../test/index.js";
 
 const ROOT = "projects/test/databases/(default)/documents";
 
@@ -61,6 +61,46 @@ describe("FirestoreProvider (protocol)", () => {
 			{ fieldPath: "tags", removeAllFromArray: { values: [{ stringValue: "old" }] } },
 		]);
 		expect(write.currentDocument).toEqual({ exists: true });
+	});
+
+	test("upsertItem() sends one update write when the document exists", async () => {
+		const stub = _createStub({ json: {} });
+		const provider = new FirestoreProvider({ project: "test", fetch: stub.fetch });
+		await provider.upsertItem(BASICS_COLLECTION, "basic1", { "+=num": 1 }, basic999);
+		expect(stub.requests.length).toBe(1);
+		const write = (stub.requests[0]!.body.writes as Data[])[0] as Data;
+		expect(write.updateTransforms).toEqual([{ fieldPath: "num", increment: { integerValue: "1" } }]);
+		expect(write.currentDocument).toEqual({ exists: true });
+	});
+
+	test("upsertItem() creates the document after NOT_FOUND, and updates again after ALREADY_EXISTS", async () => {
+		const notFound = { status: 404, json: { error: { message: "No document to update", status: "NOT_FOUND" } } };
+		const exists = { status: 409, json: { error: { message: "Document already exists", status: "ALREADY_EXISTS" } } };
+		// Missing: the update fails, then the create succeeds.
+		const stub1 = _createStub(notFound, { json: {} });
+		await new FirestoreProvider({ project: "test", fetch: stub1.fetch }).upsertItem(BASICS_COLLECTION, "basic1", { "+=num": 1 }, basic999);
+		expect(stub1.requests.length).toBe(2);
+		const create = (stub1.requests[1]!.body.writes as Data[])[0] as Data;
+		expect(((create.update as Data).fields as Data).num).toEqual({ integerValue: (basic999.num + 1).toString() });
+		expect(create.currentDocument).toEqual({ exists: false });
+		// Race: another writer creates the document between the two, so the update is sent again.
+		const stub2 = _createStub(notFound, exists, { json: {} });
+		await new FirestoreProvider({ project: "test", fetch: stub2.fetch }).upsertItem(BASICS_COLLECTION, "basic1", { "+=num": 1 }, basic999);
+		expect(stub2.requests.length).toBe(3);
+		expect(((stub2.requests[2]!.body.writes as Data[])[0] as Data).currentDocument).toEqual({ exists: true });
+		// Other errors are thrown.
+		const stub3 = _createStub({ status: 403, json: { error: { message: "Denied", status: "PERMISSION_DENIED" } } });
+		try {
+			await new FirestoreProvider({ project: "test", fetch: stub3.fetch }).upsertItem(
+				BASICS_COLLECTION,
+				"basic1",
+				{ "+=num": 1 },
+				basic999,
+			);
+			expect.unreachable();
+		} catch (thrown) {
+			expect(thrown).toBeInstanceOf(ResponseError);
+		}
 	});
 
 	test("addItem() commits a create with a generated 20-character id", async () => {
@@ -133,7 +173,7 @@ describe("FirestoreProvider (protocol)", () => {
 		const VECTORS = new Collection("vectors", STRING, { vector: VECTOR(2) });
 		const provider = new FirestoreProvider({ project: "test", fetch: _createStub().fetch });
 		const query = { "vector~": new Float32Array([1, 0]), $limit: 1001 };
-		expect(provider.getQuery(VECTORS, query)).rejects.toThrow("Nearest query $limit must be 1000 or less");
+		await expect(provider.getQuery(VECTORS, query)).rejects.toThrow("Nearest query $limit must be 1000 or less");
 	});
 
 	test("countQuery() leaves out a key~ prop", async () => {
@@ -150,7 +190,7 @@ describe("FirestoreProvider (protocol)", () => {
 	test("getQuery() throws for a key~ prop with no $limit", async () => {
 		const VECTORS = new Collection("vectors", STRING, { vector: VECTOR(2) });
 		const provider = new FirestoreProvider({ project: "test", fetch: _createStub().fetch });
-		expect(provider.getQuery(VECTORS, { "vector~": new Float32Array([1, 0]) })).rejects.toThrow("Nearest query must have $limit");
+		await expect(provider.getQuery(VECTORS, { "vector~": new Float32Array([1, 0]) })).rejects.toThrow("Nearest query must have $limit");
 	});
 
 	test("id filters map to __name__ references", async () => {

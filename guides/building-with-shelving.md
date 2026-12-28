@@ -914,7 +914,7 @@ If every file in that list is in the right place, the client and server share on
 
 ### Tab stacks in `<Navigation>`
 
-`<Navigation>` now keeps one stack of pages for each tab, like a phone app. It uses the browser [Navigation API](https://developer.mozilla.org/en-US/docs/Web/API/Navigation_API). Some names and props changed. To upgrade an app:
+`<Navigation>` now keeps one stack of pages for each tab, like a phone app. It keeps them in `history.state`, so they come back after a reload. Some names and props changed. To upgrade an app:
 
 1. **Rename `redirect()` to `replace()`.** Change each `nav.redirect(url)` to `nav.replace(url)`. It does the same thing: it changes the URL of the current page with no new history entry and no slide.
 2. **Change the `back` prop to a class.** The `back` prop on `<Button>` and `<Link>` is removed, and so is the `data-back` attribute. Change `<Button href="/profile" back>` to `<Button href="/profile" className="back">`. For a page-header back button, use `<BackButton href="/profile"/>` (see step 6).
@@ -928,7 +928,7 @@ If every file in that list is in the right place, the client and server share on
    - `<BackButton href="/home"/>` goes back to the page before this one in the current tab, or to `href` when there is none.
 7. **Move the page transition outside `<RouteCache>`.** Put `<HorizontalTransition>` (or any page `<Transition>`) around the `<RouteCache>`, not inside it around each page. Safari (iOS 18) loses the exit animation when each page has its own `<ViewTransition>`.
 8. **Check pages that change URL for the same component.** `<RouteCache>` now keys each page by its stack and depth, not by its path. A replace from `/post/1` to `/post/2` keeps the same component mounted with its state. If the page must reset, wrap its content in an element with `key={id}`.
-9. **Know the fallback.** Without the Navigation API (older browsers), links still work with no page reload, but there are no stacks, no slides and no page cache. `<StackButton>` and `<BackButton>` become plain links.
+9. **Know the fallback.** In a browser with no view transitions, pages change with no slide. Everything else works the same.
 
 What changes for users:
 

@@ -1,5 +1,4 @@
 import { ResponseError } from "../../error/ResponseError.js";
-import { getMessage } from "../../util/error.js";
 import type { AnyCaller } from "../../util/function.js";
 import { createJSONRequest, parseResponseJSON, type RequestBodyMethod, type RequestOptions } from "../../util/http.js";
 import type { PossibleURL } from "../../util/url.js";
@@ -30,8 +29,8 @@ export class JSONAPIProvider<P = unknown, R = unknown> extends ClientAPIProvider
 		caller: AnyCaller = this.parseResponse,
 	): Promise<RR> {
 		const { ok, status } = response;
+		if (!ok) throw new ResponseError(await this._getErrorMessage(response), { code: status, cause: response, caller });
 		const content = await parseResponseJSON(response, caller);
-		if (!ok) throw new ResponseError(getMessage(content) ?? `Error ${status}`, { code: status, cause: response, caller });
 		return content as RR;
 	}
 }

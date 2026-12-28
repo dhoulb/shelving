@@ -1,11 +1,33 @@
 import { describe, expect, test } from "bun:test";
 import { SQL } from "bun";
 import { BunPostgresProvider } from "shelving/bun";
-import { Collection, PostgresMigrator } from "shelving/db";
+import {
+	COLLECTION,
+	Collection,
+	FOREIGN,
+	INTEGER_ID,
+	MemoryDBProvider,
+	PostgresMigrator,
+	SELF,
+	STRING_ID,
+	ValidationDBProvider,
+} from "shelving/db";
 import { UnsupportedError } from "shelving/error";
-import { STRING, VECTOR } from "shelving/schema";
+import { ARRAY, DATA, DICTIONARY, NULLABLE, NUMBER, OPTIONAL, STRING, VECTOR } from "shelving/schema";
 import type { Data } from "shelving/util/data";
-import { BASICS_COLLECTION, basic1, basic2, basic999, testDBDifferential, testDBProvider, testSQLMigrator } from "../test/index.js";
+import type { Identifier, Item } from "shelving/util/item";
+import type { Updates } from "shelving/util/update";
+import {
+	basic1,
+	basic2,
+	basic999,
+	BASICS_COLLECTION,
+	JOIN_COLLECTIONS,
+	testDBDifferential,
+	testDBJoins,
+	testDBProvider,
+	testSQLMigrator,
+} from "../test/index.js";
 
 type _MockQuery = { readonly text: string; readonly values: readonly unknown[]; readonly tx: boolean };
 type _MockIdentifier = { readonly identifier: string };
@@ -161,7 +183,7 @@ describe("BunPostgresProvider (mock)", () => {
 			values: ['{"num"}', "2", '{"num"}'],
 		});
 		expect(mock.queries[1]).toMatchObject({
-			text: `UPDATE "basics" SET "sub" = jsonb_set("sub", $1::text[], $2::text::jsonb) WHERE "id" = $3`,
+			text: `UPDATE "basics" SET "sub" = jsonb_set(COALESCE("sub", '{}'::jsonb), $1::text[], $2::text::jsonb) WHERE "id" = $3`,
 			values: ['{"str"}', '"X"', "basic1"],
 		});
 	});
@@ -185,7 +207,16 @@ if (POSTGRES_URL) {
 
 	testDBProvider("BunPostgresProvider", createProvider, { realtime: false, transactions: true });
 	testDBDifferential("BunPostgresProvider", createProvider, { unorderedArrays: true });
-	testSQLMigrator("PostgresMigrator on BunPostgresProvider", () => new PostgresMigrator(provider));
+	const createJoinProvider = async () => {
+		// Drop the tables, so each suite starts with empty tables and number ids from 1.
+		for (const { name } of JOIN_COLLECTIONS) await sql`DROP TABLE IF EXISTS ${sql(name)}`;
+		const joins = new BunPostgresProvider<Identifier, Data>(sql);
+		await new PostgresMigrator(joins).migrate(...JOIN_COLLECTIONS);
+		return joins;
+	};
+	testDBJoins("BunPostgresProvider", createJoinProvider);
+	testDBJoins("ValidationDBProvider on BunPostgresProvider", async () => new ValidationDBProvider(await createJoinProvider()));
+	testSQLMigrator("PostgresMigrator on BunPostgresProvider", options => new PostgresMigrator(provider, options));
 
 	test("BunPostgresProvider: concurrent transactions retry and preserve every increment", async () => {
 		await createProvider();
@@ -201,19 +232,234 @@ if (POSTGRES_URL) {
 		);
 		expect((await provider.requireItem(BASICS_COLLECTION, "counter")).num).toBe(3);
 	}, 30000); // Contended serializable transactions back off between retries, so allow extra time.
+
+	describe("BunPostgresProvider: rows", () => {
+		const ROWS = COLLECTION("rows", STRING, {
+			name: STRING,
+			nick: OPTIONAL(STRING),
+			note: NULLABLE(STRING),
+			count: OPTIONAL(NUMBER),
+			stats: OPTIONAL(DICTIONARY(NUMBER)),
+			deep: OPTIONAL(DATA({ a: OPTIONAL(DICTIONARY(NUMBER)) })),
+			tags: OPTIONAL(ARRAY(STRING)),
+		});
+		const rows = ROWS as unknown as Collection<string, string, Data>; // `as` needed: the tests write rows that leave optional props out.
+		const update = (id: string, updates: Data) => provider.updateItem(rows, id, updates as Updates<Item<string, Data>>); // `as` needed: the keys are update keys.
+
+		test("reads a missing optional prop as missing, and a nullable prop as null", async () => {
+			await provider.exec`DROP TABLE IF EXISTS ${provider.sqlIdentifier("rows")}`;
+			await new PostgresMigrator(provider).migrate(ROWS);
+			await provider.setItem(rows, "a", { name: "A", note: null });
+			const item = await provider.requireItem(rows, "a");
+			expect(item).toEqual({ id: "a", name: "A", note: null });
+			expect(() => ROWS.item.validate(item)).not.toThrow();
+			expect(await provider.getQuery(rows, { name: "A" })).toEqual([item]);
+		});
+
+		test("setItem() replaces the whole row, so a prop it leaves out is gone", async () => {
+			await provider.setItem(rows, "b", { name: "B", nick: "Bee", note: "x" });
+			await provider.setItem(rows, "b", { name: "B", note: null });
+			expect(await provider.getItem(rows, "b")).toEqual({ id: "b", name: "B", note: null });
+		});
+
+		test("updates sum a missing number from zero, and add to a missing array", async () => {
+			await provider.setItem(rows, "c", { name: "C", note: null });
+			await update("c", { "+=count": 2, "+[]tags": ["x"] });
+			await update("c", { "+=count": 3, "+[]tags": ["y", "x"] });
+			expect(await provider.getItem(rows, "c")).toMatchObject({ count: 5, tags: ["x", "y"] });
+		});
+
+		test("updates more than one nested key of a column, and make the missing objects on the path", async () => {
+			await provider.setItem(rows, "d", { name: "D", note: null });
+			await update("d", { "+=stats.a": 1, "+=stats.b": 2, "deep.a.x": 3, "+=deep.a.y": 4 });
+			await update("d", { "+=stats.a": 10, "=stats.c": 5 });
+			expect(await provider.getItem(rows, "d")).toMatchObject({ stats: { a: 11, b: 2, c: 5 }, deep: { a: { x: 3, y: 4 } } });
+		});
+	});
+
+	describe("PostgresMigrator on BunPostgresProvider: vectors and locks", () => {
+		const DOCS = COLLECTION("docs", STRING, { title: STRING, vector: VECTOR(3) }, { indexes: [["vector"]] });
+		const LOCKED = COLLECTION("locked", STRING, { a: STRING, b: NUMBER }, { indexes: [["a"], { keys: ["!b"], unique: true }] });
+
+		test("makes a vector column and an HNSW index, and sorts a nearest query the same as MemoryDBProvider", async () => {
+			await provider.exec`DROP TABLE IF EXISTS ${provider.sqlIdentifier("docs")}`;
+			const migrator = new PostgresMigrator(provider);
+			await migrator.migrate(DOCS);
+			expect(await migrator.getMigrations(DOCS)).toEqual([]);
+			const rows = await provider.exec<{
+				def: string;
+			}>`SELECT indexdef AS ${provider.sqlIdentifier("def")} FROM pg_indexes WHERE indexname = ${DOCS.indexes[0]?.name}`;
+			expect(rows[0]?.def).toContain("USING hnsw (vector vector_ip_ops)");
+
+			// Write the same items to Postgres and to memory.
+			const memory = new MemoryDBProvider<string, Data>();
+			const docs = {
+				a: { title: "A", vector: new Float32Array([1, 0, 0]) },
+				b: { title: "B", vector: new Float32Array([0, 1, 0]) },
+				c: { title: "C", vector: new Float32Array([0.5, 0.5, 0]) },
+				d: { title: "D", vector: new Float32Array([-1, 0, 0]) },
+			};
+			for (const [id, data] of Object.entries(docs)) {
+				await provider.setItem(DOCS, id, data);
+				await memory.setItem(DOCS, id, data);
+			}
+			const query = { "vector~": new Float32Array([0.9, 0.1, 0]), $limit: 3 };
+			const items = await provider.getQuery(DOCS, query);
+			expect(items.map(({ id }) => id)).toEqual(["a", "c", "b"]);
+			expect(items.map(({ id }) => id)).toEqual((await memory.getQuery(DOCS, query)).map(({ id }) => id));
+			expect(items[0]?.vector).toEqual(new Float32Array([1, 0, 0]));
+			expect((await provider.getItem(DOCS, "c"))?.vector).toEqual(new Float32Array([0.5, 0.5, 0]));
+		});
+
+		test("makes a GIN index on an array key, which a contains query can use", async () => {
+			const TAGGED = COLLECTION("tagged", STRING, { tags: ARRAY(STRING) }, { indexes: [["tags[]"]] });
+			await provider.exec`DROP TABLE IF EXISTS ${provider.sqlIdentifier("tagged")}`;
+			const migrator = new PostgresMigrator(provider);
+			await migrator.migrate(TAGGED);
+			expect(await migrator.getMigrations(TAGGED)).toEqual([]);
+			const rows = await provider.exec<{
+				def: string;
+			}>`SELECT indexdef AS ${provider.sqlIdentifier("def")} FROM pg_indexes WHERE indexname = ${TAGGED.indexes[0]?.name}`;
+			expect(rows[0]?.def).toContain("USING gin (tags)");
+			await provider.setItem(TAGGED, "a", { tags: ["x", "y"] });
+			await provider.setItem(TAGGED, "b", { tags: ["y"] });
+			expect((await provider.getQuery(TAGGED, { "tags[]": "x" })).map(({ id }) => id)).toEqual(["a"]);
+		});
+
+		test("makes a GIN index with btree_gin for an array key with other keys, which a query can use", async () => {
+			const POSTS = COLLECTION(
+				"posts",
+				STRING,
+				{ squads: ARRAY(STRING), challenge: STRING, when: NUMBER },
+				{ indexes: [["squads[]", "challenge", "!when"]] },
+			);
+			await provider.exec`DROP TABLE IF EXISTS ${provider.sqlIdentifier("posts")}`;
+			const migrator = new PostgresMigrator(provider);
+			await migrator.migrate(POSTS);
+			expect(await migrator.getMigrations(POSTS)).toEqual([]);
+			const rows = await provider.exec<{
+				def: string;
+			}>`SELECT indexdef AS ${provider.sqlIdentifier("def")} FROM pg_indexes WHERE indexname = ${POSTS.indexes[0]?.name}`;
+			expect(rows[0]?.def).toContain('USING gin (squads, challenge, "when")');
+			await provider.setItem(POSTS, "a", { squads: ["s1", "s2"], challenge: "c1", when: 1 });
+			await provider.setItem(POSTS, "b", { squads: ["s1"], challenge: "c1", when: 2 });
+			await provider.setItem(POSTS, "c", { squads: ["s2"], challenge: "c1", when: 3 });
+			const query = { "squads[]": "s1", challenge: "c1", $order: "!when" } as const;
+			expect((await provider.getQuery(POSTS, query)).map(({ id }) => id)).toEqual(["b", "a"]);
+		});
+
+		test("makes an HNSW index on the vector key of an index with other keys", async () => {
+			const FOUND = COLLECTION("found", STRING, { type: STRING, vector: VECTOR(3) }, { indexes: [["type", "vector"]] });
+			await provider.exec`DROP TABLE IF EXISTS ${provider.sqlIdentifier("found")}`;
+			const migrator = new PostgresMigrator(provider);
+			await migrator.migrate(FOUND);
+			expect(await migrator.getMigrations(FOUND)).toEqual([]);
+			const rows = await provider.exec<{
+				def: string;
+			}>`SELECT indexdef AS ${provider.sqlIdentifier("def")} FROM pg_indexes WHERE indexname = ${FOUND.indexes[0]?.name}`;
+			expect(rows[0]?.def).toContain("USING hnsw (vector vector_ip_ops)");
+		});
+
+		test("migrate() calls at the same time take turns and all succeed", async () => {
+			await provider.exec`DROP TABLE IF EXISTS ${provider.sqlIdentifier("locked")}`;
+			await Promise.all(Array.from({ length: 3 }, () => new PostgresMigrator(provider).migrate(LOCKED)));
+			expect(await new PostgresMigrator(provider).getMigrations(LOCKED)).toEqual([]);
+		}, 30000);
+
+		test("migrateSQL() calls at the same time run the step one time", async () => {
+			await provider.exec`DROP TABLE IF EXISTS ${provider.sqlIdentifier("migration")}`;
+			const results = await Promise.all(
+				Array.from({ length: 3 }, () => new PostgresMigrator(provider).migrateSQL("once", `UPDATE "locked" SET "b" = 1`)),
+			);
+			expect(results.filter(Boolean)).toHaveLength(1);
+		}, 30000);
+	});
+
+	describe("PostgresMigrator on BunPostgresProvider: foreign keys", () => {
+		const USERS = COLLECTION("fk_users", STRING_ID, { name: STRING });
+		const POSTS = COLLECTION("fk_posts", STRING_ID, { owner: FOREIGN(USERS), title: STRING }, { indexes: [["owner"]] });
+		const COMMENTS = COLLECTION("fk_comments", INTEGER_ID, { post: FOREIGN(POSTS, true), text: STRING }, { indexes: [["post"]] });
+		const db = new BunPostgresProvider<Identifier, Data>(sql);
+
+		test("makes foreign keys that block a missing target, block a delete, and cascade a delete", async () => {
+			for (const table of ["fk_comments", "fk_posts", "fk_users"]) await db.exec`DROP TABLE IF EXISTS ${db.sqlIdentifier(table)}`;
+			const migrator = new PostgresMigrator(db);
+			await migrator.migrate(USERS, POSTS, COMMENTS);
+			expect(await migrator.getMigrations(USERS, POSTS, COMMENTS)).toEqual([]);
+
+			// String ids are 20-character keys, and number ids come from the identity column.
+			const dave = await db.addItem(USERS, { name: "Dave" });
+			expect(dave).toMatch(/^[0-9a-z]{20}$/);
+			await expect(db.setItem(POSTS, "p1", { owner: "nobody", title: "One" })).rejects.toThrow();
+			await db.setItem(POSTS, "p1", { owner: dave, title: "One" });
+			const comment = await db.addItem(COMMENTS, { post: "p1", text: "Hi" });
+			expect(comment).toBeNumber();
+
+			// `FOREIGN()` blocks the delete of a user with posts, and `FOREIGN(x, true)` deletes the comments of a post.
+			await expect(db.deleteItem(USERS, dave)).rejects.toThrow();
+			await db.deleteItem(POSTS, "p1");
+			expect(await db.getItem(COMMENTS, comment)).toBe(undefined);
+			await db.deleteItem(USERS, dave);
+			expect(await db.getItem(USERS, dave)).toBe(undefined);
+		});
+
+		test("makes a foreign key on the table itself for a SELF prop, and cascades through the chain", async () => {
+			const FOLDERS = COLLECTION(
+				"fk_folders",
+				STRING_ID,
+				{ parent: NULLABLE(FOREIGN(SELF, true)), name: STRING },
+				{ indexes: [["parent"]] },
+			);
+			await db.exec`DROP TABLE IF EXISTS ${db.sqlIdentifier("fk_folders")}`;
+			const migrator = new PostgresMigrator(db);
+			await migrator.migrate(FOLDERS);
+			expect(await migrator.getMigrations(FOLDERS)).toEqual([]);
+			await db.setItem(FOLDERS, "root", { parent: null, name: "Root" });
+			await db.setItem(FOLDERS, "a", { parent: "root", name: "A" });
+			await db.setItem(FOLDERS, "b", { parent: "a", name: "B" });
+			await expect(db.setItem(FOLDERS, "c", { parent: "nope", name: "C" })).rejects.toThrow();
+			await db.deleteItem(FOLDERS, "root");
+			expect(await db.countQuery(FOLDERS, {})).toBe(0);
+		});
+
+		test("drops the random UUID default that older versions gave text ids", async () => {
+			await db.exec`DROP TABLE IF EXISTS ${db.sqlIdentifier("fk_legacy")}`;
+			await db.exec`CREATE TABLE "fk_legacy" ("id" text PRIMARY KEY DEFAULT (gen_random_uuid())::text, "name" text NULL DEFAULT NULL)`;
+			const LEGACY = COLLECTION("fk_legacy", STRING_ID, { name: STRING });
+			const migrator = new PostgresMigrator(db);
+			expect(await migrator.getMigrations(LEGACY)).toEqual([
+				{ sql: `ALTER TABLE "fk_legacy" ALTER COLUMN "id" DROP DEFAULT;`, held: false },
+			]);
+			await migrator.migrate(LEGACY);
+			expect(await migrator.getMigrations(LEGACY)).toEqual([]);
+		});
+	});
 }
 
 describe("BunPostgresProvider vectors (mock)", () => {
 	const VECTORS = new Collection("vectors", STRING, { vector: VECTOR(2) });
-	test("binds a vector as a plain array of numbers", async () => {
+	test("binds a vector as pgvector text", async () => {
 		const mock = _createMockSQL({ rows: [[]] });
 		const provider = new BunPostgresProvider<string, Data>(mock.sql);
 		await provider.setItem(VECTORS, "v1", { vector: new Float32Array([0.5, 1]) });
-		expect(mock.queries[0]!.values).toContainEqual([0.5, 1]);
+		expect(mock.queries[0]).toMatchObject({
+			text: `INSERT INTO "vectors" ("id", "vector") VALUES ($1, $2::vector) ON CONFLICT ("id") DO UPDATE SET "vector" = $3::vector`,
+			values: ["v1", "[0.5,1]", "[0.5,1]"],
+		});
 	});
-	test("throws for a nearest query", async () => {
-		const provider = new BunPostgresProvider<string, Data>(_createMockSQL().sql);
-		expect(provider.getQuery(VECTORS, { "vector~": new Float32Array([1, 0]), $limit: 5 })).rejects.toThrow(UnsupportedError);
-		expect(provider.countQuery(VECTORS, { "vector~": new Float32Array([1, 0]) })).rejects.toThrow(UnsupportedError);
+	test("sorts a nearest query by inner product, and leaves out rows with no vector", async () => {
+		const mock = _createMockSQL({ rows: [[{ id: "v1", vector: "[0.5,1]" }]] });
+		const provider = new BunPostgresProvider<string, Data>(mock.sql);
+		const items = await provider.getQuery(VECTORS, { "vector~": new Float32Array([1, 0]), $limit: 5 });
+		expect(mock.queries[0]).toMatchObject({
+			text: `SELECT * FROM "vectors" WHERE "vector" IS NOT NULL ORDER BY "vector" <#> $1::vector LIMIT $2`,
+			values: ["[1,0]", 5],
+		});
+		expect(items[0]?.vector).toEqual(new Float32Array([0.5, 1]));
+	});
+	test("reads a vector back as a VectorArray", async () => {
+		const mock = _createMockSQL({ rows: [[{ id: "v1", vector: "[0.25,-1]" }]] });
+		const provider = new BunPostgresProvider<string, Data>(mock.sql);
+		expect((await provider.getItem(VECTORS, "v1"))?.vector).toEqual(new Float32Array([0.25, -1]));
 	});
 });

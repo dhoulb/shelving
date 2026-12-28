@@ -1,4 +1,4 @@
-/** biome-ignore-all lint/suspicious/noConsole: This file's purpose is to write logs. */
+/* eslint-disable no-console -- This file's purpose is to write logs. */
 
 import { ANSI_FAILURE, ANSI_LEFT, ANSI_RIGHT } from "./ansi.js";
 import { debug, debugFullRequest, debugFullResponse, debugRequest } from "./debug.js";

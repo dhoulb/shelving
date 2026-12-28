@@ -30,7 +30,7 @@ export interface QuerySchemaOptions<T extends Data> extends SchemaOptions {
  * - Each filter key, without its operator, is a prop path of `data` (e.g. `sub.num`). `getDataSchemaProp()` finds the schema for the path.
  * - A plain or `!` key takes one value, or an array of values (the "in" / "out" form). Each value is validated against the prop schema.
  * - A range key (`a<`, `a<=`, `a>`, `a>=`) takes one value, validated against the prop schema.
- * - A contains key (`a[]`) needs an `ArraySchema` prop. Its value is validated against `ArraySchema.items`.
+ * - A contains key (`a[]`) needs an `ArraySchema` prop. Its value, or each value in an array of values (the "any" form), is validated against `ArraySchema.items`.
  * - Each `$order` key, without its `!`, must be a prop path. `$limit` must be a positive integer.
  * - An unknown key throws, because a query without one of its filters matches more items. `undefined` values are removed.
  *
@@ -78,7 +78,7 @@ function _validateQueryProp(data: DataSchema<Data>, key: string, value: unknown)
 	if (key.endsWith("[]")) {
 		const array = getSourceSchema(_requireProp(data, key.slice(0, -2)));
 		if (!(array instanceof ArraySchema)) throw "Must be array prop";
-		return array.items.validate(value);
+		return _validateIn(array.items, value);
 	}
 	if (key.endsWith("~")) {
 		const vector = getSourceSchema(_requireProp(data, key.slice(0, -1)));

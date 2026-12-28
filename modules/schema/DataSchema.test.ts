@@ -7,7 +7,7 @@ import {
 	getDataSchemaProp,
 	getSourceSchema,
 	ITEM,
-	KEY,
+	KeySchema,
 	NULLABLE,
 	NUMBER,
 	NumberSchema,
@@ -333,7 +333,7 @@ describe("PARTIAL", () => {
 	});
 });
 describe("ITEM", () => {
-	const ITEM_KEY_SCHEMA = ITEM(KEY, { name: STRING });
+	const ITEM_KEY_SCHEMA = ITEM(new KeySchema({}), { name: STRING });
 	const ITEM_NUMBER_SCHEMA = ITEM(POSITIVE_INTEGER, { name: STRING });
 
 	test("validates item with all fields", () => {

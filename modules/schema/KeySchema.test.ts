@@ -1,12 +1,12 @@
 import { describe, expect, test } from "bun:test";
-import { KEY, KeySchema, NULLABLE_KEY, type Schema } from "shelving/schema";
+import { KeySchema, NULLABLE, type Schema } from "shelving/schema";
 
 // Tests.
 test("TypeScript", () => {
-	const s1: Schema<string | null> = NULLABLE_KEY;
+	const s1: Schema<string | null> = NULLABLE(new KeySchema({}));
 	const r1: string | null = s1.validate("ABC");
 
-	const s2: Schema<string> = KEY;
+	const s2: Schema<string> = new KeySchema({ title: "ID" });
 	const r2: string = s2.validate("ABC");
 
 	const s3: Schema<string> = new KeySchema({});
@@ -15,10 +15,6 @@ test("TypeScript", () => {
 test("constructor()", () => {
 	const schema1 = new KeySchema({});
 	expect(schema1).toBeInstanceOf(KeySchema);
-	const schema2 = KEY;
-	expect(schema2).toBeInstanceOf(KeySchema);
-	const schema3 = KEY;
-	expect(schema3).toBeInstanceOf(KeySchema);
 });
 describe("validate()", () => {
 	const schema = new KeySchema({});

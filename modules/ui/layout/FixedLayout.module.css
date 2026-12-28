@@ -21,20 +21,15 @@
 
 @layer components {
 	/*
-	 * Lock the document so the content slot is the only place that scrolls.
-	 * - <html> and <body> are pinned to the viewport (no rubber-band on iOS).
+	 * The document scrolls as usual, unless a `<Scroll main>` box locks the root (see `Scroll.module.css`).
+	 * Then <html> and <body> are pinned to the viewport (no rubber-band on iOS), and the layout is one screen high.
 	 */
 	html:has(.layout) {
 		/* Box */
 		margin: 0;
 		padding: 0;
-		height: 100vh;
-		height: 100dvh; /* Expand and contract as the address bar shows and hides on iOS. */
-		width: 100vw;
-		width: 100dvw;
 
 		/* Contents */
-		overflow: hidden;
 		overflow-wrap: break-word; /* Break overlong words only as a last resort. */
 	}
 
@@ -42,10 +37,6 @@
 		/* Box */
 		margin: 0;
 		padding: 0;
-
-		/* Lock body to prevent iOS Safari triggering viewport scrolling on focus change. */
-		position: fixed;
-		inset: 0;
 
 		/* Style */
 		background: var(--fixed-layout-background);
@@ -55,10 +46,15 @@
 	/* The content slot: a positioned box that fills the screen, and that `<Scroll vertical cover>` fills. Transparent borders keep it inside the safe areas (an absolute child fills the box inside the borders).
 	 * At the top, the slot goes up to the top of the screen. The scroll box starts its content below the notch, and the content scrolls up under it. */
 	.layout {
-		/* Fill the locked body, even inside a mount element such as `<div id="root">`. `absolute`, not `fixed`: iOS Safari paints the status bar from a fixed element at the top edge. */
-		position: absolute;
-		inset: 0;
-		overflow: hidden;
+		/* At least the full screen. The page grows it, and the document scrolls. */
+		position: relative;
+		box-sizing: border-box;
+		min-height: 100vh;
+		min-height: 100dvh;
+		overflow: clip;
+
+		/* Start a page in the slot below the notch. A `<Scroll vertical cover>` box fills the padding too, and starts its own content below the notch (`--scroll-inset-top`). */
+		padding-top: env(safe-area-inset-top, 0);
 
 		--scroll-inset-top: env(safe-area-inset-top, 0px);
 

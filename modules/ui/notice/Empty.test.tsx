@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { renderToStaticMarkup } from "react-dom/server";
-import { EMPTY_LOADING, Empty, Paragraph } from "shelving/ui";
+import { Empty, EMPTY_LOADING, Paragraph } from "shelving/ui";
 
 describe("Empty", () => {
 	test("renders its children in one block", () => {

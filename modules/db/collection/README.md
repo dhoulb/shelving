@@ -1,6 +1,6 @@
 # Collection
 
-`Collection` is the typed definition of a database table. It combines a name, an identifier schema, and a data schema into a single object that every provider method uses as its source of truth for types and validation.
+`Collection` is the typed definition of a database table. It combines a name, a value schema for its ids, and a data schema into a single object that every provider method uses as its source of truth for types and validation.
 
 By convention, instantiated collections are constants and use `UPPERCASE`.
 
@@ -8,11 +8,13 @@ By convention, instantiated collections are constants and use `UPPERCASE`.
 
 ### Collection structure
 
-A `Collection<N, I, T>` carries three things:
+A `Collection<N, I, T>` carries three things, and optional index details:
 
 - `name` — the string key used as the table or collection name in the database.
-- `id` — a `Schema<I>` that validates the identifier type. Use `INTEGER` for auto-increment integer IDs, `STRING` for UUIDs, or any other schema.
+- `id` — an `IdentifierSchema<I>` for the ids of the collection's items. `COLLECTION()` takes a value schema for the ids and wraps it. Use `STRING_ID` for string ids, or `INTEGER_ID` for number ids that the database makes (see below).
 - The data schema — the shape of each record, defined as a plain object of named schemas. `Collection` extends `DataSchema`, so it validates data directly via `Schema.validate()`.
+- `indexes` — the indexes on the table, from `CollectionOptions.indexes`. A `DBMigrator` makes them (see below).
+- `unindexed` — the keys that no query reads, from `CollectionOptions.unindexed`.
 
 It also exposes schemas for API results. Each one points back at the collection with `source`, so `HydratingAPIProvider` knows which collection a result belongs to:
 
@@ -27,9 +29,79 @@ It also exposes schemas for API results. Each one points back at the collection 
 
 `ARRAY(collection.item)` validates the same value as `collection.items`, but it does not point at the collection, so it does not hydrate.
 
-### The `ID` constant
+### Identifiers
 
-`ID` is the default integer identifier schema (step 1, safe integer range). Import it when you want an explicit integer ID or when extending a collection.
+An `IdentifierSchema` is the schema for the id of a row in a collection. It validates with its source, the value schema of the collection's ids, and its `collection` says which table the ids belong to. `Collection.id` is the identifier schema of the collection itself.
+
+Use a sugar factory for a prop that holds the id of a row in another collection. Each one validates like the target's own ids, and has the same type:
+
+| Factory          | Database rule                                                                                                                 |
+| ---------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| `ID(USERS)`      | A link only. The database does not check it.                                                                                  |
+| `FOREIGN(USERS)` | A foreign key. A write needs the user to exist. A delete of the user fails while rows point at it (`ON DELETE NO ACTION`).    |
+| `FOREIGN(USERS, true)` | A foreign key. A write needs the user to exist. A delete of the user deletes the rows that point at it (`ON DELETE CASCADE`). |
+
+- A foreign key prop needs a declared index that starts with the prop, so a delete of a target can find the rows that point at it. `DBMigrator` throws a `RequiredError` if there is none.
+- A foreign key prop can be `NULLABLE()` or `OPTIONAL()`. A `null` points at nothing.
+- An id in an array (`ARRAY(FOREIGN(USERS))`) or in nested data (`DATA({ by: FOREIGN(USERS) })`) is a link only. PostgreSQL cannot put a foreign key on them.
+- `PostgresMigrator` makes real foreign keys. `ConstraintsDBProvider` checks them in tests, on any provider. `SQLiteMigrator` and Firestore do not make them, so the props are links only there.
+- `addItem()` makes string ids with `getRandomKey(20)` on every provider, so ids look the same everywhere and fit `STRING_ID`. For number ids (a `NumberSchema` source), the database makes the id.
+
+```ts
+import { COLLECTION, FOREIGN, STRING_ID } from "shelving/db";
+import { STRING } from "shelving/schema";
+
+const USERS = COLLECTION("users", STRING_ID, { name: STRING });
+const POSTS = COLLECTION("posts", STRING_ID, { owner: FOREIGN(USERS), title: STRING }, { indexes: [["owner"]] });
+const COMMENTS = COLLECTION("comments", STRING_ID, { post: FOREIGN(POSTS, true), text: STRING }, { indexes: [["post"]] });
+```
+
+A collection does not exist yet when its own props are made, so use `SELF` for a prop that points at a row in the same collection. The `Collection` constructor binds it to the collection, so it validates like the collection's own ids, and `COLLECTION()` gives it the type of those ids (string or number).
+
+```ts
+import { COLLECTION, FOREIGN, ID, SELF, STRING_ID } from "shelving/db";
+import { ARRAY, NULLABLE, STRING } from "shelving/schema";
+
+const FOLDERS = COLLECTION(
+	"folders",
+	STRING_ID,
+	{ parent: NULLABLE(FOREIGN(SELF, true)), links: ARRAY(ID(SELF)), name: STRING },
+	{ indexes: [["parent"]] },
+);
+```
+
+#### Ids point up to the owner
+
+Put an id on the child, and point it up to its owner: `post.owner → user`. Never point an id down from the owner to a child, e.g. `user.pinnedPost → post`. Put a "down" fact on the child: `post.pinned = true`.
+
+- The collections have no import cycles. `POSTS` imports `USERS`, and `USERS` does not import `POSTS`.
+- A row can point at a row in its own table with `SELF` or `SELF`, e.g. a parent. The rows stay in one table, so this still shards by owner.
+- Rows shard cleanly by owner.
+
+### Joins
+
+`DBProvider.getJoinQuery()` reads some items and the items that they link to, in one call. Name each join by an alias in `$join`. A filter key that starts with an alias filters through that join.
+
+```ts
+const { items, user, badge, member } = await db.getJoinQuery(ATTEMPTS, {
+	$join: {
+		user: "user", // Forward: follow `attempt.user` to USERS.
+		badge: "challenge.badge", // Forward, two steps.
+		member: [MEMBERS, "user", "user"], // Reverse: the members whose `user` is `attempt.user`.
+	},
+	"user.status": "active",
+	"member.squad": "s1",
+	$limit: 20,
+});
+const { item, user: owner } = await db.getJoinItem(ATTEMPTS, "a1", { user: "user" });
+```
+
+- A forward join is a path of `ID()` or `FOREIGN()` props (or an `ARRAY()` of one). A reverse join is `[collection, prop]` or `[collection, prop, path]`.
+- The result names each list: `items` (or `item`), then one list for each alias, with no repeats.
+- An item matches a filter through a join when at least one item of the join matches every filter on that alias.
+- The types follow each id to its target, because `COLLECTION()` keeps the props schemas in its type (`Collection`'s 4th type parameter). A typo in a path or a filter is a type error.
+
+The [Joins guide](https://shelving.cc/guides/joins) explains each part, with examples for endpoints, indexes, and databases that can not join.
 
 ### Utility types
 
@@ -49,22 +121,51 @@ The module exports helper types to extract typed parts from a `Collection` varia
 ### Define a collection
 
 ```ts
-import { COLLECTION } from "shelving/db";
-import { STRING, BOOLEAN, INTEGER } from "shelving/schema";
+import { COLLECTION, FOREIGN, INTEGER_ID, STRING_ID } from "shelving/db";
+import { BOOLEAN, STRING } from "shelving/schema";
 
-// String (UUID) identifiers.
-const POSTS = COLLECTION("posts", STRING, {
+// String identifiers.
+const POSTS = COLLECTION("posts", STRING_ID, {
 	title: STRING,
 	body: STRING,
 	published: BOOLEAN,
 });
 
-// Auto-increment integer identifiers.
-const COMMENTS = COLLECTION("comments", INTEGER, {
-	postId: INTEGER,
-	message: STRING,
-});
+// Auto-increment integer identifiers, and a foreign key to a post.
+const COMMENTS = COLLECTION("comments", INTEGER_ID, { post: FOREIGN(POSTS, true), message: STRING }, { indexes: [["post"]] });
 ```
+
+### Declare indexes
+
+Give the indexes in the options, the fourth argument. Write each index as a list of keys, in the same syntax as `$order` in a query: a `!` prefix makes a key descending, and a `[]` suffix indexes each item of an array prop (for `key[]` filters). For a unique index, or to say why the index exists, give an object with `keys`, `unique` and `why`. TypeScript checks that each key is a prop of the collection.
+
+```ts
+const POSTS = COLLECTION(
+	"posts",
+	STRING_ID,
+	{ owner: FOREIGN(USERS), when: NUMBER, username: STRING, tags: ARRAY(STRING), body: STRING },
+	{
+		indexes: [["owner", "!when"], { keys: ["username"], unique: true, why: "Find a post by its username." }, ["tags[]", "!when"]],
+		unindexed: { body: "No query reads it." },
+	},
+);
+POSTS.indexes[0]?.name; // "shelving_posts_owner_when_desc"
+```
+
+`SQLiteMigrator` and `PostgresMigrator` make each index, and drop an index that is no longer declared (see `DBMigrator`). `getFirestoreIndexes()` in `shelving/firebase` makes the Firestore index config from the same list, and `ConstraintsDBProvider` checks in tests that each query has an index.
+
+`unindexed` lists the keys that no query reads, with why for each. Firestore indexes every field by itself, so `getFirestoreIndexes()` lists these keys as exemptions, which makes writes cheaper.
+
+### Declare an index outside a collection
+
+`INDEX()` and `UNIQUE()` declare an index outside the collection, by its table name. Use them when an index belongs to one backend only, or to keep a long list of indexes in another file. Give them in the same list as the collections. The collection for the table must be in the list too, else `getDBTables()` throws a `RequiredError`, because the index needs the collection's schema.
+
+```ts
+const INDEXES = [INDEX("posts", ["owner", "!when"], "The posts of a user, newest first.")];
+await migrator.migrate(POSTS, USERS, ...INDEXES);
+```
+
+An index has the same name when you declare it on a collection or outside it, so you can move it from one place to the other and the migrator does not make it again.
 
 ### Validate data directly
 

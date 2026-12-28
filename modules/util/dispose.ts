@@ -1,7 +1,7 @@
 import { Errors } from "../error/Errors.js";
 import { awaitErrors, isAsync } from "./async.js";
 import { type Callback, isFunction } from "./function.js";
-import { isNullish, type Nullish, notNullish } from "./null.js";
+import { isNullish, notNullish, type Nullish } from "./null.js";
 import { isObject } from "./object.js";
 
 /**

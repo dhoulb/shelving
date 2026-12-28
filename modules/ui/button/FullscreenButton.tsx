@@ -46,10 +46,10 @@ export function FullscreenButton({ target = "body, figure", ...props }: Fullscre
 			title={isFull ? "Exit full screen mode" : "Enter full screen mode"}
 			onClick={({ currentTarget }) => {
 				if (document.fullscreenElement) {
-					document.exitFullscreen();
+					void document.exitFullscreen();
 				} else {
 					const parent = currentTarget.closest(target);
-					if (parent) parent.requestFullscreen();
+					if (parent) void parent.requestFullscreen();
 				}
 			}}
 			{...props}

@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
 import { formatPercent } from "../../util/format.js";
-import { type Nullish, notNullish } from "../../util/null.js";
+import { notNullish, type Nullish } from "../../util/null.js";
 import { type ColorVariants, getColorClass } from "../style/Color.js";
 import { getStatusClass, type StatusVariants } from "../style/Status.js";
 import { getClass, getModuleClass } from "../util/css.js";

@@ -7,9 +7,9 @@ import { getClass, getModuleClass } from "../util/css.js";
 import { subscribeNotices } from "../util/notice.js";
 import type { ClassProps } from "../util/props.js";
 import { Notice } from "./Notice.js";
-import type { NoticeStore } from "./NoticeStore.js";
 import NOTICES_CSS from "./Notices.module.css";
 import { NOTICES } from "./NoticesStore.js";
+import type { NoticeStore } from "./NoticeStore.js";
 import NOTICES_TRANSITION_CSS from "./NoticesTransition.module.css";
 
 const NOTICES_CLASS = getModuleClass(NOTICES_CSS, "notices");

@@ -1,6 +1,3 @@
-/** biome-ignore-all lint/a11y/noStaticElementInteractions: This is fine we're only using this to listen for clicks on child buttons. */
-/** biome-ignore-all lint/a11y/useKeyWithClickEvents: This is fine we're only using this to listen for clicks on child buttons. */
-
 import { type ReactElement, useState } from "react";
 import { Button, type ButtonVariants } from "../button/Button.js";
 import type { ClassProps } from "../util/props.js";

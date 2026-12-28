@@ -311,7 +311,7 @@ function _findFrom(rule: MarkupRule, masked: string, input: string, from: number
 	let lo = from;
 	for (;;) {
 		// Advance `lo` past any higher-tier claim that covers it.
-		for (let moved = true; moved; ) {
+		for (let moved = true; moved;) {
 			moved = false;
 			for (const h of higher)
 				if (h.start <= lo && lo < h.end) {

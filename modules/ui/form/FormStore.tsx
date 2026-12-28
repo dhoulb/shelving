@@ -3,6 +3,7 @@ import type { DataSchema } from "../../schema/DataSchema.js";
 import { Schema } from "../../schema/Schema.js";
 import { DataStore } from "../../store/DataStore.js";
 import { DictionaryStore } from "../../store/DictionaryStore.js";
+import { isAsync } from "../../util/async.js";
 import type { Data, DataKey } from "../../util/data.js";
 import type { ImmutableDictionary } from "../../util/dictionary.js";
 import { awaitDispose } from "../../util/dispose.js";
@@ -111,23 +112,30 @@ export class FormStore<T extends Data> extends DataStore<Partial<T>> implements 
 
 	/**
 	 * Validate the current form value and run an optional submit callback with it.
-	 * - On a validation failure the error is stored as the `reason` and `false` is returned.
+	 * - On a validation failure, or if the callback throws, the error is stored as the `reason` and `false` is returned.
+	 * - A callback that returns (or resolves to) `false` refuses the submit. Any `reason` it set is kept.
 	 *
-	 * @param callback Optional callback that takes the validated value, processes it (possibly asynchronously) and returns any new values.
+	 * @param callback Optional callback that takes the validated value and processes it (possibly asynchronously).
 	 * @param args Additional arguments forwarded to the callback.
-	 * @returns `true` on success, `false` on validation failure (or a `Promise` resolving to one).
+	 * @returns `true` on success, `false` on failure (or a `Promise` resolving to one).
 	 * @example store.submit(saveUser)
 	 * @see https://shelving.cc/ui/FormStore/submit
 	 */
-	submit<A extends Arguments>(callback?: ((value: T, ...args: A) => void) | undefined, ...args: A): boolean | Promise<boolean> {
+	submit<A extends Arguments>(callback?: ((value: T, ...args: A) => unknown) | undefined, ...args: A): boolean | Promise<boolean> {
 		try {
-			const value = this.validated;
-			if (callback) return this.run(callback, value, ...args);
-			return true;
+			const value = this.validated; // Always validate, also with no callback.
+			const result = callback?.(value, ...args);
+			if (isAsync(result)) return this._awaitSubmit(result);
+			return result !== false;
 		} catch (thrown) {
 			this.reason = thrown;
 			return false;
 		}
+	}
+
+	/** Await a pending submit callback, which refuses the submit if it resolves to `false`. */
+	private async _awaitSubmit(pending: PromiseLike<unknown>): Promise<boolean> {
+		return (await this.run(() => pending)) && (await pending) !== false;
 	}
 
 	// Implement `AsyncDisposable`

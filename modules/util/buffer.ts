@@ -4,14 +4,7 @@
  * @see https://shelving.cc/util/buffer/TypedArray
  */
 export type TypedArray<T extends ArrayBufferLike = ArrayBufferLike> =
-	| Uint8Array<T>
-	| Uint16Array<T>
-	| Uint32Array<T>
-	| Int8Array<T>
-	| Int16Array<T>
-	| Int32Array<T>
-	| Float32Array<T>
-	| Float64Array<T>;
+	Uint8Array<T> | Uint16Array<T> | Uint32Array<T> | Int8Array<T> | Int16Array<T> | Int32Array<T> | Float32Array<T> | Float64Array<T>;
 
 /**
  * Detect if an unknown value is an `ArrayBuffer` (not a view like `Uint8Array` or `Float32Array` or `DataView`).
