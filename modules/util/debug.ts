@@ -27,7 +27,6 @@ export function debug(value: unknown, depth = 1): string {
 		if (value instanceof Request) return debugRequest(value);
 		if (value instanceof Response) return debugResponse(value);
 		if (value instanceof Headers) return debugHeaders(value);
-		// biome-ignore lint/suspicious/useIsArray: Intential in this context.
 		if (value instanceof Array) return debugArray(value, depth);
 		if (value instanceof Map) return debugMap(value, depth);
 		if (value instanceof Set) return debugSet(value, depth);
@@ -47,7 +46,7 @@ export function debug(value: unknown, depth = 1): string {
 export function debugString(value: string): string {
 	return `"${value.replace(ESCAPE_REGEXP, _escapeChar)}"`;
 }
-// biome-ignore lint/suspicious/noControlCharactersInRegex: Intentional.
+// eslint-disable-next-line no-control-regex -- Intentional.
 const ESCAPE_REGEXP = /[\x00-\x08\x0B-\x1F\x7F-\x9F"\\]/g; // Match control characters, `"` double quote, `\` backslash.
 const ESCAPE_LIST: { [key: string]: string } = {
 	'"': '\\"',
@@ -61,16 +60,20 @@ const ESCAPE_LIST: { [key: string]: string } = {
 };
 const _escapeChar = (char: string): string => ESCAPE_LIST[char] || `\\x${char.charCodeAt(0).toString(16).padStart(2, "00")}`;
 
+/** Header names whose values hold secrets, so debug output hides them. */
+const _SECRET_HEADERS = ["authorization", "proxy-authorization", "cookie", "set-cookie"];
+
 /**
  * Convert a set of `Headers` into a debug string.
  * - One `key: value` pair per line.
+ * - Hides the values of `Authorization`, `Proxy-Authorization`, `Cookie`, and `Set-Cookie` as `[redacted]`, so tokens and session IDs do not go into logs. Other secret headers (for example `X-API-Key`) are not hidden.
  *
  * @param headers The `Headers` object to debug.
  * @returns A newline-separated string of `key: value` pairs.
  * @see https://shelving.cc/util/debug/debugHeaders
  */
 export function debugHeaders(headers: Headers): string {
-	return Array.from(headers, ([key, value]) => `${key}: ${value}`).join("\n");
+	return Array.from(headers, ([key, value]) => `${key}: ${_SECRET_HEADERS.includes(key) ? "[redacted]" : value}`).join("\n");
 }
 
 /**

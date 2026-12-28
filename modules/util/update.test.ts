@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import type { ImmutableArray } from "shelving/util/array";
 import type { ImmutableDictionary } from "shelving/util/dictionary";
-import { getUpdates, type Updates, updateData } from "shelving/util/update";
+import { getUpdates, updateData, type Updates } from "shelving/util/update";
 
 type T = {
 	a: {

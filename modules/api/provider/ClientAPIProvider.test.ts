@@ -177,4 +177,80 @@ describe("ClientAPIProvider", () => {
 			globalThis.fetch = originalFetch;
 		}
 	});
+
+	test('fetch() throws ResponseError with "Unknown server error" for a server error with no message', async () => {
+		const originalFetch = globalThis.fetch;
+		try {
+			// @ts-expect-error Testing replacement.
+			globalThis.fetch = async () => new Response(undefined, { status: 500 });
+
+			const provider = new ClientAPIProvider({ url: "https://api.example.com/" });
+			const endpoint = GET("/echo", DATA({ id: STRING }), STRING);
+
+			await expect(provider.call(endpoint, { id: "1" })).rejects.toMatchObject({ message: "Unknown server error", code: 500 });
+		} finally {
+			globalThis.fetch = originalFetch;
+		}
+	});
+
+	test('fetch() throws ResponseError with "Unknown server error" for a server error with an HTML body', async () => {
+		const originalFetch = globalThis.fetch;
+		try {
+			// @ts-expect-error Testing replacement.
+			globalThis.fetch = async () => new Response("<html>Bad gateway</html>", { status: 502, headers: { "Content-Type": "text/html" } });
+
+			const provider = new ClientAPIProvider({ url: "https://api.example.com/" });
+			const endpoint = GET("/echo", DATA({ id: STRING }), STRING);
+
+			await expect(provider.call(endpoint, { id: "1" })).rejects.toMatchObject({ message: "Unknown server error", code: 502 });
+		} finally {
+			globalThis.fetch = originalFetch;
+		}
+	});
+
+	test("fetch() throws ResponseError with the standard message for a client error with no message", async () => {
+		const originalFetch = globalThis.fetch;
+		try {
+			// @ts-expect-error Testing replacement.
+			globalThis.fetch = async () => new Response(undefined, { status: 404 });
+
+			const provider = new ClientAPIProvider({ url: "https://api.example.com/" });
+			const endpoint = GET("/echo", DATA({ id: STRING }), STRING);
+
+			await expect(provider.call(endpoint, { id: "1" })).rejects.toMatchObject({ message: "Not found", code: 404 });
+		} finally {
+			globalThis.fetch = originalFetch;
+		}
+	});
+
+	test("fetch() throws ResponseError with the standard message for a client error with an HTML body", async () => {
+		const originalFetch = globalThis.fetch;
+		try {
+			// @ts-expect-error Testing replacement.
+			globalThis.fetch = async () =>
+				new Response("<html>413 Request Entity Too Large</html>", { status: 413, headers: { "Content-Type": "text/html" } });
+
+			const provider = new ClientAPIProvider({ url: "https://api.example.com/" });
+			const endpoint = GET("/echo", DATA({ id: STRING }), STRING);
+
+			await expect(provider.call(endpoint, { id: "1" })).rejects.toMatchObject({ message: "Too big", code: 413 });
+		} finally {
+			globalThis.fetch = originalFetch;
+		}
+	});
+
+	test("fetch() throws ResponseError with a JSON message for a client error", async () => {
+		const originalFetch = globalThis.fetch;
+		try {
+			// @ts-expect-error Testing replacement.
+			globalThis.fetch = async () => Response.json({ message: "Already taken" }, { status: 422 });
+
+			const provider = new ClientAPIProvider({ url: "https://api.example.com/" });
+			const endpoint = GET("/echo", DATA({ id: STRING }), STRING);
+
+			await expect(provider.call(endpoint, { id: "1" })).rejects.toMatchObject({ message: "Already taken", code: 422 });
+		} finally {
+			globalThis.fetch = originalFetch;
+		}
+	});
 });

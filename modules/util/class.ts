@@ -13,7 +13,7 @@ export type Constructor<T, A extends Arguments> = new (...args: A) => T;
  *
  * @see https://shelving.cc/util/class/AnyConstructor
  */
-// biome-ignore lint/suspicious/noExplicitAny: `unknown` causes edge case matching issues.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- `unknown` causes edge case matching issues.
 export type AnyConstructor = new (...args: any) => any;
 
 /**
@@ -21,7 +21,7 @@ export type AnyConstructor = new (...args: any) => any;
  *
  * @see https://shelving.cc/util/class/Class
  */
-// biome-ignore lint/suspicious/noExplicitAny: `unknown` causes edge case matching issues.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- `unknown` causes edge case matching issues.
 export type Class<T> = new (...args: any) => T;
 
 /**
@@ -68,7 +68,7 @@ export function assertInstance<T>(value: unknown, type: Class<T>): asserts value
  * @returns The getter function bound to `T`, or `undefined` if the property has no getter.
  * @see https://shelving.cc/util/class/getGetter
  */
-// biome-ignore lint/complexity/noBannedTypes: This is correct here.
+// eslint-disable-next-line @typescript-eslint/no-wrapper-object-types -- This is correct here.
 export function getGetter<T extends Object, K extends keyof T>(obj: T, prop: K): ((this: T) => T[K]) | undefined {
 	const descriptor = Object.getOwnPropertyDescriptor(obj, prop);
 	return descriptor && typeof descriptor.get === "function" ? descriptor.get : undefined;
@@ -82,7 +82,7 @@ export function getGetter<T extends Object, K extends keyof T>(obj: T, prop: K):
  * @returns The setter function bound to `T`, or `undefined` if the property has no setter.
  * @see https://shelving.cc/util/class/getSetter
  */
-// biome-ignore lint/complexity/noBannedTypes: This is correct here.
+// eslint-disable-next-line @typescript-eslint/no-wrapper-object-types -- This is correct here.
 export function getSetter<T extends Object, K extends keyof T>(obj: T, prop: K): ((this: T, value: T[K]) => void) | undefined {
 	const descriptor = Object.getOwnPropertyDescriptor(obj.constructor.prototype, prop);
 	return descriptor && typeof descriptor.set === "function" ? descriptor.set : undefined;

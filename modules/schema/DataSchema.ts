@@ -2,7 +2,7 @@ import type { BranchData, BranchDataPath, Data, PartialData } from "../util/data
 import { isData, splitDataPath } from "../util/data.js";
 import { formatObject } from "../util/format.js";
 import type { Identifier, Item } from "../util/item.js";
-import { type Key, omitProps, type Prop, pickProps, type Value } from "../util/object.js";
+import { type Key, omitProps, pickProps, type Prop, type Value } from "../util/object.js";
 import type { Segments } from "../util/string.js";
 import { mapProps } from "../util/transform.js";
 import { validateData } from "../util/validate.js";

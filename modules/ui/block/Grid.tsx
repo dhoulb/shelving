@@ -1,6 +1,6 @@
 import type { ReactElement } from "react";
 import { type BlockVariants, getBlockClass } from "../style/Block.js";
-import { type GridVariants, getGridClass } from "../style/Grid.js";
+import { getGridClass, type GridVariants } from "../style/Grid.js";
 import { getClass } from "../util/css.js";
 import type { ClassProps, OptionalChildProps } from "../util/index.js";
 import type { BlockElement } from "./Block.js";

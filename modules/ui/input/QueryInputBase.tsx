@@ -8,7 +8,7 @@ import { NONE, SECOND } from "../../util/constants.js";
 import { Column } from "../block/Column.js";
 import { Paragraph } from "../block/Paragraph.js";
 import { ErrorNotice } from "../misc/Catcher.js";
-import { EMPTY_LOADING, Empty } from "../notice/Empty.js";
+import { Empty, EMPTY_LOADING } from "../notice/Empty.js";
 import type { InputProps } from "./Input.js";
 import { Popover } from "./Popover.js";
 import { SchemaInput } from "./SchemaInput.js";

@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { MemoryDBProvider, MockDBProvider, RecordingDBProvider } from "shelving/db";
 import type { Data } from "shelving/util/data";
-import { BASICS_COLLECTION, basic1, basic2, basic4, basic999, TransactionTestDBProvider, testDBDifferential } from "../../test/index.js";
+import { basic1, basic2, basic4, basic999, BASICS_COLLECTION, testDBDifferential, TransactionTestDBProvider } from "../../test/index.js";
 
 // Replaying the recorded writes onto an empty provider must give the same items.
 testDBDifferential("RecordingDBProvider", () => new RecordingDBProvider(new MemoryDBProvider<string>()), {
@@ -67,6 +67,19 @@ describe("RecordingDBProvider", () => {
 			{ action: "update", collection: BASICS_COLLECTION, id: "basic2", updates: { str: "NEW" } },
 		]);
 		expect(provider.writes.slice(-2).every(({ action }) => action === "update")).toBe(true);
+	});
+
+	test("records upsertItem() as its read plus the update or set it made", async () => {
+		const provider = new RecordingDBProvider(new MemoryDBProvider());
+
+		await provider.upsertItem(BASICS_COLLECTION, "basic1", { str: "NEW" }, basic1); // Missing, so a set.
+		await provider.upsertItem(BASICS_COLLECTION, "basic1", { "+=num": 1 }, basic1); // Exists, so an update.
+
+		expect(provider.writes).toEqual([
+			{ action: "set", collection: BASICS_COLLECTION, id: "basic1", data: { ...basic1, str: "NEW" } },
+			{ action: "update", collection: BASICS_COLLECTION, id: "basic1", updates: { "+=num": 1 } },
+		]);
+		expect(provider.operations).toHaveLength(4); // Each write follows its read.
 	});
 
 	test("records transact() operations after the transaction commits", async () => {

@@ -43,12 +43,13 @@ describe("validate()", () => {
 	});
 	test("validates contains filters", () => {
 		expect(QUERY_SCHEMA.validate({ "tags[]": "a" })).toEqual({ "tags[]": "a" });
+		expect(QUERY_SCHEMA.validate({ "tags[]": ["a", "b"] })).toEqual({ "tags[]": ["a", "b"] });
 		expect(() => QUERY_SCHEMA.validate({ "tags[]": {} })).toThrow("tags[]: Must be string");
 		expect(() => QUERY_SCHEMA.validate({ "str[]": "a" })).toThrow("str[]: Must be array prop");
 	});
 	test("validates $order", () => {
 		expect(QUERY_SCHEMA.validate({ $order: "!num" })).toEqual({ $order: "!num" });
-		expect(QUERY_SCHEMA.validate({ $order: ["str", "!sub.num", undefined] })).toEqual({ $order: ["str", "!sub.num", undefined] });
+		expect(QUERY_SCHEMA.validate({ $order: ["str", "!sub.num"] })).toEqual({ $order: ["str", "!sub.num"] });
 		expect(() => QUERY_SCHEMA.validate({ $order: "nope" })).toThrow('$order: Unknown prop "nope"');
 		expect(() => QUERY_SCHEMA.validate({ $order: ["str", "!nope"] })).toThrow('$order: Unknown prop "!nope"');
 		expect(() => QUERY_SCHEMA.validate({ $order: 123 })).toThrow("$order: Must be string");

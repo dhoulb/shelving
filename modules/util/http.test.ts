@@ -6,12 +6,14 @@ import {
 	createTextRequest,
 	createXMLRequest,
 	isRequestHeadMethod,
+	mergeRequestOptions,
 	parseRequestBody,
 	parseRequestFormData,
 	parseRequestJSON,
 	parseResponseBody,
 	parseResponseFormData,
 	parseResponseJSON,
+	type RequestOptions,
 } from "shelving/util/http";
 
 function mockRequest(body: string | null, contentType?: string, method = "POST"): Request {
@@ -157,5 +159,19 @@ describe("request builders", () => {
 		const request = createXMLRequest("POST", "https://example.com/items", { item: { name: "abc" } });
 		expect(request.headers.get("Content-Type")).toBe("application/xml; charset=UTF-8");
 		expect(await request.text()).toBe('<?xml version="1.0" encoding="UTF-8"?><item><name>abc</name></item>');
+	});
+});
+
+describe("mergeRequestOptions()", () => {
+	test("keeps priority from either side", () => {
+		expect(mergeRequestOptions({ priority: "low" }, {}).priority).toBe("low");
+		expect(mergeRequestOptions({}, { priority: "low" }).priority).toBe("low");
+	});
+	test("call-level priority overrides default priority", () => {
+		expect(mergeRequestOptions({ priority: "high" }, { priority: "low" }).priority).toBe("low");
+	});
+	test("RequestOptions type accepts priority", () => {
+		const options: RequestOptions = { priority: "low" };
+		expect(() => createJSONRequest("POST", "https://example.com/items", { name: "abc" }, options)).not.toThrow();
 	});
 });

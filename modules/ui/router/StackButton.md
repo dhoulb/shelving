@@ -10,7 +10,7 @@ A button for one stack in a tab bar. It acts like a tab button in a phone app.
 - It is selected (`aria-current`) while its stack is the current stack. On a floating page (for example a deep link or a login page), no stack button is selected.
 - `stack` must be one of the `stacks` on `<Navigation>`.
 - It takes the usual `<Button>` props, except `href`, `onClick` and `selected`.
-- Without the browser Navigation API, and in a server render, it is a plain link to the stack's root. It is selected while its stack is the starting stack.
+- In a server render it is a plain link to the stack's root. It is selected while its stack is the starting stack.
 - In a server-rendered app, the render that hydrates is also a link, so it matches the server HTML. Then it renders again as a button.
 
 ## Usage

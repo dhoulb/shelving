@@ -1,7 +1,7 @@
 import { useSyncExternalStore } from "react";
 import type { AnyStore, Store } from "../store/Store.js";
 import { BLACKHOLE, type Callback } from "../util/function.js";
-import { STOPHOLE, type StopCallback } from "../util/index.js";
+import { type StopCallback, STOPHOLE } from "../util/index.js";
 
 // We add an `[EXTERNAL_STORE]` symbol key to the `Store` instance to cache the subscribe and getSnapshot functions for `useSyncExternalStore()`.
 const EXTERNAL_STORE: unique symbol = Symbol();

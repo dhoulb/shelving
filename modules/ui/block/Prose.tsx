@@ -11,6 +11,8 @@ import STRONG_CSS from "../inline/Strong.module.css";
 import SUBSCRIPT_CSS from "../inline/Subscript.module.css";
 import SUPERSCRIPT_CSS from "../inline/Superscript.module.css";
 import BLOCK_CSS from "../style/Block.module.css";
+import FLEX_CSS from "../style/Flex.module.css";
+import GRID_CSS from "../style/Grid.module.css";
 import TRIM_CSS from "../style/Trim.module.css";
 import TABLE_CSS from "../table/Table.module.css";
 import { getClass, getModuleClass } from "../util/css.js";
@@ -60,6 +62,8 @@ const PROSE_STYLES = getClass(
 	getModuleClass(TABLE_CSS, "prose"),
 	getModuleClass(DIVIDER_CSS, "prose"),
 	getModuleClass(TRIM_CSS, "prose"),
+	getModuleClass(FLEX_CSS, "prose"),
+	getModuleClass(GRID_CSS, "prose"),
 );
 
 /**

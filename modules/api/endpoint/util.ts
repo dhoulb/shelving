@@ -5,7 +5,6 @@ import type { AnyCaller } from "../../util/function.js";
 import { getResponse, isRequestMethod, parseRequestBody, type RequestParams } from "../../util/http.js";
 import { isPlainObject } from "../../util/object.js";
 import { matchURLPrefix, type PossibleURL } from "../../util/url.js";
-
 import type { Endpoint } from "./Endpoint.js";
 
 /**
@@ -38,7 +37,7 @@ export interface EndpointHandler<P, R, C = void> {
  *
  * @see https://shelving.cc/api/AnyEndpointHandler
  */
-// biome-ignore lint/suspicious/noExplicitAny: Intentional.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- Intentional.
 export type AnyEndpointHandler<C = any> = EndpointHandler<any, any, C>;
 
 /**

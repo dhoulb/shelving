@@ -172,7 +172,6 @@ export interface DocumentationElement extends TreeElement<DocumentationElementPr
 // IntrinsicElements declarations for tree-* custom elements.
 
 declare module "react" {
-	// biome-ignore lint/style/noNamespace: Required for JSX IntrinsicElements augmentation.
 	namespace JSX {
 		interface IntrinsicElements {
 			"tree-element": TreeElementProps;

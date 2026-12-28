@@ -4,8 +4,8 @@ import { UnsupportedError } from "../error/UnsupportedError.js";
 import type { Data } from "../util/data.js";
 import { getItem, type Item, type Items, type ItemsSequence, type OptionalItem, type OptionalItemSequence } from "../util/item.js";
 import type { Query } from "../util/query.js";
+import { getRandomKey } from "../util/random.js";
 import type { Updates } from "../util/update.js";
-import { randomUUID } from "../util/uuid.js";
 import type { KVNamespace } from "./types.js";
 
 /**
@@ -16,12 +16,12 @@ import type { KVNamespace } from "./types.js";
  *
  * ### Supported
  * - Single item operations: `getItem`, `setItem`, `addItem`, `updateItem`, `deleteItem`.
- * - ID generation: `addItem()` generates a UUID v4 identifier automatically.
+ * - ID generation: `addItem()` makes a random 20-character key with `getRandomKey()`.
  *
  * ### Not supported
  * - **Realtime subscriptions:** `getItemSequence()` and `getQuerySequence()` throw `UnsupportedError`.
  *   KV has no change feed or push notification mechanism.
- * - **Updates:** `updateItem()` and `updateQuery()` throw `UnsupportedError`.
+ * - **Updates:** `updateItem()`, `upsertItem()` and `updateQuery()` throw `UnsupportedError`.
  * - **Collection queries:** `getQuery()`, `setQuery()`, `deleteQuery()`, and `countQuery()` are not supported.
  *   KV does not expose efficient filtering, sorting, or collection scans, so this provider avoids the old "read everything and filter in memory" behavior.
  *
@@ -50,9 +50,9 @@ export class CloudflareKVProvider<I extends string = string, T extends Data = Da
 		throw new UnsupportedError("CloudflareKVProvider does not support realtime subscriptions");
 	}
 
-	/** Generates a UUID v4 identifier for the new item. */
+	/** Makes a random 20-character key for the new item with `getRandomKey()`. */
 	override async addItem<II extends I, TT extends T>({ name }: Collection<string, II, TT>, data: TT): Promise<II> {
-		const id = randomUUID() as II; // `as II` needed: TypeScript can't narrow II from string return type.
+		const id = getRandomKey(20) as II; // `as II` needed: TypeScript can't narrow II from string return type.
 		await this._kv.put(_getKey(name, id), JSON.stringify(data));
 		return id;
 	}
@@ -66,6 +66,15 @@ export class CloudflareKVProvider<I extends string = string, T extends Data = Da
 		_collection: Collection<string, II, TT>,
 		_id: II,
 		_updates: Updates<Item<II, TT>>,
+	): Promise<void> {
+		throw new UnsupportedError("CloudflareKVProvider does not support updates to items");
+	}
+
+	override async upsertItem<II extends I, TT extends T>(
+		_collection: Collection<string, II, TT>,
+		_id: II,
+		_updates: Updates<Item<II, TT>>,
+		_data: TT,
 	): Promise<void> {
 		throw new UnsupportedError("CloudflareKVProvider does not support updates to items");
 	}

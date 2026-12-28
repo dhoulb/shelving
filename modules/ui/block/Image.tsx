@@ -20,7 +20,7 @@ export interface ImageProps extends SpaceVariants, WidthVariants, ClassProps {
 
 /**
  * Image block — renders an `<img>` with space and width variants applied.
- * - It loads `lazy`, and fades in once when it loads. An image that is already loaded when it mounts shows at once.
+ * - It loads `lazy`, and fades in once when it loads. An image that is already loaded when it mounts, or when its page shows again, shows at once.
  * - It never holds a transition (such as a page change): React waits only for an eager `<img>` with no `onLoad`.
  * - The load state is the `data-loaded` attribute (none, `fade`, then `done`), set on the element directly, so a load never re-renders.
  *
@@ -46,9 +46,12 @@ export function Image({ src, alt, className, ...props }: ImageProps): ReactEleme
 	);
 }
 
-/** Show an image that loaded before it mounted (from the cache, or before hydration) at once, with no fade. */
+/**
+ * Show an image that has loaded already at once, with no fade: when it mounts (from the cache, or before hydration), and when its page shows again.
+ * - React calls this again each time a hidden page (`<Activity>`) shows. Without it, a fade that was not finished would start again.
+ */
 function _refImage(img: HTMLImageElement | null): void {
-	if (img?.complete && !img.dataset.loaded) img.dataset.loaded = "done";
+	if (img && (img.complete || img.dataset.loaded)) img.dataset.loaded = "done";
 }
 
 /** Fade the image in when it loads. */

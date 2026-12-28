@@ -1,21 +1,38 @@
 @import url("../style/layers.css");
 @import url("../style/Color.module.css");
+@import url("../style/Radius.module.css");
+@import url("../style/Space.module.css");
 @import url("../style/Stroke.module.css");
+@import url("../style/Tint.module.css");
 @import url("../style/Typography.module.css");
 
 @layer defaults {
 	/* Every hook the rules below read. Override any of them at `:root`. */
 	:root {
-		--deleted-color: var(--color-red);
+		--deleted-indent: var(--space-xxsmall);
+		--deleted-radius: var(--radius-xxsmall);
+		--deleted-background: color-mix(in oklch, var(--color-red), white 60%); /* The same mix as `--tint-80`. */
 		--deleted-decoration: line-through var(--stroke-normal);
-		--deleted-weight: var(--weight-strong);
+		--deleted-weight: inherit;
+	}
+
+	/* Hooks that read the tint ladder. They resolve again in every tint scope, so override them at `:root, .tint`. */
+	:root,
+	:global(.tint) {
+		--deleted-color: var(--tint-00);
 	}
 }
 
 @layer components {
 	.deleted,
 	.prose del {
+		/* Box */
+		padding-inline: var(--deleted-indent);
+		border-radius: var(--deleted-radius);
+		box-decoration-break: clone; /* Text that wraps keeps its indent and corners on each line. */
+
 		/* Style */
+		background-color: var(--deleted-background);
 		color: var(--deleted-color);
 		text-decoration: var(--deleted-decoration);
 

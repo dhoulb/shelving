@@ -2,6 +2,7 @@ import { CollectionItemSchema } from "../../db/collection/CollectionItemSchema.j
 import { CollectionItemsSchema } from "../../db/collection/CollectionItemsSchema.js";
 import { CollectionQueryItemsSchema } from "../../db/collection/CollectionQueryItemsSchema.js";
 import type { MemoryDBProvider } from "../../db/provider/MemoryDBProvider.js";
+import { ArraySchema } from "../../schema/ArraySchema.js";
 import { DataSchema } from "../../schema/DataSchema.js";
 import type { Schema } from "../../schema/Schema.js";
 import { isArray } from "../../util/array.js";
@@ -18,10 +19,11 @@ import { ValidationAPIProvider } from "./ValidationAPIProvider.js";
 /**
  * API provider that validates every result, then writes the collection items in it into a local database.
  *
- * - Only results that use a collection's own schemas hydrate: `Collection.item`, `Collection.items` and `Collection.queryItems`, or a `DataSchema` whose props use them (one level deep). Every other result passes through with no change.
+ * - Only results that use a collection's own schemas hydrate: `Collection.item`, `Collection.items`, `Collection.queryItems` and `ARRAY(Collection.queryItems)`, or a `DataSchema` whose props use them (one level deep). Every other result passes through with no change.
  * - `Collection.item` sets the item. A `null` or `undefined` result (e.g. `NULLABLE(USERS.item)`) deletes the item with the `id` from the payload (the payload itself, or its `id` prop).
  * - `Collection.items` sets each item. It never deletes items.
  * - `Collection.queryItems` sets each item, then marks the query as loaded (see `MemoryTable.setQueryTime()`). For a query with no `$limit`, it also invalidates each item in memory that matches the query but is not in the result (see `MemoryTable.invalidateItem()`).
+ * - `ARRAY(Collection.queryItems)` hydrates each query result in the array, so one result can answer many queries (e.g. my reactions on each item of a list).
  * - Writes happen synchronously before `call()` resolves, so no store sees half of a result.
  * - Extends `ValidationAPIProvider`, so it only ever writes validated items.
  *
@@ -73,6 +75,12 @@ function _hydrate(db: MemoryDBProvider, schema: Schema, value: unknown, payload?
 			}
 			table.setQueryTime(query);
 		}
+		return true;
+	}
+	// An array of query results: each one answers its own query, so one result marks many queries as loaded.
+	const array = getSource(ArraySchema, schema);
+	if (array && getSource(CollectionQueryItemsSchema, array.items)) {
+		if (isArray(value)) for (const each of value) _hydrate(db, array.items, each);
 		return true;
 	}
 	const items = getSource(CollectionItemsSchema, schema);

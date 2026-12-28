@@ -11,7 +11,8 @@ A full-viewport layout with a fixed-width side column next to a content slot. Th
 - The menu button opens the drawer and moves focus into it, to the first link or button. `Escape` or the overlay closes the drawer and moves focus back to the menu button. `Escape` in a `<Dialog>` opened from the drawer closes only the dialog. The menu button tells screen readers if the drawer is open (`aria-expanded`).
 - Under `prefers-reduced-motion: reduce` the drawer snaps open/closed instead of sliding off-canvas; the overlay keeps its dimming fade, which is opacity-only and therefore reduced-motion-safe.
 - Inside a `<Navigation>` context the drawer closes itself whenever the route changes (e.g. tapping a sidebar link).
-- It is a frame only. The content slot does not scroll: fill it with `<Scroll vertical cover>` inside `<RouteCache>`, so each page scrolls in its own box. Content put in the slot without a scroll box does not scroll.
+- The document scrolls as usual, so a page put straight in the slot scrolls with it. Put a `<Scroll vertical cover main>` in the slot to make it a fixed frame: the main box locks the root (see `<Scroll>`), the layout fills the screen, and only that box scrolls. For an app, put the main box inside `<RouteCache>`, so each page scrolls in its own box.
+- Without a main box, the sidebar is sticky at the top of the screen and scrolls on its own. On a narrow screen the menu button scrolls away with the page.
 - The sidebar stays outside the page cache, so it keeps its own scroll position and state as pages change.
 - The sidebar paints above the content slot, so its shadow (`--sidebar-layout-sidebar-shadow`) shows over the pages, even a page with its own background. The column is full height, so only the blur at the side of its shadow shows, over the content. A 1px tinted border (`--sidebar-layout-border`) divides the sidebar from the content by default.
 - On a narrow screen the menu button floats at the top right of the content slot, above the page.
@@ -163,13 +164,13 @@ function AppShell() {
 	);
 	return (
 		<SidebarLayout sidebar={nav}>
-			<RouteCache>
-				<Scroll vertical cover>
-					<PageLoader>
+			<PageLoader>
+				<RouteCache>
+					<Scroll vertical cover>
 						<Router routes={ROUTES} />
-					</PageLoader>
-				</Scroll>
-			</RouteCache>
+					</Scroll>
+				</RouteCache>
+			</PageLoader>
 		</SidebarLayout>
 	);
 }

@@ -8,6 +8,7 @@ Typed utilities for building and parsing `Request` and `Response` objects using 
 - `GET` and `HEAD` requests cannot carry a body. Pass a `Data` object as the payload and it becomes `?query` params; anything else throws `RequiredError`.
 - `getErrorResponse()` never leaks error details by default — pass `debug: true` only in development.
 - `mergeRequestOptions()` merges headers by key and combines two `AbortSignal`s so either one cancels the request.
+- `RequestOptions` accepts `priority`. Pass `priority: "low"` for background requests such as analytics or prefetch. Browsers without fetch priority ignore it.
 
 ## Usage
 

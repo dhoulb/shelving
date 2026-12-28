@@ -15,20 +15,21 @@ import { Clickable, type ClickableProps } from "./Clickable.js";
 export interface ButtonVariants extends BlockVariants, FlexVariants, StatusVariants {
 	/** Solid styling: a strong fill of the tint colour with white text. Use it for the main action. */
 	solid?: boolean | undefined;
-	/** Plain styling: no fill or border until hover or focus. */
+	/** Plain styling: no fill or border until hover or focus. Use it for tabs and filters, so only the selected one has a fill. */
 	plain?: boolean | undefined;
 	/** Outline styling: like `plain`, but with a border until hover or focus. */
 	outline?: boolean | undefined;
 	/**
 	 * Whether the button is the selected one in a group, such as a set of tabs.
-	 * - `true` sets `aria-pressed` (or `aria-current` on a link) and keeps the button's normal look. A `plain` or `outline`
-	 *   button keeps the default fill while selected, so a toggle shows that it is on.
-	 * - `false` also drops the fill until hover or focus, so the selected button stands out.
+	 * - `true` sets `aria-pressed` (or `aria-current` on a link) and gives the button the selected look: a fill two steps darker than its resting fill.
+	 * - `false` sets `aria-pressed={false}`, and adds no style.
 	 * - `undefined` (the default) means the button is not part of a group.
 	 */
 	selected?: boolean | undefined;
 	/** Make the button appear smaller. */
 	small?: boolean | undefined;
+	/** Make the button as small as its content: the same tight padding on every side. Its text and icon can have their own size. */
+	xsmall?: boolean | undefined;
 	/** Make the button square: as wide as it is tall, with no inline padding. Use it for an icon or a single character. */
 	square?: boolean | undefined;
 	/** Make the button round: like `square`, but with fully round corners, so it is a circle. */
@@ -47,7 +48,7 @@ export interface ButtonVariants extends BlockVariants, FlexVariants, StatusVaria
 export function getButtonClass(variants: ButtonVariants): string {
 	return getClass(
 		getBlockClass(variants),
-		getModuleClass(BUTTON_CSS, "button", variants, variants.selected === false && "unselected"),
+		getModuleClass(BUTTON_CSS, "button", variants),
 		getFlexClass(variants),
 		getStatusClass(variants),
 	);
@@ -65,8 +66,8 @@ export interface ButtonProps extends ButtonVariants, ClickableProps, ClassProps 
  * - Content-width by default (never grows); it won't shrink below its label. Pass `full` to fill the available width.
  * - Light by default (a pale fill with dark text). Use `solid` for the main action, or `plain` / `outline` to de-emphasise.
  * - `color=` / `status=` set the colour of every look.
- * - Pass `selected` to make a group of buttons (such as tabs): the selected one keeps its look, the others drop their fill.
- *   A selected `plain` or `outline` button keeps the default fill, so it works as a toggle.
+ * - Hover and focus are one step darker than the resting fill, and pressed is two steps darker, in every look.
+ * - Pass `selected` to make a toggle, or a group of buttons (such as tabs): the selected one is two steps darker. Use `plain` for a group, so only the selected one has a fill.
  * - Accepts all `ButtonVariants` styling props plus the `ClickableProps` (`onClick`, `href`, `disabled`, etc.).
  *
  * @kind component

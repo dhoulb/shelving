@@ -1,5 +1,4 @@
 @import url("../style/layers.css");
-@import url("../style/Duration.module.css");
 @import url("../style/Shadow.module.css");
 @import url("../style/Stroke.module.css");
 @import url("../style/Tint.module.css");
@@ -15,9 +14,6 @@
 @layer defaults {
 	/* Every hook the rules below read. Override any of them at `:root`. */
 	:root {
-		/* Shared with `HorizontalTransition.module.css` (same values), so the nav bar slides like a horizontal transition without importing it. */
-		--horizontal-transition-size: 100%;
-		--horizontal-transition-duration: var(--duration-normal);
 		--app-layout-nav-stroke: var(--stroke-normal);
 		--app-layout-nav-shadow: 0 -0.25rem 1rem -0.25rem var(--shadow-color);
 		--app-layout-nav-transition-name: none;
@@ -37,20 +33,15 @@
 
 @layer components {
 	/*
-	 * Lock the document so the content slot is the only place that scrolls.
-	 * - <html> and <body> are pinned to the viewport (no rubber-band on iOS).
+	 * The document scrolls as usual, unless a `<Scroll main>` box locks the root (see `Scroll.module.css`).
+	 * Then <html> and <body> are pinned to the viewport (no rubber-band on iOS), and the layout is one screen high.
 	 */
 	html:has(.layout) {
 		/* Box */
 		margin: 0;
 		padding: 0;
-		height: 100vh;
-		height: 100dvh; /* Expand and contract as the address bar shows and hides on iOS. */
-		width: 100vw;
-		width: 100dvw;
 
 		/* Contents */
-		overflow: hidden;
 		overflow-wrap: break-word; /* Break overlong words only as a last resort. */
 	}
 
@@ -59,34 +50,34 @@
 		margin: 0;
 		padding: 0;
 
-		/* Lock body to prevent iOS Safari triggering viewport scrolling on focus change. */
-		position: fixed;
-		inset: 0;
-
 		/* Style */
 		background: var(--app-layout-background);
 		color: var(--app-layout-color);
 	}
 
 	.layout {
-		/* Fill the locked body, even inside a mount element such as `<div id="root">`. `absolute`, not `fixed`: iOS Safari paints the status bar from a fixed element at the top edge. */
-		position: absolute;
-		inset: 0;
+		/* At least the full screen. The page grows it, and the document scrolls. */
+		position: relative;
+		min-height: 100vh;
+		min-height: 100dvh;
 
 		/* Stack the content slot above the bar. */
 		display: flex;
 		flex-direction: column;
 
-		/* Clip the frame. Also, React only names a revealed box for a view transition when its size, position or clip changes, so without a clip a page kept in `<RouteCache>` with its own layout never slides in. */
-		overflow: hidden;
+		/* Clip the frame. `clip`, not `hidden`, so it is not a scroll box, and the sticky bar sticks to the screen. */
+		overflow: clip;
 	}
 
-	/* The content slot: a positioned box that `<Scroll vertical cover>` fills. */
+	/* The content slot: a positioned box that `<Scroll vertical cover>` fills. Without one, the page sits in it and the document scrolls. */
 	.content {
 		position: relative;
 		flex: 1;
 		min-height: 0;
-		overflow: hidden;
+		overflow: clip;
+
+		/* Start a page in the slot below the notch. A `<Scroll vertical cover>` box fills the padding too, and starts its own content below the notch (`--scroll-inset-top`). */
+		padding-top: env(safe-area-inset-top, 0);
 
 		/* The slot goes up to the top of the screen. The page's scroll box starts its content below the notch, and the content scrolls up under it. */
 		--scroll-inset-top: env(safe-area-inset-top, 0px);
@@ -99,7 +90,8 @@
 	/* The bar. Its transparent bottom border keeps the items clear of the home bar, and its background fills that area. */
 	.nav {
 		/* Box */
-		position: relative; /* Positioned like the content slot, and after it, so the bar and its shadow paint above the pages (for example a page with its own background during a swipe). */
+		position: sticky; /* Positioned like the content slot, and after it, so the bar and its shadow paint above the pages (for example a page with its own background during a swipe). Sticky, so it stays at the bottom of the screen when the document scrolls. */
+		inset-block-end: 0;
 		display: flex;
 		justify-content: center;
 		border-block-start: var(--app-layout-nav-stroke) solid var(--app-layout-nav-border);
@@ -112,7 +104,7 @@
 		box-shadow: var(--app-layout-nav-shadow); /* A soft shadow cast up over the pages. */
 
 		/* No view-transition name of its own by default: a named bar draws above everything else during a view transition, and jumps over a dialog or notice that covers it.
-		 * It gets a name during a page slide only (below). An app can also name it for its own transitions, for example parts of a page that slide in their own layers and would pass over it:
+		 * During a page slide, React names it (`<Transition name="app-layout-nav">` in `AppLayout.tsx`). An app can also name it for its own transitions, for example parts of a page that slide in their own layers and would pass over it:
 		 * `:root:active-view-transition-type(tab) { --app-layout-nav-transition-name: app-nav; }` */
 		view-transition-name: var(--app-layout-nav-transition-name);
 		view-transition-class: nav;
@@ -123,79 +115,13 @@
 			max-width: var(--app-layout-nav-item-width);
 		}
 	}
-
-	/* During a page slide (back or forward), the bar takes its own layer, so it leaves the sliding page.
-	 * - Both pages have a bar: the old bar fades into the new one in place, so the bar stays still.
-	 * - Only one page has a bar: it slides with its page (below). */
-	:root:active-view-transition-type(forward, back) .nav {
-		view-transition-name: app-layout-nav;
-	}
 }
 
 /*
- * A named bar paints above the page parts that slide in their own layers.
+ * A bar that the app names for its own transitions (`--app-layout-nav-transition-name`) paints above the page parts that slide in their own layers.
  * - Why: the browser stacks the layers in the order it finds them, old page first. A part that is only on the new page (a tab that slides in) comes after the bar, so without this it paints over the bar until the slide ends.
  * - This rule must stay in this file. Bun hashes the `view-transition-class` above and the class name in the selector below the same way only when both are in the same file.
  */
 ::view-transition-group(.nav) {
 	z-index: 1;
-}
-
-/*
- * A bar that only one of the two pages has slides with its page, so the page comes in or leaves as one piece.
- * - For example: from a page with a bar to a full-screen page with no bar, the bar slides out with the old page.
- * - `:only-child` limits the slide to a bar on one side only. Between two pages that both have a bar, it fades in place (the default).
- * - The same move as `<HorizontalTransition>`, with the same hooks, so reduced motion also makes it a fade.
- * - These rules must stay in this file, for the same reason as the rule above.
- * - Longhands only: Bun leaves the keyframes name unhashed in a shorthand that holds a `var()`.
- */
-@keyframes app-layout-nav-in-from-right {
-	from {
-		opacity: 0;
-		transform: translateX(var(--horizontal-transition-size));
-	}
-}
-
-@keyframes app-layout-nav-in-from-left {
-	from {
-		opacity: 0;
-		transform: translateX(calc(0px - var(--horizontal-transition-size)));
-	}
-}
-
-@keyframes app-layout-nav-out-to-left {
-	to {
-		opacity: 0;
-		transform: translateX(calc(0px - var(--horizontal-transition-size)));
-	}
-}
-
-@keyframes app-layout-nav-out-to-right {
-	to {
-		opacity: 0;
-		transform: translateX(var(--horizontal-transition-size));
-	}
-}
-
-::view-transition-new(.nav):only-child,
-::view-transition-old(.nav):only-child {
-	animation-duration: var(--horizontal-transition-duration);
-	animation-timing-function: ease-in-out;
-	animation-fill-mode: both;
-}
-
-:root:active-view-transition-type(forward)::view-transition-new(.nav):only-child {
-	animation-name: app-layout-nav-in-from-right;
-}
-
-:root:active-view-transition-type(forward)::view-transition-old(.nav):only-child {
-	animation-name: app-layout-nav-out-to-left;
-}
-
-:root:active-view-transition-type(back)::view-transition-new(.nav):only-child {
-	animation-name: app-layout-nav-in-from-left;
-}
-
-:root:active-view-transition-type(back)::view-transition-old(.nav):only-child {
-	animation-name: app-layout-nav-out-to-right;
 }

@@ -1,4 +1,5 @@
-import type { Collections } from "../collection/Collection.js";
+import type { ImmutableArray } from "../../util/array.js";
+import type { DBDeclaration } from "../collection/Collection.js";
 import type { DBProvider } from "../provider/DBProvider.js";
 
 /**
@@ -20,12 +21,15 @@ export abstract class DBMigrator<T extends DBProvider = DBProvider> {
 	}
 
 	/**
-	 * Bring the provider's storage into line with the given collection schemas.
+	 * Bring the provider's storage into line with the given collection schemas and indexes.
 	 *
-	 * @param collections The collections whose schemas the storage should match.
+	 * - Give the indexes declared outside a collection (see `INDEX()`) in the same list. The collection for each one must be in the list too.
+	 *
+	 * @param declarations The collections whose schemas and indexes (see `Collection.indexes`) the storage should match, and indexes from `INDEX()`.
+	 * @throws `RequiredError` if an index from `INDEX()` is on a table that no collection in the list has.
 	 * @throws `UnsupportedError` if a schema feature can't be represented by the backend.
-	 * @example await migrator.migrate(users, posts)
+	 * @example await migrator.migrate(USERS, POSTS, INDEX("posts", ["owner", "!when"]))
 	 * @see https://shelving.cc/db/DBMigrator/migrate
 	 */
-	abstract migrate(...collections: Collections): Promise<void>;
+	abstract migrate(...declarations: ImmutableArray<DBDeclaration>): Promise<void>;
 }

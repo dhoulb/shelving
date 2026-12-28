@@ -1,0 +1,55 @@
+@import url("../style/layers.css");
+@import url("../style/Color.module.css");
+@import url("../style/Duration.module.css");
+
+@layer defaults {
+	/* Every hook the rules below read. Override any of them at `:root`. */
+	:root {
+		--navigation-progress-color: var(--color-primary);
+		--navigation-progress-height: 3px;
+		--navigation-progress-delay: var(--duration-fast);
+		--navigation-progress-duration: 10s;
+	}
+}
+
+@layer components {
+	/*
+	 * The bar that shows while the next page loads. It is over everything, just below the notch, and never takes a tap.
+	 * - It shows only after `--navigation-progress-delay`, so a page that is ready within a moment shows no bar.
+	 * - It grows quickly at first, then slower, and never reaches the end: the new page replaces it.
+	 */
+	.progress {
+		position: fixed;
+		inset-block-start: env(safe-area-inset-top, 0);
+		inset-inline: 0;
+		z-index: 1001;
+		block-size: var(--navigation-progress-height);
+		background: var(--navigation-progress-color);
+		pointer-events: none;
+		transform-origin: left center;
+
+		/* Longhands, not the `animation` shorthand: Bun rewrites `animation-name` to the hashed keyframes name but leaves a shorthand that holds a `var()` untouched. */
+		animation-name: navigation-progress;
+		animation-duration: var(--navigation-progress-duration);
+		animation-delay: var(--navigation-progress-delay);
+		animation-timing-function: cubic-bezier(0.1, 0.6, 0.3, 1);
+		animation-fill-mode: both;
+	}
+}
+
+@keyframes navigation-progress {
+	from {
+		transform: scaleX(0);
+	}
+
+	to {
+		transform: scaleX(0.9);
+	}
+}
+
+/* Reduced motion: no growth, the bar shows at a fixed width after the delay. */
+@media (prefers-reduced-motion: reduce) {
+	.progress {
+		animation-duration: 0s;
+	}
+}

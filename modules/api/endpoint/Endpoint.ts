@@ -126,7 +126,7 @@ export class Endpoint<P = unknown, R = unknown> {
  *
  * @see https://shelving.cc/api/AnyEndpoint
  */
-// biome-ignore lint/suspicious/noExplicitAny: Intentional.
+// eslint-disable-next-line @typescript-eslint/no-explicit-any -- Intentional.
 export type AnyEndpoint = Endpoint<any, any>;
 
 /**

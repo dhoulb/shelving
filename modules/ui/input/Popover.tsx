@@ -1,8 +1,6 @@
-/** biome-ignore-all lint/a11y/noStaticElementInteractions: This is fine we're only using this to listen for clicks on child buttons. */
-/** biome-ignore-all lint/a11y/useKeyWithClickEvents: This is fine we're only using this to listen for clicks on child buttons. */
+/* eslint-disable jsx-a11y/no-static-element-interactions -- This is fine we're only using this to listen for clicks on child buttons. */
 
 import type { ReactElement, ReactNode } from "react";
-
 import { isTruthy } from "../../util/boolean.js";
 import type { Callback } from "../../util/function.js";
 import { getTrimClass } from "../style/Trim.js";
