@@ -11,7 +11,7 @@ import { mkdir } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { renderToString } from "react-dom/server";
 import { createMeta, DocumentationApp, HTML } from "../modules/ui/index.js";
-import { type AbsolutePath, flattenTree, isAbsolutePath, type TreeElement } from "../modules/util/index.js";
+import { type AbsolutePath, flattenTree, isAbsolutePath, requireURL, type TreeElement } from "../modules/util/index.js";
 import { APP_DESCRIPTION, APP_LANGUAGE, APP_TITLE, APP_URL } from "./env.js";
 
 /**
@@ -28,6 +28,8 @@ export async function renderApp(tree: TreeElement, outdir: AbsolutePath, script:
 	const pages = Array.from(flattenTree(tree).keys()).filter(isAbsolutePath);
 	const paths: AbsolutePath[] = [...pages, "/search", "/playground"];
 	const markdown = new Set(pages);
+	// The same URL that `client.tsx` fetches.
+	const treeURL = requireURL("tree.json", APP_URL).href;
 
 	// Rendering is synchronous, so start each file write and keep rendering; wait for every write at the end.
 	const writes: Promise<unknown>[] = [];
@@ -42,7 +44,8 @@ export async function renderApp(tree: TreeElement, outdir: AbsolutePath, script:
 			language: APP_LANGUAGE,
 			stylesheets: [stylesheet],
 			modules: [script],
-			tags: { viewport: "width=device-width, initial-scale=1" },
+			// The docs CSS sizes text in `rem` and never sets a root font size, so it can follow the OS text scale. Browsers that do not know `text-scale` ignore it.
+			tags: { viewport: "width=device-width, initial-scale=1", "text-scale": "scale" },
 		});
 		// The app renders straight into `<body>`, which `client.tsx` hydrates directly.
 		const html = `<!DOCTYPE html>${renderToString(
@@ -51,6 +54,8 @@ export async function renderApp(tree: TreeElement, outdir: AbsolutePath, script:
 				<script type="application/json" id="docs-data">
 					{JSON.stringify(meta)}
 				</script>
+				{/* Start the `tree.json` download with the HTML, not after `client.tsx` runs. The URL and the credentials mode (`crossOrigin="anonymous"` is the `fetch()` default of `same-origin` credentials) must match the `fetch()` in `client.tsx`, or the browser downloads it twice. The `href` is absolute because React puts `<base>` after the hoisted links. */}
+				<link rel="preload" href={treeURL} as="fetch" crossOrigin="anonymous" />
 				{/* React hoists this into `<head>`, so it does not affect hydration. The `href` is relative to `<base>`, like every other link. */}
 				{markdown.has(path) && <link rel="alternate" type="text/markdown" href={path === "/" ? "index.md" : `${path.slice(1)}.md`} />}
 			</HTML>,

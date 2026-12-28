@@ -7,6 +7,8 @@
  *
  * The page embeds its meta as JSON (`#docs-data`); the larger element tree is fetched once from
  * `tree.json`. The script is `async`, so we wait for the DOM before reading either.
+ * `docs/render.tsx` preloads `tree.json` from the HTML; keep the URL and credentials mode of the
+ * `fetch()` below the same as that preload, or the browser downloads the file twice.
  */
 
 import { hydrateRoot } from "react-dom/client";
