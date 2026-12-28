@@ -7,6 +7,8 @@ A full-viewport layout with a fixed-width side column next to a content slot. Th
 - Pass `right` to place the sidebar on the right rather than the left.
 - The sidebar renders as `<nav>`, so it is a navigation landmark without extra markup — drop a `<Menu>` inside it.
 - While the drawer is open an overlay dims the page; clicking the overlay closes it.
+- The closed drawer is hidden after it slides away, so keyboard and screen reader users cannot reach its links.
+- The menu button opens the drawer and moves focus into it, to the first link or button. `Escape` or the overlay closes the drawer and moves focus back to the menu button. `Escape` in a `<Dialog>` opened from the drawer closes only the dialog. The menu button tells screen readers if the drawer is open (`aria-expanded`).
 - Under `prefers-reduced-motion: reduce` the drawer snaps open/closed instead of sliding off-canvas; the overlay keeps its dimming fade, which is opacity-only and therefore reduced-motion-safe.
 - Inside a `<Navigation>` context the drawer closes itself whenever the route changes (e.g. tapping a sidebar link).
 - The document scrolls as usual, so a page put straight in the slot scrolls with it. Put a `<Scroll vertical cover main>` in the slot to make it a fixed frame: the main box locks the root (see `<Scroll>`), the layout fills the screen, and only that box scrolls. For an app, put the main box inside `<RouteCache>`, so each page scrolls in its own box.
