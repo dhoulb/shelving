@@ -38,10 +38,20 @@ describe("validate()", () => {
 		expect(schema.validate(d3)).toBe("1998-01-01T00:00:00.000Z");
 	});
 	test("Strings are converted to ISO date strings", () => {
+		// A datetime without a zone is local time, so its UTC string depends on the time zone.
 		expect(schema.validate("    1995-12-17    ")).toBe("1995-12-17T00:00:00.000Z");
-		expect(schema.validate("1995-12-17T03:24:00")).toBe("1995-12-17T03:24:00.000Z");
-		expect(schema.validate("December 17, 1995 03:24:00")).toBe("1995-12-17T03:24:00.000Z");
+		expect(schema.validate("1995-12-17T03:24:00")).toBe(new Date(1995, 11, 17, 3, 24).toISOString());
+		expect(schema.validate("December 17, 1995 03:24:00")).toBe(new Date(1995, 11, 17, 3, 24).toISOString());
 		expect(schema.validate("1995-11-18")).toBe("1995-11-18T00:00:00.000Z");
+	});
+	test("Date-only strings are UTC midnight in every time zone", () => {
+		expect(schema.validate("2003-09-12")).toBe("2003-09-12T00:00:00.000Z");
+		expect(schema.validate("2003-09")).toBe("2003-09-01T00:00:00.000Z");
+		expect(schema.validate("2003")).toBe("2003-01-01T00:00:00.000Z");
+		expect(schema.validate("0001-01-01")).toBe("0001-01-01T00:00:00.000Z");
+		expect(schema.validate("2019-02-30")).toBe("2019-03-02T00:00:00.000Z");
+		expect(() => schema.validate("2019-13-01")).toThrow();
+		expect(new DateTimeSchema({ min: "2016-01-01" }).min?.toISOString()).toBe("2016-01-01T00:00:00.000Z");
 	});
 	test("Invalid strings are invalid", () => {
 		expect(() => schema.validate("abc")).toThrow();

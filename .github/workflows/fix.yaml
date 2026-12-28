@@ -32,6 +32,11 @@ jobs:
         run: bun run fix
       - name: test
         run: bun run test
+      # CI runs in UTC. Run the date tests again west of UTC (UTC-5) and far east of UTC (UTC+14), so a date that moves by one day fails here.
+      - name: test time zones
+        run: |
+          TZ=America/New_York bun test modules/util modules/schema
+          TZ=Pacific/Kiritimati bun test modules/util modules/schema
       - name: git config
         env:
           BOT_USER_NAME: ${{ vars.BOT_USER_NAME }}
