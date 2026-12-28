@@ -10,6 +10,10 @@
  *    The elements render inside a `<MetaContext>` with the frame page URL, so components that need a URL (such as
  *    `<SidebarLayout>`) work, like they do inside `<App>`.
  *
+ * The frame runs code only in a sandboxed `<iframe>` (see `<DocumentationFrame>`), where its origin is opaque (`"null"`).
+ * If someone opens `frame.html#code=…` directly, the page has the docs site origin, so it runs nothing. This stops a
+ * shared link from running code on the docs site origin.
+ *
  * This file is bundled with `shelving/*`, `react`, and `react-dom` kept external, so the frame and the code it
  * runs share one copy of each, from the import map.
  */
@@ -111,8 +115,15 @@ const META = { url: requireURL(window.location.pathname, window.location.href), 
 const style = _requireElement("css");
 const reactRoot = createRoot(root);
 
+/** The frame runs code only when its origin is opaque, i.e. inside the sandboxed `<iframe>` of `<DocumentationFrame>`. */
+const SANDBOXED = self.origin === "null";
+
 /** Run the code and CSS in the current URL hash. */
 async function run(): Promise<void> {
+	if (!SANDBOXED) {
+		reactRoot.render(<p>This page runs code only inside a sandboxed frame on the docs site.</p>);
+		return;
+	}
 	const { code = "", css = "" } = parsePlaygroundHash(window.location.hash);
 	style.textContent = css;
 	let content: ReactNode;
@@ -130,6 +141,7 @@ async function run(): Promise<void> {
 }
 
 // Post the content height to the parent page, so it can make the frame fit.
+// The target origin is `"*"` because the parent cannot be named from an opaque origin. The height is not secret, and the parent checks the sender window.
 let height = 0;
 new ResizeObserver(() => {
 	const next = Math.ceil(document.body.getBoundingClientRect().bottom + window.scrollY);
