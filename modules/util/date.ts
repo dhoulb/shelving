@@ -43,8 +43,10 @@ export function assertDate(value: unknown, caller: AnyCaller = assertDate): asse
  * - The string `"today"` returns the current date at midnight (e.g. `getMidnight()`).
  * - The string `"tomorrow"` returns tomorrow's date at midnight (e.g. `addDays(getMidnight(), 1)`).
  * - The string `"yesterday"` returns yesterday's date at midnight (e.g. `addDays(getMidnight(), 1)`).
- * - Date strings (e.g. `"2003-09-12"` or `"2003 feb 20:09"`) return the corresponding date (using the user's current locale).
- * - Time strings (e.g. `"18:32"` or `"23:59:59.999"`) return today's date at that time (using the user's current locale).
+ * - Date-only strings (`"2003-09-12"`, `"2003-09"`, or `"2003"`) return midnight of that date in the local time zone, so the date stays the same in every time zone.
+ *   A day past the end of the month rolls over (`"2019-02-30"` is 2 March). An expanded-year string (`"+002003-09-12"`) is not a date-only string here, so `new Date()` reads it as UTC midnight.
+ * - Other date strings (e.g. `"2003-09-12T18:30:00Z"` or `"2003 feb 20:09"`) return the corresponding date (using `new Date(string)`).
+ * - Time strings (e.g. `"18:32"` or `"23:59:59.999"`) return today's date at that time (in the local time zone).
  * - Numbers are return the corresponding date (using `new Date(number)`, i.e. milliseconds since 01/01/1970).
  * - Anything else returns `undefined`
  *
@@ -58,11 +60,33 @@ export function getDate(value: unknown): Date | undefined {
 	if (value === "tomorrow") return getTomorrow();
 	if (isDate(value)) return value;
 	if (typeof value === "string" || typeof value === "number") {
+		if (typeof value === "string") {
+			const local = _getLocalDate(value);
+			if (local) return local;
+		}
 		const date = new Date(value);
 		if (Number.isFinite(date.getTime())) return date;
 		const time = new Date(`${requireDateString()}T${value}`);
 		if (Number.isFinite(time.getTime())) return time;
 	}
+}
+
+// Match a date-only string like `2003`, `2003-09`, or `2003-09-12`.
+const _DATE_ONLY = /^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$/;
+
+// `new Date("2003-09-12")` reads a date-only string as UTC midnight, but every other part of this file reads dates in local time.
+// So west of UTC the date moves back one day. Read a date-only string as local midnight instead.
+function _getLocalDate(value: string): Date | undefined {
+	const match = _DATE_ONLY.exec(value.trim());
+	if (!match) return;
+	const year = Number(match[1]);
+	const month = Number(match[2] ?? 1);
+	const day = Number(match[3] ?? 1);
+	if (month < 1 || month > 12 || day < 1 || day > 31) return; // Let `new Date()` reject it.
+	const date = new Date(0);
+	date.setFullYear(year, month - 1, day); // `setFullYear()` keeps years 0–99 (the `Date` constructor maps them to 1900–1999).
+	date.setHours(0, 0, 0, 0);
+	return date;
 }
 
 /**
