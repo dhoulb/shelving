@@ -1,12 +1,17 @@
-import { Activity, type ReactNode, use, useRef } from "react";
+import { Activity, Fragment, type FragmentInstance, type ReactNode, use, useEffect, useLayoutEffect, useRef } from "react";
 import type { AbsolutePath } from "../../util/path.js";
 import { type ImmutableURL, matchURLPrefix } from "../../util/url.js";
 import { MetaContext, requireMeta, requireMetaURL } from "../misc/MetaContext.js";
 import { HorizontalTransition } from "../transition/HorizontalTransition.js";
 import { mergeMeta } from "../util/meta.js";
 import { NavigationContext } from "./NavigationContext.js";
+import type { NavigationSequence } from "./NavigationSequence.js";
 
-/** A cached page: the rendered node, its page (see `_getPage()`), where it is in its stack, a `used` tick for least-recently-used eviction, and a `mount` number that remounts it when it changes. */
+/**
+ * A cached page: the rendered node, its page (see `_getPage()`), where it is in its stack, a `used` tick for least-recently-used eviction, and a `mount` number that remounts it when it changes.
+ * - `fragment` is the `<Fragment>` around the page, so the cache can find elements in the page with no wrapper element.
+ * - `focused` is the last element that had focus while the page was on screen.
+ */
 interface _CacheEntry {
 	node: ReactNode;
 	used: number;
@@ -15,7 +20,21 @@ interface _CacheEntry {
 	redirects: number | undefined;
 	readonly stack: AbsolutePath | null;
 	readonly ordinal: number;
+	fragment: _Fragment | null;
+	focused: Element | undefined;
+	readonly ref: (fragment: FragmentInstance | null) => void;
 }
+
+/** The page on screen, as the last commit showed it. */
+interface _Shown {
+	readonly key: string;
+	readonly mount: number;
+	readonly stack: AbsolutePath | null;
+	readonly ordinal: number;
+}
+
+/** A `<Fragment>` ref, with the React DOM methods the cache uses. */
+type _Fragment = FragmentInstance & Pick<Node, "compareDocumentPosition"> & Pick<Element, "getClientRects">;
 
 /**
  * Props for `<RouteCache>`: the `maxCached` size and the content `children` to keep alive for each page in the stacks.
@@ -51,6 +70,18 @@ export interface RouteCacheProps {
  * - `<Activity mode="hidden">` keeps a hidden page's state but unmounts its effects, so its subscriptions and timers pause and resume as it is hidden and shown.
  * - With no `ordinal` in `Meta` (a server render), or with `maxCached` of `0`, it renders the current page directly with no cache.
  *
+ * Focus:
+ * - The page you leave is hidden, so the element that had focus (often the link you clicked) is lost, and focus falls to `<body>`. So after each move to another page, the cache moves focus into the new page. A screen reader then reads the new page, and the keyboard starts there.
+ * - After a back, focus goes back to the element that had focus when you left the page, if it is still there and visible.
+ * - A text field, `<select>` or `contenteditable` element never gets focus back, so the on-screen keyboard does not open during the slide. Focus goes to the `<h1>` instead.
+ * - After a forward, a tab switch or a redirect, focus goes to the page's first visible `<h1>`. The `<h1>` gets `tabindex="-1"`, so it can take focus.
+ * - If the page has no `<h1>` yet (for example an inner `<Loader>` still shows its fallback), the cache waits up to 10 seconds for one. It stops waiting when anything takes focus, or on a tap or click.
+ * - A preview (for example a swipe) moves focus when it shows the page. A cancelled preview gives focus back to the element that had it.
+ * - Focus uses `preventScroll`, so each page keeps its scroll position.
+ * - Focus does not move on the first page, on a replace, on a change of the `#hash` only, or when the new page took focus itself (for example an `autoFocus` input).
+ * - A page with no `<h1>` keeps focus where it is.
+ * - With no cache, focus does not move.
+ *
  * @kind component
  * @see https://shelving.cc/ui/RouteCache
  */
@@ -63,6 +94,50 @@ export function RouteCache({ maxCached = 10, children }: RouteCacheProps): React
 	const mapRef = useRef<Map<string, _CacheEntry>>(undefined);
 	const usedRef = useRef(0);
 	const keyRef = useRef<string>(undefined);
+	const shownRef = useRef<_Shown>(undefined);
+	const stopRef = useRef<() => void>(undefined);
+	const returnRef = useRef<{ readonly key: string; readonly mount: number; readonly url: ImmutableURL }>(undefined);
+	const cached = maxCached > 0 && ordinal !== undefined;
+	const key = `${stack} ${ordinal}`;
+	const page = _getPage(meta.url, meta.root);
+
+	// Remember the last element that had focus while each page is on screen, so a back can give focus back to it.
+	useEffect(() => {
+		if (!cached) return;
+		const onFocus = ({ target }: FocusEvent) => {
+			const shown = shownRef.current;
+			const entry = shown && mapRef.current?.get(shown.key);
+			const fragment = entry?.fragment;
+			if (!entry || !fragment || !(target instanceof Element)) return;
+			// While a new page commits, the page on screen is already hidden (it has no boxes). Focus then belongs to the new page (for example its `autoFocus`), so skip it.
+			if (_isInside(fragment, target) || fragment.getClientRects().length) entry.focused = target;
+		};
+		document.addEventListener("focusin", onFocus);
+		return () => document.removeEventListener("focusin", onFocus);
+	}, [cached]);
+
+	// After a new page is on screen, move focus into it.
+	// A layout effect runs after the new page's own `autoFocus`, and before the browser paints.
+	useLayoutEffect(() => {
+		if (!cached || ordinal === undefined) return;
+		const entry = mapRef.current?.get(key);
+		const from = shownRef.current;
+		const now = { key, mount: entry?.mount ?? 0, stack, ordinal };
+		shownRef.current = now;
+		// The same page (a replace, or a `#hash`) keeps focus. A redirect mounts a new page in its place, so it moves focus like a forward.
+		if (!from || (from.key === key && from.mount === now.mount)) return;
+		stopRef.current?.();
+		stopRef.current = undefined;
+		// A preview (for example a swipe) shows a page before the browser history moves, and the history moves with no new render. So focus moves when the preview shows the page.
+		// A cancelled preview shows the page it left again, and the history did not move (the same `nav.url`). That is a back, so focus goes back to where it was.
+		const left = returnRef.current;
+		const returned = !!left && left.key === key && left.mount === now.mount && left.url === nav?.url;
+		returnRef.current = nav && _isPreview(nav, stack, ordinal) ? { key: from.key, mount: from.mount, url: nav.url } : undefined;
+		if (entry) stopRef.current = _focusPage(entry, returned || (from.stack === stack && ordinal < from.ordinal));
+	}, [cached, nav, key, stack, ordinal, redirects]);
+
+	// Stop waiting for a heading when the cache unmounts.
+	useEffect(() => () => stopRef.current?.(), []);
 
 	// Caching turned off: render the page directly, so it unmounts as soon as you leave it.
 	if (maxCached <= 0) return _slide(<MetaContext value={meta}>{children}</MetaContext>);
@@ -73,9 +148,7 @@ export function RouteCache({ maxCached = 10, children }: RouteCacheProps): React
 
 	// Find (or make) the entry for the current page.
 	const map = (mapRef.current ??= new Map());
-	const key = `${stack} ${ordinal}`;
-	const page = _getPage(meta.url, meta.root);
-	const entry = map.get(key) ?? { node: null, used: 0, page, mount: 0, redirects, stack, ordinal };
+	const entry = map.get(key) ?? _createEntry(null, page, redirects, stack, ordinal);
 	map.set(key, entry);
 
 	// Arriving from another page at a cached position with a different URL is a new page: mount it again, so it starts fresh (scroll, state).
@@ -95,15 +168,7 @@ export function RouteCache({ maxCached = 10, children }: RouteCacheProps): React
 	if (behind) {
 		if (!map.has(behindKey)) {
 			const behindMeta = mergeMeta(base, { url: behind, stack, ordinal: ordinal - 1 }, RouteCache);
-			map.set(behindKey, {
-				node: <MetaContext value={behindMeta}>{children}</MetaContext>,
-				used: 0,
-				page: behind,
-				mount: 0,
-				redirects,
-				stack,
-				ordinal: ordinal - 1,
-			});
+			map.set(behindKey, _createEntry(<MetaContext value={behindMeta}>{children}</MetaContext>, behind, redirects, stack, ordinal - 1));
 		}
 	}
 
@@ -112,7 +177,8 @@ export function RouteCache({ maxCached = 10, children }: RouteCacheProps): React
 	// Render every cached page; only the current one is visible, the rest are kept alive but hidden.
 	return Array.from(map, ([k, cached]) => (
 		<Activity key={`${k} ${cached.mount}`} mode={k === key ? "visible" : "hidden"}>
-			{_slide(cached.node)}
+			{/* The `<Fragment>` ref finds elements in the page with no wrapper element, so the layout does not change. */}
+			<Fragment ref={cached.ref}>{_slide(cached.node)}</Fragment>
 		</Activity>
 	));
 }
@@ -155,4 +221,109 @@ function _dropPages(map: Map<string, _CacheEntry>, current: _CacheEntry, max: nu
 	}
 	older.sort((a, b) => b.steps - a.steps || a.used - b.used);
 	for (const { key } of older.slice(0, Math.max(0, map.size - max))) map.delete(key);
+}
+
+/** Is the page on screen a preview, not yet where the browser history is? */
+function _isPreview(nav: NavigationSequence, stack: AbsolutePath | null, ordinal: number): boolean {
+	return nav.stack !== stack || nav.current().ordinal !== ordinal;
+}
+
+/** Make a cache entry, with a stable `ref` that saves its `<Fragment>`. */
+function _createEntry(
+	node: ReactNode,
+	page: string,
+	redirects: number | undefined,
+	stack: AbsolutePath | null,
+	ordinal: number,
+): _CacheEntry {
+	const entry: _CacheEntry = {
+		node,
+		used: 0,
+		page,
+		mount: 0,
+		redirects,
+		stack,
+		ordinal,
+		fragment: null,
+		focused: undefined,
+		ref: fragment => {
+			entry.fragment = fragment as _Fragment | null;
+		},
+	};
+	return entry;
+}
+function _focusPage(entry: _CacheEntry, back: boolean): (() => void) | undefined {
+	const { fragment, focused } = entry;
+	if (!fragment) return;
+	const active = document.activeElement;
+	if (active && _isInside(fragment, active)) return;
+	if (back && focused?.isConnected && _isVisible(focused) && !_isTextEntry(focused) && _focus(focused)) return;
+	if (_focusHeading(fragment)) return;
+	return _waitForHeading(entry);
+}
+
+/**
+ * Wait for a page to show its first `<h1>`, then focus it.
+ * - Stops when anything takes focus (the user, or the page itself), or after `_WAIT` ms.
+ */
+function _waitForHeading(entry: _CacheEntry): () => void {
+	const observer = new MutationObserver(() => {
+		if (entry.fragment && _getHeading(entry.fragment)) {
+			stop();
+			_focusHeading(entry.fragment);
+		}
+	});
+	const timer = setTimeout(() => stop(), _WAIT);
+	const stop = () => {
+		observer.disconnect();
+		clearTimeout(timer);
+		document.removeEventListener("focusin", stop);
+		document.removeEventListener("pointerdown", stop);
+	};
+	observer.observe(document.body, { childList: true, subtree: true });
+	document.addEventListener("focusin", stop);
+	document.addEventListener("pointerdown", stop);
+	return stop;
+}
+
+/** How long to wait for a page to show its `<h1>`, in ms. */
+const _WAIT = 10000;
+
+/** Focus the first visible `<h1>` in a page, and say if it took focus. The `<h1>` gets `tabindex="-1"`, so it can take focus. */
+function _focusHeading(fragment: _Fragment): boolean {
+	const heading = _getHeading(fragment);
+	if (!heading) return false;
+	if (!heading.hasAttribute("tabindex")) heading.tabIndex = -1;
+	return _focus(heading);
+}
+
+/** Get the first visible `<h1>` in a page, or `undefined` if it has none. */
+function _getHeading(fragment: _Fragment): HTMLElement | undefined {
+	for (const el of document.querySelectorAll<HTMLElement>("h1")) if (_isInside(fragment, el) && _isVisible(el)) return el;
+}
+
+/** Is a node inside the page that a `<Fragment>` holds? */
+function _isInside(fragment: _Fragment, node: Node): boolean {
+	return !!(fragment.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_CONTAINED_BY);
+}
+
+/** Buttons and other inputs that open no on-screen keyboard. */
+const _NO_KEYBOARD = new Set(["button", "checkbox", "color", "file", "hidden", "image", "radio", "range", "reset", "submit"]);
+
+/** Is an element a text field (or a `<select>`), which opens the on-screen keyboard or a picker when it takes focus? */
+function _isTextEntry(el: Element): boolean {
+	if (el instanceof HTMLInputElement) return !_NO_KEYBOARD.has(el.type);
+	return el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement || (el instanceof HTMLElement && el.isContentEditable);
+}
+
+/** Is an element on screen? A browser with no `checkVisibility()` counts each element as visible. */
+function _isVisible(el: Element): boolean {
+	return el.checkVisibility?.() ?? true;
+}
+
+/** Focus an element with no scroll, and say if it took focus. */
+function _focus(el: Element): boolean {
+	if (!(el instanceof HTMLElement || el instanceof SVGElement)) return false;
+	el.focus({ preventScroll: true });
+	return document.activeElement === el;
 }
