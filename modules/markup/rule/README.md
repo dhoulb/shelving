@@ -28,7 +28,7 @@ Rules declare which contexts they apply in. Block rules fire in a `"block"` cont
 | `UNORDERED_RULE`  | `<ul>`         | Lines starting with `-`, `*`, `•`, or `+`; nest with a tab; blank lines between items make the list loose (`<p>`-wrapped); items starting with `[ ]` / `[x]` render a todo checkbox |
 | `ORDERED_RULE`    | `<ol>`         | Lines starting with a number followed by `.`, `)`, or `:`; blank lines between items make the list loose (`<p>`-wrapped)                                                            |
 | `BLOCKQUOTE_RULE` | `<blockquote>` | Lines starting with `>`                                                                                                                                                             |
-| `TABLE_RULE`      | `<table>`      | Pipe table: header row, `\|---                                                                                                                                                      | ` delimiter row, body rows |
+| `TABLE_RULE`      | `<div><table>` | Pipe table: header row, `\|---                                                                                                                                                      | ` delimiter row, body rows |
 | `PARAGRAPH_RULE`  | `<p>`          | Any remaining block content (priority `-10`, matches last)                                                                                                                          |
 
 ## Inline rules

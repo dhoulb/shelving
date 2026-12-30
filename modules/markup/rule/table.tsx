@@ -17,6 +17,7 @@ const _SPLIT = /(?<!\\)\|/; // Splits a row into cells on unescaped pipes.
  * - Extra `|---|` delimiter rows split the table into sections: the first section becomes `<thead>`, the last becomes `<tfoot>` (only when there are three or more sections), and every section in between becomes its own `<tbody>`.
  * - Column count and per-column alignment (`:--` left, `--:` right, `:-:` centered) come from the first delimiter row; ragged rows are padded or truncated to that count.
  * - Cell content is rendered as inline markup; write `\|` for a literal pipe inside a cell.
+ * - The `<table>` is wrapped in a plain `<div>`, so a stylesheet can let a wide table scroll sideways. `<Prose>` does this.
  *
  * @example new MarkupParser({ rules: [TABLE_RULE] }).parse("| A | B |\n|---|---|\n| 1 | 2 |")
  * @see https://shelving.cc/markup/TABLE_RULE
@@ -68,7 +69,12 @@ export const TABLE_RULE = createMarkupRule<{
 			}
 			body.push(<Section key={s}>{rows}</Section>);
 		}
-		return <table key={key}>{body}</table>;
+		// Wrap the table in a plain `<div>`, so a stylesheet can let a wide table scroll sideways in the wrapper (a `<table>` itself can't scroll).
+		return (
+			<div key={key}>
+				<table>{body}</table>
+			</div>
+		);
 	},
 	["block"],
 );
