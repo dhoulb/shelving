@@ -78,17 +78,20 @@
 		/* Icons inside (such as the busy spinner) follow the button text, so they show on a solid fill. */
 		--icon-color: currentcolor;
 
-		/* The sizes of this button. `small` and `xsmall` only swap these four. */
-		--gap: var(--button-gap);
-		--padding: var(--button-padding);
-		--indent: var(--button-indent);
-		--icon: var(--button-icon-size);
+		/* The sizes in use on this button (not hooks: do not override them). `small` and `xsmall` swap these four. */
+		--button-current-gap: var(--button-gap);
+		--button-current-padding: var(--button-padding);
+		--button-current-indent: var(--button-indent);
+		--button-current-icon: var(--button-icon-size);
 
 		/* Calculated here, not at root, so a scoped `--button-padding` still moves them. */
-		--height: calc(var(--icon) + 2 * var(--padding) + 2 * var(--button-stroke));
+		--button-current-height: calc(var(--button-current-icon) + 2 * var(--button-current-padding) + 2 * var(--button-stroke));
 
 		/* Text starts at the indent, or where the curve of the corner ends if that is further in. A radius can't curve more than half the height. */
-		--side: max(var(--indent), min(var(--button-radius), var(--height) / 2) - var(--button-stroke));
+		--button-current-side: max(
+			var(--button-current-indent),
+			min(var(--button-radius), var(--button-current-height) / 2) - var(--button-stroke)
+		);
 
 		/* Box */
 		display: block;
@@ -98,16 +101,16 @@
 		max-inline-size: 100%;
 		border-radius: var(--button-radius);
 		border: var(--button-stroke) solid var(--button-border);
-		padding-block: var(--padding);
-		padding-inline: var(--side);
-		min-block-size: var(--height);
+		padding-block: var(--button-current-padding);
+		padding-inline: var(--button-current-side);
+		min-block-size: var(--button-current-height);
 		margin-inline: 0;
 		margin-block: var(--button-space);
 
 		/* Content */
 		overflow: hidden;
 		overflow-wrap: break-word;
-		gap: var(--gap);
+		gap: var(--button-current-gap);
 		justify-content: center;
 		align-items: center;
 
@@ -152,32 +155,32 @@
 
 		/* Variants */
 		&.small {
-			--gap: var(--button-small-gap);
-			--padding: var(--button-small-padding);
-			--indent: var(--button-small-indent);
+			--button-current-gap: var(--button-small-gap);
+			--button-current-padding: var(--button-small-padding);
+			--button-current-indent: var(--button-small-indent);
 		}
 
 		&.xsmall {
-			--gap: var(--button-xsmall-gap);
-			--padding: var(--button-xsmall-padding);
-			--indent: var(--button-xsmall-indent);
-			--icon: var(--button-xsmall-icon-size);
-			--side: var(--indent); /* As small as its content, so the corner never adds to it. */
+			--button-current-gap: var(--button-xsmall-gap);
+			--button-current-padding: var(--button-xsmall-padding);
+			--button-current-indent: var(--button-xsmall-indent);
+			--button-current-icon: var(--button-xsmall-icon-size);
+			--button-current-side: var(--button-current-indent); /* As small as its content, so the corner never adds to it. */
 
 			font-size: var(--button-xsmall-size);
 		}
 
 		/* An icon sits as far from the side as it does from the top and bottom, so it is centred in the corner at any radius. Text keeps the full indent. CSS cannot see if the icon is before or after the text, so the icon pulls out on both sides, and the gap grows by the same amount to keep its distance from the text. */
 		&:has(> [data-slot="icon"]):not(.square, .round) {
-			--pull: calc(var(--side) - var(--padding));
+			--button-current-pull: calc(var(--button-current-side) - var(--button-current-padding));
 
-			column-gap: calc(var(--gap) + var(--pull));
+			column-gap: calc(var(--button-current-gap) + var(--button-current-pull));
 		}
 
 		/* Square and round: as wide as it is tall, with no inline padding, so an icon or one character sits in the centre. */
 		&:is(.square, .round) {
 			padding-inline: 0;
-			inline-size: var(--height);
+			inline-size: var(--button-current-height);
 			min-inline-size: 0;
 			flex-shrink: 0; /* In a row, a square button keeps its size. Without padding nothing else stops it from shrinking. */
 		}
@@ -189,7 +192,7 @@
 
 		/* Icons follow `--button-icon-size`, which also sets the minimum height. */
 		> [data-slot="icon"] {
-			font-size: var(--icon);
+			font-size: var(--button-current-icon);
 		}
 
 		&.full {
@@ -296,9 +299,9 @@
 			outline-color: transparent;
 		}
 
-		/* An icon pulls out to the corner (see `--pull`). Here because a flex parent zeroes its children's margins in the variants layer. */
+		/* An icon pulls out to the corner (see `--button-current-pull`). Here because a flex parent zeroes its children's margins in the variants layer. */
 		&:not(.square, .round) > [data-slot="icon"] {
-			margin-inline: calc(0px - var(--pull));
+			margin-inline: calc(0px - var(--button-current-pull));
 		}
 
 		/* Variants */
