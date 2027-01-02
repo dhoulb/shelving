@@ -8,7 +8,7 @@
 @import url("../style/Typography.module.css");
 
 @layer defaults {
-	/* Every `--button-*` hook the rules below read. Override any of them at `:root`. */
+	/* Every `--button-*` hook the rules below read. Override any of them at `:root`. A length needs a unit (`0px`, not `0`), because the rules calculate with it. */
 	:root {
 		--button-radius: var(--radius-xsmall);
 		--button-stroke: var(--stroke-normal);
@@ -78,26 +78,39 @@
 		/* Icons inside (such as the busy spinner) follow the button text, so they show on a solid fill. */
 		--icon-color: currentcolor;
 
+		/* The sizes in use on this button (not hooks: do not override them). `small` and `xsmall` swap these four. */
+		--button-current-gap: var(--button-gap);
+		--button-current-padding: var(--button-padding);
+		--button-current-indent: var(--button-indent);
+		--button-current-icon: var(--button-icon-size);
+
+		/* The corner radius in use. The `radius` variant changes it. */
+		--radius: var(--button-radius);
+
+		/* Calculated here, not at root, so a scoped `--button-padding` still moves them. */
+		--button-current-height: calc(var(--button-current-icon) + 2 * var(--button-current-padding) + 2 * var(--button-stroke));
+
+		/* Text starts at the indent, or where the curve of the corner ends if that is further in. A radius can't curve more than half the height. */
+		--button-current-side: max(var(--button-current-indent), min(var(--radius), var(--button-current-height) / 2) - var(--button-stroke));
+
 		/* Box */
 		display: block;
 		box-sizing: border-box;
 		inline-size: fit-content;
 		min-inline-size: fit-content;
 		max-inline-size: 100%;
-		border-radius: var(--button-radius);
+		border-radius: var(--radius);
 		border: var(--button-stroke) solid var(--button-border);
-		padding-block: var(--button-padding);
-		padding-inline: var(--button-indent);
-
-		/* Calculated here, not at root, so a scoped `--button-padding` still moves it. */
-		min-block-size: calc(var(--button-icon-size) + 2 * var(--button-padding) + 2 * var(--button-stroke));
+		padding-block: var(--button-current-padding);
+		padding-inline: var(--button-current-side);
+		min-block-size: var(--button-current-height);
 		margin-inline: 0;
 		margin-block: var(--button-space);
 
 		/* Content */
 		overflow: hidden;
 		overflow-wrap: break-word;
-		gap: var(--button-gap);
+		gap: var(--button-current-gap);
 		justify-content: center;
 		align-items: center;
 
@@ -142,61 +155,31 @@
 
 		/* Variants */
 		&.small {
-			gap: var(--button-small-gap);
-			padding-block: var(--button-small-padding);
-			padding-inline: var(--button-small-indent);
-			min-block-size: calc(var(--button-icon-size) + 2 * var(--button-small-padding) + 2 * var(--button-stroke));
+			--button-current-gap: var(--button-small-gap);
+			--button-current-padding: var(--button-small-padding);
+			--button-current-indent: var(--button-small-indent);
 		}
 
 		&.xsmall {
-			gap: var(--button-xsmall-gap);
-			padding-block: var(--button-xsmall-padding);
-			padding-inline: var(--button-xsmall-indent);
-			min-block-size: calc(var(--button-xsmall-icon-size) + 2 * var(--button-xsmall-padding) + 2 * var(--button-stroke));
+			--button-current-gap: var(--button-xsmall-gap);
+			--button-current-padding: var(--button-xsmall-padding);
+			--button-current-indent: var(--button-xsmall-indent);
+			--button-current-icon: var(--button-xsmall-icon-size);
+			--button-current-side: var(--button-current-indent); /* As small as its content, so the corner never adds to it. */
+
 			font-size: var(--button-xsmall-size);
 		}
 
-		/* A button with an icon has less side padding. An icon has empty space inside its own box, so a full indent makes the button look too wide. CSS cannot see if the icon is before or after the text, so both sides change. */
-		&:has(> [data-slot="icon"]):not(.square, .round) {
-			padding-inline: calc((var(--button-padding) + var(--button-indent)) / 2);
+		/* An icon sits as far from the side as it does from the top and bottom, so it is centred in the corner at any radius. Text keeps the full indent. CSS cannot see if the icon is before or after the text, so the icon pulls out on both sides, and the gap grows by the same amount to keep its distance from the text. With only an icon, the button is as wide as it is tall. */
+		&:has(> [data-slot="icon"]) {
+			--button-current-pull: calc(var(--button-current-side) - var(--button-current-padding));
 
-			&.small {
-				padding-inline: calc((var(--button-small-padding) + var(--button-small-indent)) / 2);
-			}
-
-			&.xsmall {
-				padding-inline: calc((var(--button-xsmall-padding) + var(--button-xsmall-indent)) / 2);
-			}
-		}
-
-		/* Square and round: as wide as it is tall, with no inline padding, so an icon or one character sits in the centre. */
-		&:is(.square, .round) {
-			padding-inline: 0;
-			inline-size: calc(var(--button-icon-size) + 2 * var(--button-padding) + 2 * var(--button-stroke));
-			min-inline-size: 0;
-			flex-shrink: 0; /* In a row, a square button keeps its size. Without padding nothing else stops it from shrinking. */
-
-			&.small {
-				inline-size: calc(var(--button-icon-size) + 2 * var(--button-small-padding) + 2 * var(--button-stroke));
-			}
-
-			&.xsmall {
-				inline-size: calc(var(--button-xsmall-icon-size) + 2 * var(--button-xsmall-padding) + 2 * var(--button-stroke));
-			}
-		}
-
-		/* Round: a square button with fully round corners, so it is a circle. */
-		&.round {
-			border-radius: calc(infinity * 1px);
+			column-gap: calc(var(--button-current-gap) + var(--button-current-pull));
 		}
 
 		/* Icons follow `--button-icon-size`, which also sets the minimum height. */
 		> [data-slot="icon"] {
-			font-size: var(--button-icon-size);
-		}
-
-		&.xsmall > [data-slot="icon"] {
-			font-size: var(--button-xsmall-icon-size);
+			font-size: var(--button-current-icon);
 		}
 
 		&.full {
@@ -301,6 +284,11 @@
 		/* Pseudo-classes */
 		&:not(:focus-visible) {
 			outline-color: transparent;
+		}
+
+		/* An icon pulls out to the corner (see `--button-current-pull`). Here because a flex parent zeroes its children's margins in the variants layer. */
+		> [data-slot="icon"] {
+			margin-inline: calc(0px - var(--button-current-pull));
 		}
 
 		/* Variants */

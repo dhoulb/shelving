@@ -1,6 +1,7 @@
 import type { ReactElement } from "react";
 import { type BlockVariants, getBlockClass } from "../style/Block.js";
 import { type FlexVariants, getFlexClass } from "../style/Flex.js";
+import { getRadiusClass, type RadiusVariants } from "../style/Radius.js";
 import { getStatusClass, type StatusVariants } from "../style/Status.js";
 import { getClass, getModuleClass } from "../util/css.js";
 import type { ClassProps } from "../util/props.js";
@@ -8,11 +9,11 @@ import BUTTON_CSS from "./Button.module.css";
 import { Clickable, type ClickableProps } from "./Clickable.js";
 
 /**
- * Styling variants for a `Button`: the block variants (space, padding, indent, width, typography), flex, and status, plus button-specific toggles.
+ * Styling variants for a `Button`: the block variants (space, padding, indent, width, typography), flex, radius, and status, plus button-specific toggles.
  *
  * @see https://shelving.cc/ui/ButtonVariants
  */
-export interface ButtonVariants extends BlockVariants, FlexVariants, StatusVariants {
+export interface ButtonVariants extends BlockVariants, FlexVariants, RadiusVariants, StatusVariants {
 	/** Solid styling: a strong fill of the tint colour with white text. Use it for the main action. */
 	solid?: boolean | undefined;
 	/** Plain styling: no fill or border until hover or focus. Use it for tabs and filters, so only the selected one has a fill. */
@@ -30,10 +31,6 @@ export interface ButtonVariants extends BlockVariants, FlexVariants, StatusVaria
 	small?: boolean | undefined;
 	/** Make the button as small as its content: the same tight padding on every side. Its text and icon can have their own size. */
 	xsmall?: boolean | undefined;
-	/** Make the button square: as wide as it is tall, with no inline padding. Use it for an icon or a single character. */
-	square?: boolean | undefined;
-	/** Make the button round: like `square`, but with fully round corners, so it is a circle. */
-	round?: boolean | undefined;
 	/** Fill the available width instead of sizing to content (buttons are content-width by default). */
 	full?: boolean | undefined;
 }
@@ -41,7 +38,7 @@ export interface ButtonVariants extends BlockVariants, FlexVariants, StatusVaria
 /**
  * Get the full combined `className` string for a button from its styling variants.
  *
- * @param variants The button styling variants (block, flex, status, plus button toggles).
+ * @param variants The button styling variants (block, flex, radius, status, plus button toggles).
  * @returns A space-separated `className` string combining all the resolved variant classes.
  * @see https://shelving.cc/ui/getButtonClass
  */
@@ -50,6 +47,7 @@ export function getButtonClass(variants: ButtonVariants): string {
 		getBlockClass(variants),
 		getModuleClass(BUTTON_CSS, "button", variants),
 		getFlexClass(variants),
+		getRadiusClass(variants),
 		getStatusClass(variants),
 	);
 }
@@ -67,6 +65,7 @@ export interface ButtonProps extends ButtonVariants, ClickableProps, ClassProps 
  * - Light by default (a pale fill with dark text). Use `solid` for the main action, or `plain` / `outline` to de-emphasise.
  * - `color=` / `status=` set the colour of every look.
  * - Hover and focus are one step darker than the resting fill, and pressed is two steps darker, in every look.
+ * - A button with only an icon is square. Add `radius="round"` to make it a circle.
  * - Pass `selected` to make a toggle, or a group of buttons (such as tabs): the selected one is two steps darker. Use `plain` for a group, so only the selected one has a fill.
  * - Accepts all `ButtonVariants` styling props plus the `ClickableProps` (`onClick`, `href`, `disabled`, etc.).
  *

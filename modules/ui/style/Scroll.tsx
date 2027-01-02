@@ -212,7 +212,7 @@ export function Scroll({ children, main = false, onPull, ...props }: ScrollCompo
 				<div className={SCROLL_PULL_CLASS} aria-hidden="true">
 					<span
 						className={getButtonClass({
-							round: true,
+							radius: "round",
 							solid: state !== "pull",
 							status: state === "success" ? "success" : state === "error" ? "error" : undefined,
 						})}

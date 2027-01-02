@@ -23,9 +23,9 @@ A clickable styled as a button. Renders an `<a href="">` when given `href`, or a
 - Make a group of tabs or filters `plain`, so only the selected one has a fill.
 - `small` tightens the padding.
 - `xsmall` also tightens the left and right padding, so it is the same on every side. Use it for a dense row of icons or counts, such as reactions. It has its own hooks for the text size and icon size, so a theme can make it even smaller.
-- A button with an icon has less side padding: halfway between `--button-padding` and `--button-indent`. An icon has empty space inside its own box, so a full indent makes the button look too wide. CSS cannot see if the icon is before or after the text, so both sides change.
-- `square` makes the button as wide as it is tall, with no left and right padding, so an icon or one character sits in the centre. It does not shrink in a `<Row>`. It works with `small` and `xsmall`.
-- `round` is like `square`, but with fully round corners, so the button is a circle.
+- An icon at the start or end of a button sits as far from the side as it does from the top and bottom, so it is centred in the corner at any radius. Text keeps the full `--button-indent`, or starts where the curve of the corner ends if that is further in (a pill). So the icon side has less padding than the text side. This needs no prop, and it works with an icon at either end, or both. Two icons side by side sit closer together than an icon and a label.
+- A button with only an icon is as wide as it is tall, at every size. This needs no prop.
+- `radius` sets the corners of one button, from `none` (square) to `round`. With `radius="round"` a button with only an icon is a circle, and a button with a label is a pill. It wins over `--button-radius`.
 - It takes the block variants, like any block: `space` sets its outer margin (`space="none"` removes it), `padding` and `indent` set its inner padding, and `width` sizes it. A `padding` variant sets the padding but not the minimum height, which `--button-padding` sets.
 - `getButtonClass(variants)` returns the same `className` the component composes — use it to style a non-`<button>` element as a button when `Button` itself doesn't fit.
 - `className` attaches an app class to one button, merged after the computed classes so an app stylesheet wins — see `ClassProps`.
@@ -34,7 +34,7 @@ A clickable styled as a button. Renders an `<a href="">` when given `href`, or a
 
 ### Colours and looks
 
-Each row is a colour and each column is a look. Square and round buttons hold one icon.
+Each row is a colour and each column is a look. The last two columns hold one icon.
 
 ```tsx live desktop "Every colour and look"
 import { AddIcon } from "shelving/icon/AddIcon";
@@ -94,12 +94,12 @@ const click = () => {};
 					</Button>
 				</td>
 				<td>
-					<Button color={color} space="none" onClick={click} square title="Add">
+					<Button color={color} space="none" onClick={click} title="Add">
 						<AddIcon />
 					</Button>
 				</td>
 				<td>
-					<Button color={color} space="none" onClick={click} round solid title="Add">
+					<Button color={color} space="none" onClick={click} radius="round" solid title="Add">
 						<AddIcon />
 					</Button>
 				</td>
@@ -216,7 +216,7 @@ const click = () => {};
 
 ### Icon buttons
 
-Put an icon before or after the label. A button with only an icon is `square` (or `round`), and needs a `title` for screen readers.
+Put an icon before or after the label. A button with only an icon is square, or a circle with `radius="round"`. It needs a `title` for screen readers.
 
 ```tsx live "Buttons with icons"
 import { AddIcon } from "shelving/icon/AddIcon";
@@ -237,44 +237,44 @@ const click = () => {};
 		</Button>
 	</Row>
 	<Row gap="small" wrap>
-		<Button onClick={click} square title="Menu">
+		<Button onClick={click} title="Menu">
 			<MenuIcon />
 		</Button>
-		<Button onClick={click} square solid color="primary" title="Add">
+		<Button onClick={click} solid color="primary" title="Add">
 			<AddIcon />
 		</Button>
-		<Button onClick={click} square outline title="Next">
+		<Button onClick={click} outline title="Next">
 			<RightIcon />
 		</Button>
-		<Button onClick={click} square plain title="Close">
+		<Button onClick={click} plain title="Close">
 			<CloseIcon />
 		</Button>
 	</Row>
 	<Row gap="small" wrap>
-		<Button onClick={click} round title="Menu">
+		<Button onClick={click} radius="round" title="Menu">
 			<MenuIcon />
 		</Button>
-		<Button onClick={click} round solid color="primary" title="Add">
+		<Button onClick={click} radius="round" solid color="primary" title="Add">
 			<AddIcon />
 		</Button>
-		<Button onClick={click} round outline title="Next">
+		<Button onClick={click} radius="round" outline title="Next">
 			<RightIcon />
 		</Button>
-		<Button onClick={click} round plain title="Close">
+		<Button onClick={click} radius="round" plain title="Close">
 			<CloseIcon />
 		</Button>
 	</Row>
 	<Row gap="small" wrap>
-		<Button onClick={click} small square title="Add">
+		<Button onClick={click} small title="Add">
 			<AddIcon />
 		</Button>
-		<Button onClick={click} small round solid color="primary" title="Add">
+		<Button onClick={click} small radius="round" solid color="primary" title="Add">
 			<AddIcon />
 		</Button>
 		<Button onClick={click} small>
 			<AddIcon /> Add
 		</Button>
-		<Button onClick={click} xsmall square title="Add">
+		<Button onClick={click} xsmall title="Add">
 			<AddIcon />
 		</Button>
 		<Button onClick={click} xsmall>
@@ -406,6 +406,8 @@ A hook whose default reads another hook (for example `--button-selected-text` re
 
 `--button-padding` sets the top and bottom padding, and `--button-indent` the left and right. Each takes one length, not a shorthand.
 
+`--button-radius` also takes one length, because the side padding is calculated from it. For square corners use `0px`, not `0`: a `0` with no unit breaks the calculation.
+
 Every button is at least as tall as a button with an icon, so buttons line up whether they have an icon or not, and at every text size. The minimum height is `--button-icon-size` plus two `--button-padding` plus two `--button-stroke`. It is calculated in the rule from those hooks, so it stays correct when a theme or a smaller scope changes them. It has no hook of its own: change the parts instead. The `small` variant uses `--button-small-padding` in the same formula, and `xsmall` uses `--button-xsmall-padding` and `--button-xsmall-icon-size`. Inputs use the same formula, so an input and a button sit at the same height by default.
 
 The `--button-*` colour hooks without a look in their name paint the default look. `solid` has its own `--button-solid-*` colour hooks.
@@ -425,7 +427,7 @@ Backgrounds paint to the button's true edge: `background-origin` is set to `bord
 | `--button-text`                             | Label colour                                                 | `var(--tint-50)`                                 |
 | `--button-border`                           | Border colour                                                | `transparent`                                    |
 | `--button-stroke`                           | Border / outline thickness                                   | `var(--stroke-normal)` (1px)                     |
-| `--button-radius`                           | Corner radius                                                | `var(--radius-xsmall)` (8px)                     |
+| `--button-radius`                           | Corner radius (one length; the `radius` variant wins over it) | `var(--radius-xsmall)` (8px)                     |
 | `--button-padding`                          | Top and bottom padding (one length)                          | `var(--space-small)` (12px)                      |
 | `--button-indent`                           | Left and right padding (one length)                          | `calc(var(--space-normal) * 1.25)` (20px)        |
 | `--button-small-padding`                    | Top and bottom padding when `small` (one length)             | `var(--space-xxsmall)` (4px)                     |
