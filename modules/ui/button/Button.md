@@ -23,7 +23,7 @@ A clickable styled as a button. Renders an `<a href="">` when given `href`, or a
 - Make a group of tabs or filters `plain`, so only the selected one has a fill.
 - `small` tightens the padding.
 - `xsmall` also tightens the left and right padding, so it is the same on every side. Use it for a dense row of icons or counts, such as reactions. It has its own hooks for the text size and icon size, so a theme can make it even smaller.
-- A button with an icon has less side padding: halfway between `--button-padding` and `--button-indent`. An icon has empty space inside its own box, so a full indent makes the button look too wide. CSS cannot see if the icon is before or after the text, so both sides change.
+- An icon at the start or end of a button sits as far from the side as it does from the top and bottom, so it is centred in the corner at any radius. Text keeps the full `--button-indent`, or starts where the curve of the corner ends if that is further in (a pill). So the icon side has less padding than the text side. This needs no prop, and it works with an icon at either end, or both. Two icons side by side sit closer together than an icon and a label.
 - `square` makes the button as wide as it is tall, with no left and right padding, so an icon or one character sits in the centre. It does not shrink in a `<Row>`. It works with `small` and `xsmall`.
 - `round` is like `square`, but with fully round corners, so the button is a circle.
 - It takes the block variants, like any block: `space` sets its outer margin (`space="none"` removes it), `padding` and `indent` set its inner padding, and `width` sizes it. A `padding` variant sets the padding but not the minimum height, which `--button-padding` sets.
@@ -405,6 +405,8 @@ Each `--button-*-border` hook takes a colour, not a shorthand. `--button-stroke`
 A hook whose default reads another hook (for example `--button-selected-text` reads `--button-text`) resolves where it is declared. So when you change the first hook in a smaller scope, also set the hooks that read it there. The fills do not read each other: when you change a resting fill, also set its hover, active and selected fills.
 
 `--button-padding` sets the top and bottom padding, and `--button-indent` the left and right. Each takes one length, not a shorthand.
+
+`--button-radius` also takes one length, because the side padding is calculated from it. For square corners use `0px`, not `0`: a `0` with no unit breaks the calculation.
 
 Every button is at least as tall as a button with an icon, so buttons line up whether they have an icon or not, and at every text size. The minimum height is `--button-icon-size` plus two `--button-padding` plus two `--button-stroke`. It is calculated in the rule from those hooks, so it stays correct when a theme or a smaller scope changes them. It has no hook of its own: change the parts instead. The `small` variant uses `--button-small-padding` in the same formula, and `xsmall` uses `--button-xsmall-padding` and `--button-xsmall-icon-size`. Inputs use the same formula, so an input and a button sit at the same height by default.
 
