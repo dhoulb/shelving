@@ -40,7 +40,6 @@ export function CopyInput({ name, title, value, ...props }: CopyInputProps): Rea
 				onFocus={({ currentTarget }) => currentTarget.select()}
 			/>
 			<Button
-				square
 				title={title ? `Copy ${title}` : "Copy"}
 				onClick={async () => {
 					await navigator.clipboard.writeText(value);
