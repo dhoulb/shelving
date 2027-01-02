@@ -1,1 +1,1 @@
-import{Sa}from"../chunk-8ataejaz.js";export{Sa as TickIcon};
+import{ba}from"../chunk-jxxzphwn.js";export{ba as TickIcon};

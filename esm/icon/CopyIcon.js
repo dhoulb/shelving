@@ -1,1 +1,1 @@
-import{Ca}from"../chunk-5ypw3krv.js";export{Ca as CopyIcon};
+import{xa}from"../chunk-2xv6t277.js";export{xa as CopyIcon};

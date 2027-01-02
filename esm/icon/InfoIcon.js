@@ -1,1 +1,1 @@
-import{Pa}from"../chunk-5ab3dtsf.js";export{Pa as InfoIcon};
+import{ga}from"../chunk-5yf1bznp.js";export{ga as InfoIcon};

@@ -1,1 +1,1 @@
-import{Ta}from"../chunk-8tah32jm.js";export{Ta as MenuIcon};
+import{Ca}from"../chunk-95v88kzv.js";export{Ca as MenuIcon};

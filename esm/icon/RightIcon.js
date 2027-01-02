@@ -1,1 +1,1 @@
-import{us}from"../chunk-5m8f0931.js";export{us as RightIcon};
+import{fa}from"../chunk-0833ae3r.js";export{fa as RightIcon};
