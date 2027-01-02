@@ -27,8 +27,8 @@ const BODY = `## Release notes
 
 Buttons now have **wider** side padding, and two new looks:
 
-- \`square\` for an icon.
-- \`round\` for a circle.
+- \`outline\` for a border.
+- \`plain\` for no fill.
 
 > Pull main to get the new buttons.
 

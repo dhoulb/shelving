@@ -378,7 +378,7 @@ The components below are listed in the index following this page; this is the sh
 - [RowProps](ui/RowProps.md): Props for the <Row> component.
 - [SectionProps](ui/SectionProps.md): Props for Section and its semantic siblings — colour, space, typography, and width variants plus an optional as element override.
 - [VideoProps](ui/VideoProps.md): Props for Video — space and width variants plus optional children.
-- [ButtonVariants](ui/ButtonVariants.md): Styling variants for a Button: the block variants (space, padding, indent, width, typography), flex, and status, plus button-specific toggles.
+- [ButtonVariants](ui/ButtonVariants.md): Styling variants for a Button: the block variants (space, padding, indent, width, typography), flex, radius, and status, plus button-specific toggles.
 - [ButtonProps](ui/ButtonProps.md): Component props for a <Button> component.
 - [ClickableProps](ui/ClickableProps.md): Props for a thing that can be clicked — either has a string href link or an onClick callback handler.
 - [StylableClickableProps](ui/StylableClickableProps.md): Props for a clickable that also accepts a className for styling.
